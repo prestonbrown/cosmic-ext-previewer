@@ -4,7 +4,7 @@
 
 ![STEP, STL and 3MF models, a WOFF2 font, a video and a 3MF plate in cosmic-previewer](docs/images/viewers.png)
 
-It also teaches your file manager new tricks. Install the package and COSMIC Files shows real thumbnails for 3D models, web fonts and HEIC photos, in the grid and in the details pane.
+It also teaches your file manager new tricks. Install the package and COSMIC Files shows real thumbnails for 3D models, G-code, web fonts and HEIC photos, in the grid and in the details pane.
 
 ![COSMIC Files showing an STL thumbnail in the file list and a large preview in the details pane](docs/images/cosmic-files.png)
 
@@ -16,7 +16,8 @@ COSMIC Files shows a generic icon for most of the files a maker, designer or dev
 
 | Kind | Formats | What you get |
 |------|---------|--------------|
-| 3D models | STL, 3MF, STEP, glTF / GLB | Smooth-shaded, anti-aliased, upright model you can rotate and zoom. Sliced `.gcode.3mf` files show their plate picture. |
+| 3D models | STL, 3MF, STEP, glTF / GLB, OBJ, PLY | Smooth-shaded, anti-aliased, upright model you can rotate and zoom. Sliced `.gcode.3mf` files show their plate picture. |
+| G-code | `.gcode`, `.gco`, `.g`, `.bgcode` | The preview picture your slicer saved in the file, with the slicer, print time, filament and layer height underneath. Files with no picture show their first lines. |
 | Video and audio | Anything your GStreamer plugins play (MP4, WebM, MKV, MP3, Ogg, FLAC…) | Playback with play/pause and seeking; album art and tags for audio |
 | Fonts | TTF, OTF, TTC, WOFF, WOFF2 | A specimen drawn in the font itself |
 | Documents | PDF | Page turning and zoom |
@@ -24,7 +25,7 @@ COSMIC Files shows a generic icon for most of the files a maker, designer or dev
 | Text | Source code, config files, logs, anything text | Scrollable text |
 | Everything else | — | A card with name, type, size and modified date |
 
-Thumbnails in the file manager: STL, 3MF, STEP, glTF / GLB, WOFF2 and HEIC.
+Thumbnails in the file manager: STL, 3MF, STEP, glTF / GLB, OBJ, PLY, G-code, WOFF2 and HEIC.
 
 ![Thumbnails of STL and STEP parts drawn by cosmic-previewer](docs/images/thumbnails.png)
 

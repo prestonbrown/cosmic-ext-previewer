@@ -49,6 +49,26 @@ glTF (`.gltf`, `.glb`) is always built in: geometry only (all scenes and node
 transforms flattened into one gray-shaded mesh; materials and textures are
 ignored). External `.bin` buffers must sit next to the `.gltf`.
 
+OBJ (`.obj`) and PLY (`.ply`) are always built in: geometry only. OBJ reads `v` and `f`
+lines (all index forms, negative indices); PLY reads ASCII and binary (either byte order)
+files with any property layout, from the `x`/`y`/`z` properties and the `face` and
+`tristrips` lists. Polygons are fanned from their first corner. Both files are read whole
+(100 MB cap), stop at 1.5M triangles (shown with a "partial" note), and check for
+cancellation every few thousand rows. Neither format says which way is up, so both are
+shown Y-up; a model exported Z-up (common for 3D-printing files) lies on its side until
+rotated.
+
+G-code (`.gcode`, `.gco`, `.g`, `.bgcode`) is always built in and is not a mesh viewer: it
+shows the picture the slicer embedded (PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and
+Creality Print: base64 PNG, JPEG or QOI in `; thumbnail begin WxH LEN` comment blocks;
+Prusa's binary G-code: thumbnail blocks), the largest that decodes, with a one-line summary
+(slicer, print time, filament, layer height) read from the slicer's comments. Only the first
+4 MiB and last 512 KiB of the file are read, so size does not matter. A file with no picture
+opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
+`src/viewers/gcode.rs`; the other formats are mesh loaders (`src/viewers/mesh/obj_loader.rs`,
+`ply_loader.rs`). A mesh loader is one `MeshLoader` in the `LOADERS` list in
+`mesh/loader.rs`.
+
 ## Thumbnails in the file manager
 
 `cosmic-previewer --thumbnail <input> <output.png> <size>` draws one still image with no
@@ -63,7 +83,8 @@ thumbnails in the grid and the details pane:
 
 | Type | Drawn as |
 |------|----------|
-| STL, STEP, glTF/GLB, 3MF | The mesh in the viewer's three-quarter view on its dark background |
+| STL, STEP, glTF/GLB, 3MF, OBJ, PLY | The mesh in the viewer's three-quarter view on its dark background |
+| G-code (`.gcode`, `.gco`, `.g`, `.bgcode`) | The picture the slicer embedded, scaled to fit; none means no thumbnail |
 | WOFF2 | "Aa" in the font on a light page |
 | HEIC / HEIF | The image, scaled to fit (no installed thumbnailer covers it) |
 
@@ -72,7 +93,9 @@ handle them. The mode gives up after 5 s (STEP: 8 s, the OpenCASCADE helper is k
 reuses the viewer's file-size and triangle caps; STEP uses only the coarse tessellation.
 The package also ships a
 shared-mime-info entry for `model/step` (`.step`, `.stp`), because shared-mime-info has none and
-a `.step` file would otherwise be `text/plain`.
+a `.step` file would otherwise be `text/plain`. The same file defines `model/obj` (shared-mime-info
+calls `.obj` files `application/x-tgif`), `model/x.ply`, `.gco` and `.g` as G-code, and
+`application/x-bgcode`.
 
 Thumbnails already cached, or recorded as failed, by the file manager are not redrawn; clear
 `~/.cache/thumbnails` after installing.
