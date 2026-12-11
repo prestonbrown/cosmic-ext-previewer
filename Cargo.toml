@@ -44,6 +44,8 @@ gstreamer-app = { version = "0.23", optional = true }
 gstreamer-video = { version = "0.23", optional = true }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 roxmltree = "0.21.2"
+# Pure-Rust SVG renderer; external references are disabled in viewers/svg.rs.
+resvg = "0.45"
 
 [build-dependencies]
 sha2 = "0.10"

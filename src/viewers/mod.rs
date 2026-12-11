@@ -9,5 +9,6 @@ pub mod mesh;
 #[cfg(feature = "pdf")]
 pub mod pdf;
 pub mod specimen;
+pub mod svg;
 pub mod text;
 pub mod webfont;

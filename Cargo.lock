@@ -1125,6 +1125,7 @@ dependencies = [
  "mime 0.3.17",
  "mime_guess",
  "pdfium-render",
+ "resvg",
  "roxmltree 0.21.2",
  "sha2 0.10.9",
  "tempfile",
