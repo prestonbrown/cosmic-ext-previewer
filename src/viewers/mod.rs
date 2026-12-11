@@ -1,13 +1,17 @@
 pub mod anim;
+pub mod archive;
 pub mod font;
+pub mod highlight;
 pub mod image;
 pub mod info;
 pub mod load;
+pub mod markdown;
 #[cfg(feature = "media")]
 pub mod media;
 pub mod mesh;
 #[cfg(feature = "pdf")]
 pub mod pdf;
 pub mod specimen;
+pub mod table;
 pub mod text;
 pub mod webfont;
