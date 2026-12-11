@@ -13,6 +13,7 @@ in `THIRD-PARTY-LICENSES.md` (regenerate with `scripts/gen-third-party.py`).
 | tridi-step 3.2.0 (`vendor/tridi-step`) | MIT OR Apache-2.0 | Vendored with local changes (see `vendor/tridi-step/README-VENDORED.md`) | STEP helper protocol and C++ helper source |
 | iced_tiny_skia 0.14.0 (`vendor/iced_tiny_skia`) | MIT | Vendored from libcosmic's iced fork with one changed file | Software renderer |
 | woff2 (Google) | MIT | Vendored inside the `woofwoof` crate | WOFF2 font decoding, with Rust `brotli` |
+| syntect grammars and themes (`two-face`) | MIT or Apache-2.0 for the crates; the bundled Sublime Text syntax definitions and color schemes carry their own permissive licenses (see the crate's `README.md`) | crates.io | Syntax highlighting of source and config files |
 | libcosmic, iced, cosmic-text, ab_glyph and the other Rust crates | Per crate, mostly MIT or Apache-2.0 | crates.io and git | Linked statically; see `THIRD-PARTY-LICENSES.md` |
 
 Crates with a weak-copyleft license: `libcosmic` and its `cosmic-*` crates, and `option-ext`
