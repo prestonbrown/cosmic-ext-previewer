@@ -58,7 +58,7 @@ cancellation every few thousand rows. Neither format says which way is up, so bo
 shown Y-up; a model exported Z-up (common for 3D-printing files) lies on its side until
 rotated.
 
-G-code (`.gcode`, `.gco`, `.g`, `.bgcode`) is always built in and is not a mesh viewer: it
+G-code (`.gcode`, `.gco`, `.bgcode`) is always built in and is not a mesh viewer: it
 shows the picture the slicer embedded (PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and
 Creality Print: base64 PNG, JPEG or QOI in `; thumbnail begin WxH LEN` comment blocks;
 Prusa's binary G-code: thumbnail blocks), the largest that decodes, with a one-line summary
@@ -84,7 +84,7 @@ thumbnails in the grid and the details pane:
 | Type | Drawn as |
 |------|----------|
 | STL, STEP, glTF/GLB, 3MF, OBJ, PLY | The mesh in the viewer's three-quarter view on its dark background |
-| G-code (`.gcode`, `.gco`, `.g`, `.bgcode`) | The picture the slicer embedded, scaled to fit; none means no thumbnail |
+| G-code (`.gcode`, `.gco`, `.bgcode`) | The picture the slicer embedded, scaled to fit; none means no thumbnail |
 | WOFF2 | "Aa" in the font on a light page |
 | HEIC / HEIF | The image, scaled to fit (no installed thumbnailer covers it) |
 
@@ -94,7 +94,7 @@ reuses the viewer's file-size and triangle caps; STEP uses only the coarse tesse
 The package also ships a
 shared-mime-info entry for `model/step` (`.step`, `.stp`), because shared-mime-info has none and
 a `.step` file would otherwise be `text/plain`. The same file defines `model/obj` (shared-mime-info
-calls `.obj` files `application/x-tgif`), `model/x.ply`, `.gco` and `.g` as G-code, and
+calls `.obj` files `application/x-tgif`), `model/x.ply`, `.gco` as G-code, and
 `application/x-bgcode`.
 
 Thumbnails already cached, or recorded as failed, by the file manager are not redrawn; clear

@@ -44,7 +44,6 @@
   <mime-type type="text/x.gcode">
     <comment>G-code file</comment>
     <glob pattern="*.gco"/>
-    <glob pattern="*.g"/>
   </mime-type>
   <mime-type type="application/x-bgcode">
     <comment>Binary G-code file</comment>

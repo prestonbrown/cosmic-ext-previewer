@@ -17,7 +17,7 @@ COSMIC Files shows a generic icon for most of the files a maker, designer or dev
 | Kind | Formats | What you get |
 |------|---------|--------------|
 | 3D models | STL, 3MF, STEP, glTF / GLB, OBJ, PLY | Smooth-shaded, anti-aliased, upright model you can rotate and zoom. Sliced `.gcode.3mf` files show their plate picture. |
-| G-code | `.gcode`, `.gco`, `.g`, `.bgcode` | The preview picture your slicer saved in the file, with the slicer, print time, filament and layer height underneath. Files with no picture show their first lines. |
+| G-code | `.gcode`, `.gco`, `.bgcode` | The preview picture your slicer saved in the file, with the slicer, print time, filament and layer height underneath. Files with no picture show their first lines. |
 | Video and audio | Anything your GStreamer plugins play (MP4, WebM, MKV, MP3, Ogg, FLAC…) | Playback with play/pause and seeking; album art and tags for audio |
 | Fonts | TTF, OTF, TTC, WOFF, WOFF2 | A specimen drawn in the font itself |
 | Documents | PDF | Page turning and zoom |

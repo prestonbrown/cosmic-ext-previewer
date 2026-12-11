@@ -54,7 +54,7 @@ const MAX_LAYER_CHARS: usize = 8;
 const BGCODE_MAX_BLOCKS: usize = 64;
 const BGCODE_MAX_BLOCK_BYTES: u64 = 8 << 20;
 
-const EXTENSIONS: &[&str] = &["gcode", "gco", "g", "bgcode"];
+const EXTENSIONS: &[&str] = &["gcode", "gco", "bgcode"];
 pub const MIMES: &[&str] = &["text/x.gcode", "text/x-gcode", "application/x-gcode", "application/x-bgcode"];
 
 pub fn is_gcode_path(path: &Path) -> bool {

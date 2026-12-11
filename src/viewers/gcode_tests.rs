@@ -306,7 +306,7 @@ fn the_viewer_claims_gcode_by_extension_and_mime() {
     use crate::registry::{Rank, Viewer};
     let v = GcodeViewer;
     let plain: mime::Mime = "text/plain".parse().unwrap();
-    for name in ["a.gcode", "a.GCODE", "a.gco", "a.g", "a.bgcode"] {
+    for name in ["a.gcode", "a.GCODE", "a.gco", "a.bgcode"] {
         assert_eq!(v.supports(&plain, std::path::Path::new(name)), Rank::Preferred, "{name}");
     }
     for essence in ["text/x.gcode", "text/x-gcode", "application/x-bgcode"] {
@@ -314,6 +314,7 @@ fn the_viewer_claims_gcode_by_extension_and_mime() {
         assert_eq!(v.supports(&m, std::path::Path::new("x")), Rank::Preferred, "{essence}");
     }
     assert_eq!(v.supports(&plain, std::path::Path::new("a.txt")), Rank::None);
+    assert_eq!(v.supports(&plain, std::path::Path::new("grammar.g")), Rank::None);
     assert_eq!(v.supports(&plain, std::path::Path::new("a.gcode.3mf")), Rank::None);
 }
 
