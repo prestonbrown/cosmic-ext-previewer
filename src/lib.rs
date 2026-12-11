@@ -1,9 +1,29 @@
+/// The app ID (also the D-Bus name prefix). A macro so `concat!` can build
+/// other names from it; use [`APP_ID`] everywhere else.
+#[macro_export]
+macro_rules! app_id {
+    () => {
+        "io.github.prestonbrown.CosmicPreviewer"
+    };
+}
+
+/// The executable's name, as written into the user's shortcut config.
+#[macro_export]
+macro_rules! bin_name {
+    () => {
+        "cosmic-previewer"
+    };
+}
+
+pub const APP_ID: &str = app_id!();
+pub const BIN_NAME: &str = bin_name!();
+
 pub mod app;
 pub mod dbus;
 mod drag_tracker;
 pub mod keys;
 pub mod mouse_area;
-pub mod quicklook;
+pub mod quick_preview;
 pub mod registry;
 pub mod thumbnail;
 pub mod viewers;
@@ -22,13 +42,13 @@ pub enum Args {
         output: PathBuf,
         size: u32,
     },
-    /// `--quicklook`: preview the file selected in COSMIC Files.
-    QuickLook,
-    /// `--install-shortcut`: bind Alt+Space to `--quicklook`.
+    /// `--quick-preview`: preview the file selected in COSMIC Files.
+    QuickPreview,
+    /// `--install-shortcut`: bind Alt+Space to `--quick-preview`.
     InstallShortcut,
     /// `--remove-shortcut`: drop that binding.
     RemoveShortcut,
-    /// `--hold-clipboard`: serve the clipboard saved by `--quicklook`
+    /// `--hold-clipboard`: serve the clipboard saved by `--quick-preview`
     /// (read from stdin) until something else is copied.
     HoldClipboard,
 }
@@ -53,7 +73,7 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String
     }
     for (flag, mode) in [
         ("--dbus-service", Args::Service),
-        ("--quicklook", Args::QuickLook),
+        ("--quick-preview", Args::QuickPreview),
         ("--install-shortcut", Args::InstallShortcut),
         ("--remove-shortcut", Args::RemoveShortcut),
         ("--hold-clipboard", Args::HoldClipboard),
@@ -107,18 +127,18 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         std::process::exit(thumbnail::run(input, output, *size));
     }
-    let quicklook_path = match &args {
+    let quick_preview_path = match &args {
         Args::InstallShortcut | Args::RemoveShortcut => {
             std::process::exit(edit_shortcut(args == Args::InstallShortcut))
         }
-        Args::HoldClipboard => match quicklook::hold_clipboard() {
+        Args::HoldClipboard => match quick_preview::hold_clipboard() {
             Ok(()) => std::process::exit(0),
             Err(e) => {
                 eprintln!("cosmic-previewer: {e}");
                 std::process::exit(1);
             }
         },
-        Args::QuickLook => match quicklook::run() {
+        Args::QuickPreview => match quick_preview::run() {
             Some(path) => Some(path),
             None => std::process::exit(0),
         },
@@ -138,16 +158,16 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             app::Flags {
                 path: Some(path),
                 dbus_service: false,
-                quicklook: false,
+                quick_preview: false,
             },
         ),
         Args::Thumbnail { .. } => unreachable!("handled before the window settings"),
-        Args::QuickLook => (
+        Args::QuickPreview => (
             settings,
             app::Flags {
-                path: quicklook_path,
+                path: quick_preview_path,
                 dbus_service: false,
-                quicklook: true,
+                quick_preview: true,
             },
         ),
         Args::InstallShortcut | Args::RemoveShortcut | Args::HoldClipboard => {
@@ -159,7 +179,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             app::Flags {
                 path: None,
                 dbus_service: true,
-                quicklook: false,
+                quick_preview: false,
             },
         ),
     };
@@ -169,7 +189,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// `--install-shortcut` / `--remove-shortcut`; returns the exit code.
 fn edit_shortcut(install: bool) -> i32 {
-    use quicklook::shortcut;
+    use quick_preview::shortcut;
     let Some(path) = shortcut::custom_path() else {
         eprintln!("cosmic-previewer: no home directory");
         return 1;
@@ -177,7 +197,7 @@ fn edit_shortcut(install: bool) -> i32 {
     let result = if install {
         let exe = std::env::current_exe().and_then(std::fs::canonicalize);
         let command = match exe {
-            Ok(exe) => shortcut::quicklook_command(&exe),
+            Ok(exe) => shortcut::quick_preview_command(&exe),
             Err(e) => {
                 eprintln!("cosmic-previewer: cannot find this executable: {e}");
                 return 1;
@@ -196,11 +216,11 @@ fn edit_shortcut(install: bool) -> i32 {
             return 1;
         }
         (true, Ok(true)) => {
-            println!("Alt+Space now previews the selected file in COSMIC Files.")
+            println!("Alt+Space now previews the selected file in COSMIC™ Files.")
         }
-        (true, Ok(false)) => println!("The quick look shortcut is already installed."),
-        (false, Ok(true)) => println!("Removed the quick look shortcut."),
-        (false, Ok(false)) => println!("No quick look shortcut to remove."),
+        (true, Ok(false)) => println!("The quick preview shortcut is already installed."),
+        (false, Ok(true)) => println!("Removed the quick preview shortcut."),
+        (false, Ok(false)) => println!("No quick preview shortcut to remove."),
     }
     println!("Shortcuts file: {}", path.display());
     0
@@ -248,9 +268,9 @@ mod tests {
     }
 
     #[test]
-    fn parse_args_quicklook_modes() {
+    fn parse_args_quick_preview_modes() {
         for (flag, want) in [
-            ("--quicklook", Args::QuickLook),
+            ("--quick-preview", Args::QuickPreview),
             ("--install-shortcut", Args::InstallShortcut),
             ("--remove-shortcut", Args::RemoveShortcut),
             ("--hold-clipboard", Args::HoldClipboard),

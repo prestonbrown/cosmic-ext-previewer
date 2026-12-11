@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 pub const SHORTCUTS_ID: &str = "com.system76.CosmicSettings.Shortcuts";
-pub const DESCRIPTION: &str = "Quick look (cosmic-previewer)";
+pub const DESCRIPTION: &str = concat!("Quick preview (", crate::bin_name!(), ")");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Edit {
@@ -121,7 +121,7 @@ fn spawn_command(value: &str) -> Option<String> {
 }
 
 fn is_ours(entry: &Entry) -> bool {
-    spawn_command(&entry.value).is_some_and(|c| is_quicklook_command(&c))
+    spawn_command(&entry.value).is_some_and(|c| is_quick_preview_command(&c))
 }
 
 fn ron_string(s: &str) -> String {
@@ -143,7 +143,7 @@ fn render(list: &[Entry]) -> String {
 
 /// Add the Alt+Space → `command` binding to the `custom` file text (`None`:
 /// no file yet), refusing when `custom` or `defaults` binds Alt+Space to
-/// anything else. A quick look binding already there keeps its key (the
+/// anything else. A quick preview binding already there keeps its key (the
 /// user may have moved it in Settings) and gets `command`.
 pub fn install(
     custom: Option<&str>,
@@ -193,7 +193,7 @@ pub fn install(
     Ok(Edit::Write(render(&list)))
 }
 
-/// Remove every quick look binding from the `custom` file text.
+/// Remove every quick preview binding from the `custom` file text.
 pub fn remove(custom: Option<&str>) -> Result<Edit, ShortcutError> {
     let list = entries(custom)?;
     let kept: Vec<Entry> = list.iter().filter(|e| !is_ours(e)).cloned().collect();
@@ -205,21 +205,21 @@ pub fn remove(custom: Option<&str>) -> Result<Edit, ShortcutError> {
 }
 
 /// The command the shortcut runs: this executable's absolute path, quoted
-/// for `/bin/sh` when it needs it, plus `--quicklook`.
-pub fn quicklook_command(exe: &Path) -> String {
+/// for `/bin/sh` when it needs it, plus `--quick-preview`.
+pub fn quick_preview_command(exe: &Path) -> String {
     let path = exe.to_string_lossy();
     let plain = path
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || "/._+-".contains(c));
     if plain {
-        format!("{path} --quicklook")
+        format!("{path} --quick-preview")
     } else {
-        format!("'{}' --quicklook", path.replace('\'', r"'\''"))
+        format!("'{}' --quick-preview", path.replace('\'', r"'\''"))
     }
 }
 
 /// Split off the first `/bin/sh` word (single quotes and backslash escapes
-/// only, which is all [`quicklook_command`] writes).
+/// only, which is all [`quick_preview_command`] writes).
 fn first_word(command: &str) -> (String, &str) {
     let command = command.trim_start();
     let mut word = String::new();
@@ -241,11 +241,11 @@ fn first_word(command: &str) -> (String, &str) {
 }
 
 /// Whether a Spawn command is one this module wrote: the
-/// `cosmic-previewer` executable (any path) run with `--quicklook`.
-pub fn is_quicklook_command(command: &str) -> bool {
+/// [`crate::BIN_NAME`] executable (any path) run with `--quick-preview`.
+pub fn is_quick_preview_command(command: &str) -> bool {
     let (program, rest) = first_word(command);
-    Path::new(&program).file_name() == Some("cosmic-previewer".as_ref())
-        && rest.split_whitespace().any(|a| a == "--quicklook")
+    Path::new(&program).file_name() == Some(crate::BIN_NAME.as_ref())
+        && rest.split_whitespace().any(|a| a == "--quick-preview")
 }
 
 fn shortcuts_dir() -> PathBuf {
@@ -297,7 +297,11 @@ pub fn edit_file(
         .parent()
         .ok_or("custom shortcuts path has no directory")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let tmp = dir.join(format!(".custom.cosmic-previewer.{}", std::process::id()));
+    let tmp = dir.join(format!(
+        ".custom.{}.{}",
+        crate::BIN_NAME,
+        std::process::id()
+    ));
     let write = || -> std::io::Result<()> {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(text.as_bytes())?;
@@ -315,7 +319,11 @@ pub fn edit_file(
 mod tests {
     use super::*;
 
-    const CMD: &str = "/usr/bin/cosmic-previewer --quicklook";
+    use crate::BIN_NAME;
+
+    fn cmd() -> String {
+        format!("/usr/bin/{BIN_NAME} --quick-preview")
+    }
 
     fn written(edit: Edit) -> String {
         match edit {
@@ -393,19 +401,19 @@ mod tests {
 
     #[test]
     fn install_into_missing_file_writes_one_binding() {
-        let out = written(install(None, None, CMD).unwrap());
-        assert_eq!(spawn_for_alt_space(&out), vec![CMD.to_string()]);
+        let out = written(install(None, None, &cmd()).unwrap());
+        assert_eq!(spawn_for_alt_space(&out), vec![cmd()]);
     }
 
     #[test]
     fn install_into_empty_file_writes_one_binding() {
-        let out = written(install(Some("  \n"), None, CMD).unwrap());
-        assert_eq!(spawn_for_alt_space(&out), vec![CMD.to_string()]);
+        let out = written(install(Some("  \n"), None, &cmd()).unwrap());
+        assert_eq!(spawn_for_alt_space(&out), vec![cmd()]);
     }
 
     #[test]
     fn install_keeps_every_existing_entry_verbatim() {
-        let out = written(install(Some(OTHERS), None, CMD).unwrap());
+        let out = written(install(Some(OTHERS), None, &cmd()).unwrap());
         for entry in [
             r#"(modifiers: [Super], key: "t"): Spawn("ghostty")"#,
             r#"(modifiers: [Super, Shift], key: "q"): Disable"#,
@@ -413,40 +421,40 @@ mod tests {
         ] {
             assert!(out.contains(entry), "lost {entry} in\n{out}");
         }
-        assert_eq!(spawn_for_alt_space(&out), vec![CMD.to_string()]);
+        assert_eq!(spawn_for_alt_space(&out), vec![cmd()]);
     }
 
     #[test]
     fn install_twice_is_unchanged() {
-        let once = written(install(Some(OTHERS), None, CMD).unwrap());
-        assert_eq!(install(Some(&once), None, CMD).unwrap(), Edit::Unchanged);
+        let once = written(install(Some(OTHERS), None, &cmd()).unwrap());
+        assert_eq!(install(Some(&once), None, &cmd()).unwrap(), Edit::Unchanged);
     }
 
     #[test]
-    fn install_updates_an_old_quicklook_command() {
+    fn install_updates_an_old_quick_preview_command() {
         let old = written(
             install(
                 None,
                 None,
-                "/home/u/target/release/cosmic-previewer --quicklook",
+                &format!("/home/u/target/release/{BIN_NAME} --quick-preview"),
             )
             .unwrap(),
         );
-        let out = written(install(Some(&old), None, CMD).unwrap());
-        assert_eq!(spawn_for_alt_space(&out), vec![CMD.to_string()]);
+        let out = written(install(Some(&old), None, &cmd()).unwrap());
+        assert_eq!(spawn_for_alt_space(&out), vec![cmd()]);
     }
 
     #[test]
     fn install_refuses_alt_space_bound_in_custom() {
         let custom = r#"{ (modifiers: [Alt], key: "space"): Spawn("rofi -show run") }"#;
-        let err = install(Some(custom), None, CMD).unwrap_err();
+        let err = install(Some(custom), None, &cmd()).unwrap_err();
         assert!(
             matches!(&err, ShortcutError::Conflict { file: "custom", action } if action.contains("rofi")),
             "{err:?}"
         );
         let custom = r#"{ (modifiers: [Alt], key: "Space"): Disable }"#;
         assert!(matches!(
-            install(Some(custom), None, CMD),
+            install(Some(custom), None, &cmd()),
             Err(ShortcutError::Conflict { file: "custom", .. })
         ));
     }
@@ -455,7 +463,7 @@ mod tests {
     fn install_refuses_alt_space_bound_in_defaults() {
         let defaults = r#"{ (modifiers: [Alt], key: "space"): System(Launcher) }"#;
         assert!(matches!(
-            install(None, Some(defaults), CMD),
+            install(None, Some(defaults), &cmd()),
             Err(ShortcutError::Conflict {
                 file: "defaults",
                 ..
@@ -470,20 +478,20 @@ mod tests {
             (modifiers: [Super], key: "space"): System(Launcher),
             (modifiers: [Alt], key: "Tab"): System(WindowSwitcher),
         }"#;
-        assert!(install(None, Some(defaults), CMD).is_ok());
+        assert!(install(None, Some(defaults), &cmd()).is_ok());
     }
 
     #[test]
     fn install_refuses_a_file_that_is_not_a_map() {
         assert!(matches!(
-            install(Some("{ (modifiers: [Alt], key: "), None, CMD),
+            install(Some("{ (modifiers: [Alt], key: "), None, &cmd()),
             Err(ShortcutError::Parse(_))
         ));
     }
 
     #[test]
-    fn remove_drops_only_the_quicklook_binding() {
-        let with = written(install(Some(OTHERS), None, CMD).unwrap());
+    fn remove_drops_only_the_quick_preview_binding() {
+        let with = written(install(Some(OTHERS), None, &cmd()).unwrap());
         let out = written(remove(Some(&with)).unwrap());
         assert!(spawn_for_alt_space(&out).is_empty());
         assert!(out.contains(r#"(modifiers: [Super], key: "t"): Spawn("ghostty")"#));
@@ -499,31 +507,26 @@ mod tests {
     #[test]
     fn command_quotes_only_paths_that_need_it() {
         assert_eq!(
-            quicklook_command(Path::new("/usr/bin/cosmic-previewer")),
-            "/usr/bin/cosmic-previewer --quicklook"
+            quick_preview_command(&Path::new("/usr/bin").join(BIN_NAME)),
+            format!("/usr/bin/{BIN_NAME} --quick-preview")
         );
         assert_eq!(
-            quicklook_command(Path::new("/home/u/My Code/it's/cosmic-previewer")),
-            r#"'/home/u/My Code/it'\''s/cosmic-previewer' --quicklook"#
+            quick_preview_command(&Path::new("/home/u/My Code/it's").join(BIN_NAME)),
+            format!(r#"'/home/u/My Code/it'\''s/{BIN_NAME}' --quick-preview"#)
         );
     }
 
     #[test]
     fn recognizes_its_own_commands_only() {
-        assert!(is_quicklook_command(
-            "/usr/bin/cosmic-previewer --quicklook"
-        ));
-        assert!(is_quicklook_command("cosmic-previewer --quicklook"));
-        assert!(is_quicklook_command(&quicklook_command(Path::new(
-            "/home/u/My Code/cosmic-previewer"
-        ))));
-        assert!(!is_quicklook_command(
-            "/usr/bin/cosmic-previewer /tmp/a.png"
-        ));
-        assert!(!is_quicklook_command("other-tool --quicklook"));
-        assert!(!is_quicklook_command(
-            "/opt/cosmic-previewer/bin/other --quicklook"
-        ));
-        assert!(!is_quicklook_command("echo cosmic-previewer --quicklook"));
+        let ours = |s: &str| is_quick_preview_command(&s.replace("BIN", BIN_NAME));
+        assert!(ours("/usr/bin/BIN --quick-preview"));
+        assert!(ours("BIN --quick-preview"));
+        assert!(is_quick_preview_command(&quick_preview_command(
+            &Path::new("/home/u/My Code").join(BIN_NAME)
+        )));
+        assert!(!ours("/usr/bin/BIN /tmp/a.png"));
+        assert!(!ours("other-tool --quick-preview"));
+        assert!(!ours("/opt/BIN/bin/other --quick-preview"));
+        assert!(!ours("echo BIN --quick-preview"));
     }
 }

@@ -51,19 +51,19 @@ const KEY_C: u32 = 46;
 /// The Control real modifier's mask in any keymap built from "complete".
 const CONTROL_MASK: u32 = 1 << 2;
 
-/// Just the two keys quick look presses, at their usual xkb keycodes
+/// Just the two keys quick preview presses, at their usual xkb keycodes
 /// (evdev + 8). Physical keys still held (Alt, Space) have no symbols in
 /// it, so they add no modifiers to the Ctrl+C.
 const KEYMAP: &str = r#"xkb_keymap {
-    xkb_keycodes "cosmic-previewer" {
+    xkb_keycodes "quick-preview" {
         minimum = 8;
         maximum = 255;
         <LCTL> = 37;
         <AB03> = 54;
     };
-    xkb_types "cosmic-previewer" { include "complete" };
-    xkb_compatibility "cosmic-previewer" { include "complete" };
-    xkb_symbols "cosmic-previewer" {
+    xkb_types "quick-preview" { include "complete" };
+    xkb_compatibility "quick-preview" { include "complete" };
+    xkb_symbols "quick-preview" {
         key <LCTL> { [ Control_L ] };
         key <AB03> { [ c, C ] };
         modifier_map Control { <LCTL> };
@@ -502,7 +502,7 @@ pub fn hold_clipboard(types: Vec<clipboard::Held>) -> Result<(), String> {
 }
 
 fn keymap_fd() -> std::io::Result<OwnedFd> {
-    let fd = rustix::fs::memfd_create("cosmic-previewer-keymap", rustix::fs::MemfdFlags::CLOEXEC)?;
+    let fd = rustix::fs::memfd_create("quick-preview-keymap", rustix::fs::MemfdFlags::CLOEXEC)?;
     let mut file = std::fs::File::from(fd);
     std::io::Write::write_all(&mut file, KEYMAP.as_bytes())?;
     std::io::Write::write_all(&mut file, &[0])?;

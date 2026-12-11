@@ -15,8 +15,8 @@ use tokio::sync::mpsc;
 use zbus::object_server::SignalEmitter;
 use zbus::{connection, interface};
 
-pub const BUS_NAME: &str = "io.github.prestonbrown.CosmicPreviewer";
-pub const INTERFACE_NAME: &str = "io.github.prestonbrown.CosmicPreviewer1";
+pub const BUS_NAME: &str = crate::APP_ID;
+pub const INTERFACE_NAME: &str = concat!(crate::app_id!(), "1");
 pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer";
 
 /// Commands entering the session state machine: method calls from the bus

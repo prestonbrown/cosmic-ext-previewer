@@ -176,15 +176,15 @@ summary line: `PASS`, or `SKIP-NEEDS-GUI` on hosts where the preview
 window cannot actually open and the toggle therefore cannot close it;
 anything else is a contract failure with a nonzero exit.
 
-## Quick look (Alt+Space in COSMIC Files)
+## Quick preview (Alt+Space in COSMIC Files)
 
-`cosmic-previewer --quicklook` previews the file selected in COSMIC Files. COSMIC Files
+`cosmic-previewer --quick-preview` previews the file selected in COSMIC Files. COSMIC Files
 has no API for its selection, so the mode borrows the clipboard. All of it lives in
-`src/quicklook/`.
+`src/quick_preview/`.
 
-1. **Toggle.** Call `Close` on `io.github.prestonbrown.CosmicPreviewer.QuickLook`
-   (interface `io.github.prestonbrown.CosmicPreviewer.QuickLook1`, path
-   `/io/github/prestonbrown/CosmicPreviewer/QuickLook`). If a quick look window owns the
+1. **Toggle.** Call `Close` on `io.github.prestonbrown.CosmicPreviewer.QuickPreview`
+   (interface `io.github.prestonbrown.CosmicPreviewer.QuickPreview1`, path
+   `/io/github/prestonbrown/CosmicPreviewer/QuickPreview`). If a quick preview window owns the
    name, it closes and this process exits.
 2. **Focus check.** If the activated toplevel is not `com.system76.CosmicFiles`, exit 0
    having touched nothing. This waits for cosmic-comp's next refresh, which it runs at
@@ -198,7 +198,7 @@ has no API for its selection, so the mode borrows the clipboard. All of it lives
    password-manager secret (`x-kde-passwordManagerHint`) or over 32 MB is cleared instead.
    If Files never answered Ctrl+C, nothing changed and nothing is restored.
 7. **Preview.** The standalone window (local `Up` / `Down` navigation), which owns the
-   QuickLook bus name for its lifetime.
+   QuickPreview bus name for its lifetime.
 
 Protocols, all offered by cosmic-comp to any unsandboxed client since epoch 1.0:
 
@@ -215,23 +215,23 @@ key swaps the seat to the virtual keyboard's keymap and the next physical key sw
 configured one back with a fresh xkb state.
 
 Shortcut install:
-- `--install-shortcut` adds `(modifiers: [Alt], key: "space", description: …): Spawn("<this executable> --quicklook")`
+- `--install-shortcut` adds `(modifiers: [Alt], key: "space", description: …): Spawn("<this executable> --quick-preview")`
   to `$XDG_CONFIG_HOME/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`, the file
   Settings writes custom shortcuts to. `--remove-shortcut` takes it out.
 - Every other entry is kept as its raw RON text, so actions this code doesn't know
   survive. The write is atomic (temp file + rename); running it twice changes nothing.
 - It refuses when Alt+Space is already bound in `custom` or in the system `defaults`.
-- An existing quick look entry keeps its key (the user may have moved it in Settings)
+- An existing quick preview entry keeps its key (the user may have moved it in Settings)
   and only gets the current executable path.
 - The `.deb` never writes per-user config: users run `--install-shortcut` themselves.
 
 Trace a run with timestamps:
 
 ```
-COSMIC_PREVIEWER_TRACE=1 cosmic-previewer --quicklook
+COSMIC_PREVIEWER_TRACE=1 cosmic-previewer --quick-preview
 ```
 
-`cargo run --example quicklook_probe` prints what quick look sees (focused app_id, every
+`cargo run --example quick_preview_probe` prints what quick preview sees (focused app_id, every
 toplevel, the clipboard's types) without touching anything.
 
 ### Manual test

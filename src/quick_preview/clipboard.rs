@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What to put back on the clipboard after quick look borrowed it, and the
+//! What to put back on the clipboard after quick preview borrowed it, and the
 //! wire format that hands the saved data to the `--hold-clipboard` helper.
 
 /// Saved clipboards larger than this are not restored (the clipboard is

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Print what `--quicklook` would see, touching nothing: the focused app_id,
+//! Print what `--quick-preview` would see, touching nothing: the focused app_id,
 //! whether that is COSMIC Files, and the current clipboard's types. Also
 //! times the Wayland connection and the focus check.
 //!
-//! usage: cargo run --example quicklook_probe
+//! usage: cargo run --example quick_preview_probe
 
-use cosmic_previewer::quicklook::{Desktop, FILES_APP_ID, wayland::WaylandDesktop};
+use cosmic_previewer::quick_preview::{Desktop, FILES_APP_ID, wayland::WaylandDesktop};
 use std::time::Instant;
 
 fn main() {

@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One quick look window at a time: the open preview owns a session-bus
+//! One quick preview window at a time: the open preview owns a session-bus
 //! name and serves `Close`; the next Alt+Space calls it instead of opening
 //! a second window.
 
 use tokio::sync::mpsc;
 use zbus::interface;
 
-pub const BUS_NAME: &str = "io.github.prestonbrown.CosmicPreviewer.QuickLook";
-pub const INTERFACE_NAME: &str = "io.github.prestonbrown.CosmicPreviewer.QuickLook1";
-pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer/QuickLook";
+pub const BUS_NAME: &str = concat!(crate::app_id!(), ".QuickPreview");
+pub const INTERFACE_NAME: &str = concat!(crate::app_id!(), ".QuickPreview1");
+/// [`crate::APP_ID`] as a path (a test keeps the two in step).
+pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer/QuickPreview";
 
-pub struct QuickLookInterface {
+pub struct QuickPreviewInterface {
     tx: mpsc::Sender<()>,
 }
 
-#[interface(name = "io.github.prestonbrown.CosmicPreviewer.QuickLook1")]
-impl QuickLookInterface {
-    /// Close the quick look window.
+// zbus needs a literal here; a test checks it matches INTERFACE_NAME.
+#[interface(name = "io.github.prestonbrown.CosmicPreviewer.QuickPreview1")]
+impl QuickPreviewInterface {
+    /// Close the quick preview window.
     async fn close(&self) {
         let _ = self.tx.send(()).await;
     }
 }
 
-/// Ask an open quick look window to close. Ok(true) when one was open.
+/// Ask an open quick preview window to close. Ok(true) when one was open.
 pub async fn close_existing(conn: &zbus::Connection) -> zbus::Result<bool> {
     match conn
         .call_method(
@@ -52,10 +54,10 @@ pub async fn close_existing(conn: &zbus::Connection) -> zbus::Result<bool> {
 }
 
 /// Serve `Close` on `conn` and take the name; every call arrives on `tx`.
-/// Ok(false) when another quick look window already holds the name.
+/// Ok(false) when another quick preview window already holds the name.
 pub async fn serve(conn: &zbus::Connection, tx: mpsc::Sender<()>) -> zbus::Result<bool> {
     conn.object_server()
-        .at(OBJECT_PATH, QuickLookInterface { tx })
+        .at(OBJECT_PATH, QuickPreviewInterface { tx })
         .await?;
     match conn
         .request_name_with_flags(BUS_NAME, zbus::fdo::RequestNameFlags::DoNotQueue.into())
@@ -69,13 +71,13 @@ pub async fn serve(conn: &zbus::Connection, tx: mpsc::Sender<()>) -> zbus::Resul
     }
 }
 
-/// Subscription for the quick look window: hold the name for the app's
+/// Subscription for the quick preview window: hold the name for the app's
 /// lifetime and turn `Close` calls into `Message::Close`. Losing the name
-/// to another quick look window also closes this one.
+/// to another quick preview window also closes this one.
 pub fn subscription() -> cosmic::iced::Subscription<crate::app::Message> {
     use crate::app::Message;
     use cosmic::iced::futures::SinkExt;
-    cosmic::iced::Subscription::run_with(std::any::TypeId::of::<QuickLookInterface>(), |_| {
+    cosmic::iced::Subscription::run_with(std::any::TypeId::of::<QuickPreviewInterface>(), |_| {
         cosmic::iced::stream::channel(
             4,
             |mut output: cosmic::iced::futures::channel::mpsc::Sender<Message>| async move {
@@ -84,7 +86,7 @@ pub fn subscription() -> cosmic::iced::Subscription<crate::app::Message> {
                 match &conn {
                     Ok(conn) => match serve(conn, tx).await {
                         Ok(true) => {
-                            super::trace("serving the quick look close call");
+                            super::trace("serving the quick preview close call");
                             while rx.recv().await.is_some() {
                                 if output.send(Message::Close).await.is_err() {
                                     break;
@@ -94,9 +96,9 @@ pub fn subscription() -> cosmic::iced::Subscription<crate::app::Message> {
                         Ok(false) => {
                             let _ = output.send(Message::Close).await;
                         }
-                        Err(e) => eprintln!("cosmic-previewer: quick look toggle: {e}"),
+                        Err(e) => eprintln!("cosmic-previewer: quick preview toggle: {e}"),
                     },
-                    Err(e) => eprintln!("cosmic-previewer: quick look toggle: {e}"),
+                    Err(e) => eprintln!("cosmic-previewer: quick preview toggle: {e}"),
                 }
                 // Keep the connection, and with it the name, until the app exits.
                 let _conn = conn;
@@ -117,6 +119,14 @@ mod tests {
         zbus::Connection::session()
             .await
             .expect("tests need a session bus: run under dbus-run-session")
+    }
+
+    #[test]
+    fn names_follow_the_app_id() {
+        use zbus::object_server::Interface;
+        assert_eq!(QuickPreviewInterface::name().as_str(), INTERFACE_NAME);
+        let path = format!("/{}/QuickPreview", crate::APP_ID.replace('.', "/"));
+        assert_eq!(OBJECT_PATH, path);
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -20,9 +20,9 @@ pub struct Flags {
     /// `--dbus-service`: own the bus name, create no window until the first
     /// `ShowFile`, exit when the preview window closes.
     pub dbus_service: bool,
-    /// `--quicklook`: standalone, plus the quick look close call (Alt+Space
+    /// `--quick-preview`: standalone, plus the quick preview close call (Alt+Space
     /// again closes the window).
-    pub quicklook: bool,
+    pub quick_preview: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -378,8 +378,8 @@ fn file_name_or(path: &Path, fallback: &str) -> String {
 /// service window's CSD header bar.
 fn window_title(path: Option<&Path>) -> String {
     path.map_or_else(
-        || "cosmic-previewer".to_string(),
-        |p| file_name_or(p, "cosmic-previewer"),
+        || crate::BIN_NAME.to_string(),
+        |p| file_name_or(p, crate::BIN_NAME),
     )
 }
 
@@ -460,8 +460,8 @@ pub struct App {
     /// Orbit-drag cursor tracker for the active mesh gesture; reset on drag
     /// end and whenever the active viewer is switched away mid-gesture.
     drag: DragTracker,
-    /// `--quicklook` window: serves the quick look close call.
-    quicklook: bool,
+    /// `--quick-preview` window: serves the quick preview close call.
+    quick_preview: bool,
     /// Service mode state: uri currently shown (None = no preview).
     dbus_service: bool,
     dbus_showing: Option<String>,
@@ -531,7 +531,7 @@ fn dbus_window_settings() -> window::Settings {
     };
     #[cfg(target_os = "linux")]
     {
-        settings.platform_specific.application_id = "io.github.prestonbrown.CosmicPreviewer".to_string();
+        settings.platform_specific.application_id = crate::APP_ID.to_string();
     }
     settings
 }
@@ -545,7 +545,7 @@ impl Application for App {
     type Executor = executor::Default;
     type Flags = Flags;
     type Message = Message;
-    const APP_ID: &'static str = "io.github.prestonbrown.CosmicPreviewer";
+    const APP_ID: &'static str = crate::APP_ID;
 
     fn core(&self) -> &cosmic::app::Core {
         &self.core
@@ -572,7 +572,7 @@ impl Application for App {
             viewport: (480.0, 600.0),
             window_scale: 1.0,
             drag: DragTracker::default(),
-            quicklook: flags.quicklook,
+            quick_preview: flags.quick_preview,
             dbus_service: flags.dbus_service,
             dbus_showing: None,
             dbus_emitter: None,
@@ -1003,8 +1003,8 @@ impl Application for App {
         if self.dbus_service {
             subs.push(crate::dbus::subscription());
         }
-        if self.quicklook {
-            subs.push(crate::quicklook::toggle::subscription());
+        if self.quick_preview {
+            subs.push(crate::quick_preview::toggle::subscription());
         }
         cosmic::iced::Subscription::batch(subs)
     }
@@ -1103,7 +1103,7 @@ impl App {
             return Task::none();
         };
         let title_task = Task::batch([
-            self.set_window_title(file_name_or(path, "cosmic-previewer"), id),
+            self.set_window_title(file_name_or(path, crate::BIN_NAME), id),
             cosmic::iced::widget::scrollable::snap_to(
                 content_scroll_id(),
                 cosmic::iced::widget::scrollable::RelativeOffset {

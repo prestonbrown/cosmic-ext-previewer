@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! `--quicklook`: preview the file selected in COSMIC Files (bound to
+//! `--quick-preview`: preview the file selected in COSMIC Files (bound to
 //! Alt+Space by `--install-shortcut`).
 //!
-//! COSMIC Files has no API for its selection, so quick look borrows the
+//! COSMIC Files has no API for its selection, so quick preview borrows the
 //! clipboard: save it, send Ctrl+C to Files, read the copied file, put the
 //! saved clipboard back. See docs/DEVELOPING.md for the protocols used.
 
@@ -19,7 +19,7 @@ use std::path::PathBuf;
 /// app_id of the COSMIC Files main window.
 pub const FILES_APP_ID: &str = "com.system76.CosmicFiles";
 
-/// The desktop operations quick look needs, so the decision logic runs
+/// The desktop operations quick preview needs, so the decision logic runs
 /// against a fake in tests.
 pub trait Desktop {
     /// app_id of the toplevel with keyboard focus.
@@ -51,13 +51,13 @@ pub fn pick_file(desktop: &mut impl Desktop) -> Option<PathBuf> {
     uri::first_path(&mime, &data).filter(|p| p.exists())
 }
 
-/// `--quicklook`: close an open quick look window, or find the file to
+/// `--quick-preview`: close an open quick preview window, or find the file to
 /// preview (None: nothing to show, exit quietly).
 pub fn run() -> Option<PathBuf> {
     trace("start");
     match close_open_window() {
         Ok(true) => {
-            trace("closed the open quick look window");
+            trace("closed the open quick preview window");
             return None;
         }
         Ok(false) => {}
@@ -98,7 +98,7 @@ pub fn hold_clipboard() -> Result<(), String> {
     wayland::hold_clipboard(types)
 }
 
-/// `COSMIC_PREVIEWER_TRACE=1`: timestamped quick look steps on stderr.
+/// `COSMIC_PREVIEWER_TRACE=1`: timestamped quick preview steps on stderr.
 pub fn trace(msg: &str) {
     use std::sync::OnceLock;
     static START: OnceLock<std::time::Instant> = OnceLock::new();
@@ -106,7 +106,7 @@ pub fn trace(msg: &str) {
     if std::env::var_os("COSMIC_PREVIEWER_TRACE").is_some() {
         let now = jiff::Zoned::now().strftime("%H:%M:%S%.3f");
         eprintln!(
-            "[{now} +{:.1}ms] quicklook: {msg}",
+            "[{now} +{:.1}ms] quick_preview: {msg}",
             start.elapsed().as_secs_f64() * 1000.0
         );
     }
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn missing_file_opens_nothing() {
-        let mut d = files_with(b"file:///nonexistent/quicklook/x.stl\r\n");
+        let mut d = files_with(b"file:///nonexistent/quick_preview/x.stl\r\n");
         assert_eq!(pick_file(&mut d), None);
         assert!(d.calls.contains(&"restore".to_string()));
     }
