@@ -1,8 +1,29 @@
+/// The app ID (also the D-Bus name prefix). A macro so `concat!` can build
+/// other names from it; use [`APP_ID`] everywhere else.
+#[macro_export]
+macro_rules! app_id {
+    () => {
+        "io.github.prestonbrown.CosmicPreviewer"
+    };
+}
+
+/// The executable's name, as written into the user's shortcut config.
+#[macro_export]
+macro_rules! bin_name {
+    () => {
+        "cosmic-previewer"
+    };
+}
+
+pub const APP_ID: &str = app_id!();
+pub const BIN_NAME: &str = bin_name!();
+
 pub mod app;
 pub mod dbus;
 mod drag_tracker;
 pub mod keys;
 pub mod mouse_area;
+pub mod quick_preview;
 pub mod registry;
 pub mod thumbnail;
 pub mod viewers;
@@ -21,6 +42,15 @@ pub enum Args {
         output: PathBuf,
         size: u32,
     },
+    /// `--quick-preview`: preview the file selected in COSMIC Files.
+    QuickPreview,
+    /// `--install-shortcut`: bind Alt+Space to `--quick-preview`.
+    InstallShortcut,
+    /// `--remove-shortcut`: drop that binding.
+    RemoveShortcut,
+    /// `--hold-clipboard`: serve the clipboard saved by `--quick-preview`
+    /// (read from stdin) until something else is copied.
+    HoldClipboard,
 }
 
 pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
@@ -41,8 +71,16 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String
             size,
         });
     }
-    if args.iter().skip(1).any(|a| a == "--dbus-service") {
-        return Ok(Args::Service);
+    for (flag, mode) in [
+        ("--dbus-service", Args::Service),
+        ("--quick-preview", Args::QuickPreview),
+        ("--install-shortcut", Args::InstallShortcut),
+        ("--remove-shortcut", Args::RemoveShortcut),
+        ("--hold-clipboard", Args::HoldClipboard),
+    ] {
+        if args.iter().skip(1).any(|a| a == flag) {
+            return Ok(mode);
+        }
     }
     let arg = args
         .into_iter()
@@ -89,6 +127,23 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         std::process::exit(thumbnail::run(input, output, *size));
     }
+    let quick_preview_path = match &args {
+        Args::InstallShortcut | Args::RemoveShortcut => {
+            std::process::exit(edit_shortcut(args == Args::InstallShortcut))
+        }
+        Args::HoldClipboard => match quick_preview::hold_clipboard() {
+            Ok(()) => std::process::exit(0),
+            Err(e) => {
+                eprintln!("cosmic-previewer: {e}");
+                std::process::exit(1);
+            }
+        },
+        Args::QuickPreview => match quick_preview::run() {
+            Some(path) => Some(path),
+            None => std::process::exit(0),
+        },
+        _ => None,
+    };
     let settings = Settings::default()
         .transparent(main_window_transparent())
         .size(cosmic::iced::Size::new(480.0, 600.0))
@@ -103,20 +158,72 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             app::Flags {
                 path: Some(path),
                 dbus_service: false,
+                quick_preview: false,
             },
         ),
         Args::Thumbnail { .. } => unreachable!("handled before the window settings"),
+        Args::QuickPreview => (
+            settings,
+            app::Flags {
+                path: quick_preview_path,
+                dbus_service: false,
+                quick_preview: true,
+            },
+        ),
+        Args::InstallShortcut | Args::RemoveShortcut | Args::HoldClipboard => {
+            unreachable!("handled before the window settings")
+        }
         // Service mode: no window until the first ShowFile method call.
         Args::Service => (
             settings.no_main_window(true),
             app::Flags {
                 path: None,
                 dbus_service: true,
+                quick_preview: false,
             },
         ),
     };
     cosmic::app::run::<app::App>(settings, flags)?;
     Ok(())
+}
+
+/// `--install-shortcut` / `--remove-shortcut`; returns the exit code.
+fn edit_shortcut(install: bool) -> i32 {
+    use quick_preview::shortcut;
+    let Some(path) = shortcut::custom_path() else {
+        eprintln!("cosmic-previewer: no home directory");
+        return 1;
+    };
+    let result = if install {
+        let exe = std::env::current_exe().and_then(std::fs::canonicalize);
+        let command = match exe {
+            Ok(exe) => shortcut::quick_preview_command(&exe),
+            Err(e) => {
+                eprintln!("cosmic-previewer: cannot find this executable: {e}");
+                return 1;
+            }
+        };
+        let defaults = shortcut::defaults_path().and_then(|p| std::fs::read_to_string(p).ok());
+        shortcut::edit_file(&path, |custom| {
+            shortcut::install(custom, defaults.as_deref(), &command)
+        })
+    } else {
+        shortcut::edit_file(&path, shortcut::remove)
+    };
+    match (install, result) {
+        (_, Err(e)) => {
+            eprintln!("cosmic-previewer: {e}");
+            return 1;
+        }
+        (true, Ok(true)) => {
+            println!("Alt+Space now previews the selected file in COSMIC™ Files.")
+        }
+        (true, Ok(false)) => println!("The quick preview shortcut is already installed."),
+        (false, Ok(true)) => println!("Removed the quick preview shortcut."),
+        (false, Ok(false)) => println!("No quick preview shortcut to remove."),
+    }
+    println!("Shortcuts file: {}", path.display());
+    0
 }
 
 #[cfg(test)]
@@ -158,6 +265,19 @@ mod tests {
     fn parse_args_dbus_service_flag() {
         let args = ["cosmic-previewer".into(), "--dbus-service".into()];
         assert_eq!(parse_args(args).unwrap(), Args::Service);
+    }
+
+    #[test]
+    fn parse_args_quick_preview_modes() {
+        for (flag, want) in [
+            ("--quick-preview", Args::QuickPreview),
+            ("--install-shortcut", Args::InstallShortcut),
+            ("--remove-shortcut", Args::RemoveShortcut),
+            ("--hold-clipboard", Args::HoldClipboard),
+        ] {
+            let args = ["cosmic-previewer".to_string(), flag.to_string()];
+            assert_eq!(parse_args(args).unwrap(), want, "{flag}");
+        }
     }
 
     #[test]

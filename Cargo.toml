@@ -23,7 +23,7 @@ mime_guess = "2"
 mime = "0.3"
 jiff = "0.2"
 ab_glyph = "0.2"
-tokio = { version = "1", default-features = false, features = ["sync"] }
+tokio = { version = "1", default-features = false, features = ["sync", "rt", "time"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 # Runtime binding to pdfium; build.rs bundles a pinned prebuilt shared
 # library into the executable (see build.rs drift note) so no system
@@ -44,6 +44,17 @@ gstreamer-app = { version = "0.23", optional = true }
 gstreamer-video = { version = "0.23", optional = true }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 roxmltree = "0.21.2"
+
+# Alt+Space quick look in COSMIC Files (`--quicklook`): focused-app check,
+# clipboard read/restore and Ctrl+C injection over Wayland, plus the
+# shortcut-file editor.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", rev = "c0cff4d", default-features = false, features = ["client"] }
+rustix = { version = "1", features = ["event", "fs", "time"] }
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
 
 [build-dependencies]
 sha2 = "0.10"

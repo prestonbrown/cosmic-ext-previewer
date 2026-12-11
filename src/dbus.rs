@@ -15,8 +15,8 @@ use tokio::sync::mpsc;
 use zbus::object_server::SignalEmitter;
 use zbus::{connection, interface};
 
-pub const BUS_NAME: &str = "io.github.prestonbrown.CosmicPreviewer";
-pub const INTERFACE_NAME: &str = "io.github.prestonbrown.CosmicPreviewer1";
+pub const BUS_NAME: &str = crate::APP_ID;
+pub const INTERFACE_NAME: &str = concat!(crate::app_id!(), "1");
 pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer";
 
 /// Commands entering the session state machine: method calls from the bus
@@ -93,19 +93,18 @@ pub fn uri_to_path(uri: &str) -> Option<std::path::PathBuf> {
     let rest = uri.strip_prefix("file://")?;
     // file://localhost/path and file:///path are equivalent (RFC 8089);
     // any other authority is remote and unsupported.
-    let payload = if let Some(p) = rest.strip_prefix("localhost") {
-        if p.starts_with('/') {
-            p
-        } else {
-            return None;
-        }
-    } else {
-        rest
-    };
-    Some(std::path::PathBuf::from(percent_decode(payload)))
+    let payload = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !payload.starts_with('/') {
+        return None;
+    }
+    use std::os::unix::ffi::OsStringExt;
+    Some(std::path::PathBuf::from(std::ffi::OsString::from_vec(
+        percent_decode(payload),
+    )))
 }
 
-fn percent_decode(s: &str) -> String {
+/// Percent-decoded bytes; a path need not be UTF-8.
+fn percent_decode(s: &str) -> Vec<u8> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -121,7 +120,7 @@ fn percent_decode(s: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 pub struct PreviewerInterface {

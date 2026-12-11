@@ -175,3 +175,75 @@ headless, on a private `dbus-run-session` bus and a private Xvfb display
 summary line: `PASS`, or `SKIP-NEEDS-GUI` on hosts where the preview
 window cannot actually open and the toggle therefore cannot close it;
 anything else is a contract failure with a nonzero exit.
+
+## Quick preview (Alt+Space in COSMIC Files)
+
+`cosmic-previewer --quick-preview` previews the file selected in COSMIC Files. COSMIC Files
+has no API for its selection, so the mode borrows the clipboard. All of it lives in
+`src/quick_preview/`.
+
+1. **Toggle.** Call `Close` on `io.github.prestonbrown.CosmicPreviewer.QuickPreview`
+   (interface `io.github.prestonbrown.CosmicPreviewer.QuickPreview1`, path
+   `/io/github/prestonbrown/CosmicPreviewer/QuickPreview`). If a quick preview window owns the
+   name, it closes and this process exits.
+2. **Focus check.** If the activated toplevel is not `com.system76.CosmicFiles`, exit 0
+   having touched nothing. This waits for cosmic-comp's next refresh, which it runs at
+   most every 150 ms.
+3. **Save the clipboard.** Every offered type, read in parallel, 300 ms budget.
+4. **Ctrl+C** through a virtual keyboard with a two-key keymap.
+5. **Read the copy.** Wait up to 1 s for the new selection, read `text/uri-list` (else
+   `text/plain`), take the first path. A path that does not exist opens nothing.
+6. **Restore.** Hand the saved types to a detached `cosmic-previewer --hold-clipboard`,
+   which owns the clipboard until something else is copied. An empty clipboard, a
+   password-manager secret (`x-kde-passwordManagerHint`) or over 32 MB is cleared instead.
+   If Files never answered Ctrl+C, nothing changed and nothing is restored.
+7. **Preview.** The standalone window (local `Up` / `Down` navigation), which owns the
+   QuickPreview bus name for its lifetime.
+
+Protocols, all offered by cosmic-comp to any unsandboxed client since epoch 1.0:
+
+| Step | Protocol |
+|------|----------|
+| Focused app | `ext_foreign_toplevel_list_v1` (app_id) + `zcosmic_toplevel_info_v1` v2+ (`activated`) |
+| Clipboard | `ext_data_control_v1` (no focus needed) |
+| Ctrl+C | `zwp_virtual_keyboard_v1` |
+
+Why the virtual keyboard: it needs no prompt and no setup. The RemoteDesktop portal asks
+for consent (and its dialog takes focus from Files); `/dev/uinput` would need device
+access that no package should grant every process. On cosmic-comp the first virtual
+key swaps the seat to the virtual keyboard's keymap and the next physical key swaps the
+configured one back with a fresh xkb state.
+
+Shortcut install:
+- `--install-shortcut` adds `(modifiers: [Alt], key: "space", description: …): Spawn("<this executable> --quick-preview")`
+  to `$XDG_CONFIG_HOME/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`, the file
+  Settings writes custom shortcuts to. `--remove-shortcut` takes it out.
+- Every other entry is kept as its raw RON text, so actions this code doesn't know
+  survive. The write is atomic (temp file + rename); running it twice changes nothing.
+- It refuses when Alt+Space is already bound in `custom` or in the system `defaults`.
+- An existing quick preview entry keeps its key (the user may have moved it in Settings)
+  and only gets the current executable path.
+- The `.deb` never writes per-user config: users run `--install-shortcut` themselves.
+
+Trace a run with timestamps:
+
+```
+COSMIC_PREVIEWER_TRACE=1 cosmic-previewer --quick-preview
+```
+
+`cargo run --example quick_preview_probe` prints what quick preview sees (focused app_id, every
+toplevel, the clipboard's types) without touching anything.
+
+### Manual test
+
+Needs a real COSMIC session; cosmic-comp can't run nested.
+
+1. `cargo build --release`, then `./target/release/cosmic-previewer --install-shortcut`.
+2. Copy some text in another app. In COSMIC Files select a file (one with a space in its
+   name too), press Alt+Space: the preview opens.
+3. Press Alt+Space again: it closes. Open it again and close with Space, then Esc.
+4. Paste in a text editor: the text from step 2, not the file. Ctrl+V in Files pastes
+   nothing new either.
+5. Select several files: the first one opens. Select nothing: nothing opens.
+6. Press Alt+Space in a terminal: nothing happens (no `^C`).
+7. `./target/release/cosmic-previewer --remove-shortcut`.

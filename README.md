@@ -69,6 +69,27 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 | `p` | Play / pause |
 | `Left` / `Right` | Seek back / forward 5 s |
 
+## Quick preview with Alt+Space in COSMIC™ Files
+
+Select a file in COSMIC™ Files and press **Alt+Space**: the preview opens. Press Alt+Space again, or Space or Esc in the preview, to close it. `Up` / `Down` step through the folder as usual.
+
+Turn it on once, as your own user (the package does not change your settings):
+
+```
+cosmic-previewer --install-shortcut
+```
+
+`cosmic-previewer --remove-shortcut` turns it off again.
+
+Or add it by hand: **Settings → Input Devices → Keyboard → Keyboard shortcuts → Custom shortcuts → Add shortcut**, command `cosmic-previewer --quick-preview`, key Alt+Space. Any other key works too.
+
+Good to know:
+- COSMIC™ Files has no way to tell other apps what is selected, so quick preview copies the selection (Ctrl+C) and reads it from the clipboard.
+- Your clipboard is put back right after. A password-manager secret, or more than 32 MB of copied data, is cleared instead.
+- After a quick preview, Num Lock, Caps Lock and the active keyboard layout may reset (a side effect of how the COSMIC™ desktop handles the simulated key press).
+- In other apps, Alt+Space does nothing while the shortcut is installed.
+- The COSMIC™ desktop only. On other desktops `--quick-preview` does nothing; use your file manager's own preview key.
+
 ## Built to be safe with strange files
 
 A previewer opens whatever you point it at, including files from the internet. cosmic-previewer is written in Rust and treats every file as hostile:

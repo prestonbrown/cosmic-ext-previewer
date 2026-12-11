@@ -1112,6 +1112,7 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "base64",
+ "cosmic-protocols",
  "flate2",
  "futures-util",
  "gltf",
@@ -1125,14 +1126,33 @@ dependencies = [
  "mime 0.3.17",
  "mime_guess",
  "pdfium-render",
+ "ron",
  "roxmltree 0.21.2",
+ "rustix 1.1.4",
+ "serde",
  "sha2 0.10.9",
  "tempfile",
  "tokio",
  "tridi-step",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
  "woofwoof",
  "zbus",
  "zip",
+]
+
+[[package]]
+name = "cosmic-protocols"
+version = "0.2.0"
+source = "git+https://github.com/pop-os/cosmic-protocols?rev=c0cff4d#c0cff4db14c37ed954983158e4055aa94c7741d9"
+dependencies = [
+ "bitflags 2.13.1",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-scanner",
 ]
 
 [[package]]
