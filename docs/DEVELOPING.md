@@ -109,6 +109,21 @@ Reads are bounded by the file length and 64 MB per preview; IFD walks stop at 64
 and 2048 entries per IFD, with a visited set; a preview that declares over 150 megapixels is
 refused. A raw file with no JPEG preview shows the info card.
 
+## Text-like viewers
+
+All four are always built in and live in `src/viewers/`:
+
+| Module | Registry id | Notes |
+|--------|-------------|-------|
+| `markdown.rs` | `markdown` | iced's markdown widget (libcosmic `markdown` feature). `text::State` holds the parsed blocks and a source/rendered flag; `m` flips it. A document nesting quotes, lists or indentation past 32 levels is not parsed (the parse tree is recursive) and shows as text with a note. |
+| `highlight.rs` | (used by `text`) | syntect grammars and themes through the `two-face` crate (pure-Rust regex, no oniguruma). The grammar comes from the extension, the file name, or the first line. One parse feeds both the OneHalfDark and OneHalfLight themes, so the view follows the desktop theme without re-parsing. Caps: 64 kB, 2000 lines, 2000 bytes per line, 400 ms. Past a cap the rest stays plain. Highlighting adds about 6 MB to the executable together with the other text-like viewers (Markdown, archives, CSV). |
+| `table.rs` | `table` | `csv` crate on the first 256 kB. The delimiter is sniffed from the first 20 records (quote-aware). 200 rows and 40 columns are kept; the rest are counted. |
+| `archive.rs` | `archive` | By extension only, so `.3mf`, `.docx`, `.xlsx`, `.odt` and `.epub` (zip containers owned by other viewers) never match. Zip reads the central directory; 7z checks the start header against the file size before parsing; tar variants stream headers through a reader limited to 512 MB and 5 s and report a partial listing past that. Pure-Rust decoders (`flate2`, `bzip2`, `lzma-rust2`, `ruzstd`, `sevenz-rust2`). The scan runs off the UI thread. |
+
+`TextViewer` also claims source extensions the MIME database files under
+`application/*` (`.go`, `.java`, `.sh`, `.kt`, ...); the list is `SOURCE_EXTENSIONS`
+in `text.rs`. Viewers are registered before `TextViewer` so `.md` and `.csv` win the tie.
+
 ## Thumbnails in the file manager
 
 `cosmic-previewer --thumbnail <input> <output.png> <size>` draws one still image with no

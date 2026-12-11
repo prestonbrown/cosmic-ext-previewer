@@ -495,7 +495,11 @@ fn head_text(path: &Path) -> Result<text::State, String> {
     if content.is_empty() {
         return Err("not a text file".to_string());
     }
-    Ok(text::State { content: content.to_string(), truncated: len > text::MAX_READ_BYTES as u64 })
+    Ok(text::State::new(
+        content.to_string(),
+        len > text::MAX_READ_BYTES as u64,
+        path,
+    ))
 }
 
 /// The picture for a thumbnail: the embedded one, as is.

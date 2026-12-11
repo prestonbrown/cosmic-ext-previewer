@@ -25,7 +25,11 @@ COSMIC Files shows a generic icon for most of the files a maker, designer or dev
 | Animated images | GIF, animated WebP, APNG | Plays in a loop with the file's own frame timing |
 | Vector images | SVG, SVGZ | Drawn at the window's size and redrawn sharp when you zoom; nothing outside the file is loaded |
 | Camera RAW | CR2, CR3, NEF, NRW, ARW, SR2, ORF, RW2, RAF, DNG, PEF, SRW | The full-size JPEG preview the camera embedded, turned upright by its orientation; the sensor data is not developed |
-| Text | Source code, config files, logs, anything text | Scrollable text |
+| Markdown | `.md`, `.markdown` | Rendered headings, emphasis, lists, quotes, code blocks and tables. Links are shown but never followed, images show as their alt text. `m` switches to the source. |
+| Source and config | Rust, C/C++, Python, JavaScript, Go, Java, shell, TOML, YAML, JSON, and 200+ more, by extension or first line | Syntax colors that follow the light or dark theme. Only the first 64 kB / 2000 lines are colored, the rest stays plain. |
+| Tables | CSV, TSV (comma, tab, semicolon or pipe separated) | Bold header, aligned columns, numbers right-aligned. Shows 200 rows and 40 columns, then says how many more; wide tables scroll sideways. |
+| Archives | ZIP, TAR, TAR.GZ / TGZ, TAR.BZ2, TAR.XZ, TAR.ZST, 7Z | Name, size and modified date per entry plus a total, first 1000 entries. Read from the headers only, nothing is extracted. |
+| Text | Logs, notes, anything else text | Scrollable text |
 | Everything else | — | A card with name, type, size and modified date |
 
 Thumbnails in the file manager: STL, 3MF, STEP, glTF / GLB, OBJ, PLY, G-code, WOFF2, HEIC, AVIF, JPEG XL and camera RAW.
@@ -90,6 +94,7 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 | Drag | Rotate a model |
 | Scroll | Zoom a model |
 | `w` | Wireframe on / off |
+| `m` | Markdown: rendered / source |
 | `r` | Reset the view |
 | `,` / `.` | Previous / next PDF page |
 | `p` | Play / pause |
@@ -122,6 +127,7 @@ A previewer opens whatever you point it at, including files from the internet. c
 - Size, triangle, memory and time limits on every loader.
 - STEP files are converted in a separate helper process that is killed when you move on or it runs too long.
 - Archives inside 3MF and WOFF2 files are checked against zip bombs and decompression bombs.
+- Archive listings read only headers, stop after 5 seconds or 512 MB of unpacked stream, and never write to disk. Deeply nested Markdown is shown as text instead of being rendered.
 - A file it can't show gets an info card with the reason, never a hang.
 
 ## Status

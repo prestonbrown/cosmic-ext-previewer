@@ -17,7 +17,7 @@ pdf = ["dep:pdfium-render"]
 step-occt = ["dep:tridi-step"]
 
 [dependencies]
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "tokio", "multi-window"] }
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "tokio", "multi-window", "markdown", "highlighter"] }
 image = "0.25"
 mime_guess = "2"
 mime = "0.3"
@@ -59,6 +59,17 @@ cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", rev = "
 rustix = { version = "1", features = ["event", "fs", "time"] }
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }
+
+# Syntax highlighting (the same grammar set iced's highlighter uses).
+two-face = { version = "0.4", default-features = false, features = ["syntect-default-fancy"] }
+# Delimited-text tables.
+csv = "1"
+# Archive listings: header-only reads, never extraction.
+tar = { version = "0.4", default-features = false }
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.16", default-features = false, features = ["std", "xz", "optimization"] }
+ruzstd = "0.8"
+sevenz-rust2 = { version = "0.19", default-features = false }
 
 [build-dependencies]
 sha2 = "0.10"

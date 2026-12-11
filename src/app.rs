@@ -6,7 +6,9 @@ use crate::registry::{self, Registry};
 use crate::viewers::media;
 #[cfg(feature = "pdf")]
 use crate::viewers::pdf;
-use crate::viewers::{anim, font, gcode, image, info, jxl, load, mesh, raw, svg, text};
+use crate::viewers::{
+    anim, archive, font, gcode, image, info, jxl, load, markdown, mesh, raw, svg, table, text,
+};
 use cosmic::app::{ApplicationExt, Task};
 use cosmic::iced::event::{self, Event, Status};
 use cosmic::iced::keyboard::{self, Key, key::Named};
@@ -57,6 +59,8 @@ pub enum Message {
     /// The display's pixels per logical unit for the window, before the
     /// app's own scale.
     WindowScale(f32),
+    /// A background archive listing finished; the token names which load.
+    ArchiveListed(PathBuf, load::CancelToken, Result<archive::Listing, String>),
     /// A background mesh load finished; the token names which load.
     MeshParsed(PathBuf, load::CancelToken, Result<mesh::Prepared, String>),
     #[cfg(feature = "pdf")]
@@ -126,6 +130,10 @@ pub enum ActiveViewer {
     Media(Box<media::Player>),
     Info(info::InfoData),
     Text(text::State),
+    Table(table::Table),
+    Archive(archive::Listing),
+    /// The guard cancels the listing when this state is replaced or dropped.
+    ArchiveLoading(PathBuf, load::LoadGuard),
 }
 
 /// A decoded raster file: GIF frames with their timing, or a single still.
@@ -215,6 +223,9 @@ fn build_registry() -> Registry {
     viewers.register(Box::new(raw::RawViewer));
     viewers.register(Box::new(image::ImageViewer));
     viewers.register(Box::new(font::FontViewer));
+    viewers.register(Box::new(archive::ArchiveViewer));
+    viewers.register(Box::new(table::TableViewer));
+    viewers.register(Box::new(markdown::MarkdownViewer));
     viewers.register(Box::new(text::TextViewer));
     viewers.register(Box::new(info::InfoViewer));
     viewers
@@ -271,14 +282,22 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
             Ok(player) => ActiveViewer::Media(Box::new(player)),
             Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
         },
-        Some("text") => match text::load(path) {
-            Ok(text::TextLoad::Loaded(content)) => ActiveViewer::Text(text::State {
+        Some("archive") => match archive::kind_of(path) {
+            Some(_) => ActiveViewer::ArchiveLoading(path.to_path_buf(), Default::default()),
+            None => ActiveViewer::Info(info::load(path)),
+        },
+        Some("table") => match text::load(path) {
+            Ok(text::TextLoad::Loaded(content)) => {
+                ActiveViewer::Table(table::parse(&content, text::exceeds_read_cap(path)))
+            }
+            _ => ActiveViewer::Info(info::load(path)),
+        },
+        Some("text" | "markdown") => match text::load(path) {
+            Ok(text::TextLoad::Loaded(content)) => ActiveViewer::Text(text::State::new(
                 content,
-                truncated: path
-                    .metadata()
-                    .map(|m| m.len() as usize > text::MAX_READ_BYTES)
-                    .unwrap_or(false),
-            }),
+                text::exceeds_read_cap(path),
+                path,
+            )),
             _ => ActiveViewer::Info(info::load(path)),
         },
         _ => ActiveViewer::Info(info::load(path)),
@@ -335,7 +354,9 @@ fn awaits(
     load: &load::CancelToken,
 ) -> bool {
     let (loading, guard) = match active {
-        ActiveViewer::ImageLoading(p, g) | ActiveViewer::MeshLoading(p, g) => (p, g),
+        ActiveViewer::ImageLoading(p, g)
+        | ActiveViewer::MeshLoading(p, g)
+        | ActiveViewer::ArchiveLoading(p, g) => (p, g),
         #[cfg(feature = "pdf")]
         ActiveViewer::PdfLoading(p, g) => (p, g),
         _ => return false,
@@ -368,6 +389,16 @@ fn mesh_frame(
     scale: f32,
 ) -> cosmic::widget::image::Handle {
     state.render((size.width.max(1.0), size.height.max(1.0)), scale)
+}
+
+fn list_archive_async(path: PathBuf, cancel: load::CancelToken) -> Task<Message> {
+    cosmic::task::future(async move {
+        let listing = match archive::kind_of(&path) {
+            Some(kind) => archive::list(&path, kind),
+            None => Err("not an archive".to_string()),
+        };
+        Message::ArchiveListed(path, cancel, listing)
+    })
 }
 
 fn parse_async(path: PathBuf, cancel: load::CancelToken) -> Task<Message> {
@@ -457,6 +488,7 @@ fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Mess
         Key::Character("f") => Some(Message::ViewerKey('f')),
         Key::Character("r") => Some(Message::ViewerKey('r')),
         Key::Character("w") => Some(Message::ViewerKey('w')),
+        Key::Character("m") => Some(Message::ViewerKey('m')),
         #[cfg(feature = "media")]
         Key::Named(Named::ArrowLeft) => Some(Message::MediaSeek(-media::SEEK_STEP_SECS)),
         #[cfg(feature = "media")]
@@ -833,6 +865,15 @@ impl Application for App {
                 }
                 Task::none()
             }
+            Message::ArchiveListed(path, load, result) => {
+                if awaits(&self.active, self.path.as_deref(), &path, &load) {
+                    self.active = match result {
+                        Ok(listing) => ActiveViewer::Archive(listing),
+                        Err(reason) => ActiveViewer::Info(info::load_failed(&path, reason)),
+                    };
+                }
+                Task::none()
+            }
             Message::MeshParsed(path, load, result) => {
                 apply_mesh_parsed(&mut self.active, self.path.as_deref(), &path, &load, result);
                 Task::none()
@@ -1008,6 +1049,12 @@ impl Application for App {
                     }
                     Task::none()
                 }
+                'm' => {
+                    if let ActiveViewer::Text(state) = &mut self.active {
+                        state.toggle_source();
+                    }
+                    Task::none()
+                }
                 'w' => {
                     if matches!(self.active, ActiveViewer::Mesh(_)) {
                         return self.update(Message::MeshWireframe);
@@ -1157,6 +1204,9 @@ impl Application for App {
             ActiveViewer::Media(player) => self.view_media(player),
             ActiveViewer::Info(data) => self.view_info(data),
             ActiveViewer::Text(state) => self.view_text(state),
+            ActiveViewer::Table(t) => table::view(t, content_scroll_id()),
+            ActiveViewer::Archive(l) => archive::view(l, content_scroll_id()),
+            ActiveViewer::ArchiveLoading(..) => self.view_image_loading(),
         }
     }
 
@@ -1230,6 +1280,7 @@ impl App {
         match &self.active {
             ActiveViewer::ImageLoading(p, guard) => decode_async(p.clone(), guard.token()),
             ActiveViewer::MeshLoading(p, guard) => parse_async(p.clone(), guard.token()),
+            ActiveViewer::ArchiveLoading(p, guard) => list_archive_async(p.clone(), guard.token()),
             #[cfg(feature = "pdf")]
             ActiveViewer::PdfLoading(p, guard) => pdf_parse_async(p.clone(), guard.token()),
             _ => Task::none(),
@@ -1255,10 +1306,20 @@ impl App {
         self.activate_path(&path)
     }
 
-    fn view_text(&self, state: &text::State) -> Element<'_, Message> {
+    fn view_text<'a>(&self, state: &'a text::State) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
-        let body = widget::text::body(state.content.clone());
-        let mut column = widget::column::with_capacity(2).spacing(spacing.space_xxs);
+        let body: Element<'_, Message> = match &state.markdown {
+            Some(items) if !state.show_source => {
+                widget::container(markdown::view(items, |_link| Message::None))
+                    .padding(cosmic::iced::Padding::ZERO.right(spacing.space_s))
+                    .into()
+            }
+            _ => text::source_view(state, cosmic::theme::is_dark()),
+        };
+        let mut column = widget::column::with_capacity(3).spacing(spacing.space_xxs);
+        if let Some(note) = &state.note {
+            column = column.push(widget::text(note.clone()));
+        }
         if state.truncated {
             column = column.push(widget::text(format!(
                 "Preview truncated: showing first {}",
