@@ -121,6 +121,51 @@ sudo apt install ../cosmic-previewer_0.1.0_amd64.deb
   "Cosmic Previewer" to Open With menus for those formats) but does not
   change any default application associations.
 
+### Flatpak
+
+The manifest is `flatpak/io.github.prestonbrown.CosmicPreviewer.yml`: the freedesktop 25.08
+runtime with the COSMIC base app and the rust-stable SDK extension, like the apps in
+pop-os/cosmic-flatpak. libheif and GStreamer come from the runtime; OpenCASCADE is built from the
+occt-sys crate and the pinned pdfium archive is a module source, so the build is offline.
+
+```
+flatpak install --user flathub org.flatpak.Builder
+flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean \
+  --repo=flatpak/repo flatpak/build-dir flatpak/io.github.prestonbrown.CosmicPreviewer.yml
+flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+  flatpak/repo cosmic-previewer-0.1.0-x86_64.flatpak io.github.prestonbrown.CosmicPreviewer
+```
+
+- After changing `Cargo.lock`, regenerate `flatpak/cargo-sources.json` with
+  `flatpak-cargo-generator.py Cargo.lock -o flatpak/cargo-sources.json` from
+  [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo).
+- After moving the pdfium pin in `build.rs`, update the archive URLs and sha256 in the manifest.
+- The first build compiles OpenCASCADE (about 15 minutes); later builds reuse `.flatpak-builder/`.
+- The app exports its D-Bus service and the `model/step` MIME entry (flatpak drops the entry's
+  magic rule, so detection is by extension). It cannot install the thumbnailer.
+- With both the `.deb` and the Flatpak installed, the session bus starts the Flatpak for
+  `ShowFile`: flatpak's exports come first in `XDG_DATA_DIRS`.
+- The sandbox has its own `/tmp`, so files under the host's `/tmp` do not open.
+- `--filesystem=host:ro`: the previewer reads the file it is given and its siblings (Up/Down), and
+  D-Bus `ShowFile` carries host paths. The document portal only covers the single file passed
+  through Open With.
+
+### AppImage
+
+```
+cargo build --release --locked --features step-occt
+LINUXDEPLOY=/path/to/linuxdeploy-x86_64.AppImage appimage/build-appimage.sh dist
+```
+
+- Needs `appimagetool` on `PATH` (or `APPIMAGETOOL=`), and on the host the packages whose files it
+  bundles: `gstreamer1.0-plugins-base`, `-good`, `-bad`, `gstreamer1.0-libav`,
+  `libheif-plugin-libde265` and `libheif-plugin-aomdec`.
+- The plugin list is `GST_PLUGINS` in the script; `appimage/AppRun` points GStreamer and libheif at
+  the bundled copies.
+- glibc and graphics drivers come from the host, so the AppImage runs on distributions with a glibc
+  at least as new as the build host's (2.39 on Ubuntu 24.04).
+- The STEP helper is embedded in the binary and needs nothing in the AppDir.
+
 ## D-Bus interface
 
 The `.deb` ships a D-Bus session-service activation file

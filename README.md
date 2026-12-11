@@ -40,6 +40,28 @@ sudo apt install ./cosmic-previewer_*_amd64.deb
 
 Close and reopen COSMIC Files to pick up the new thumbnails. If a folder still shows placeholders for files it tried before, clear `~/.cache/thumbnails/fail` and reopen it.
 
+### Flatpak (any distribution)
+
+Download `cosmic-previewer-*-x86_64.flatpak` from the [latest release](https://github.com/prestonbrown/cosmic-previewer/releases/latest), then:
+
+```
+flatpak install --user ./cosmic-previewer-*-x86_64.flatpak
+flatpak run io.github.prestonbrown.CosmicPreviewer <file>
+```
+
+The Flatpak is a viewer only: no thumbnails in the file manager, which only the `.deb` can install. It reads your files read-only.
+
+### AppImage (any distribution with glibc 2.39 or newer)
+
+Download `cosmic-previewer-*-x86_64.AppImage` from the [latest release](https://github.com/prestonbrown/cosmic-previewer/releases/latest), then:
+
+```
+chmod +x cosmic-previewer-*-x86_64.AppImage
+./cosmic-previewer-*-x86_64.AppImage <file>
+```
+
+The AppImage is a viewer only: no thumbnails in the file manager and no Open With entry unless you add one yourself.
+
 ### From source
 
 ```
@@ -104,7 +126,7 @@ Version 0.1: in daily use on Pop!_OS 24.04 with COSMIC, amd64. Bug reports with 
 
 Not yet:
 - Panning a model, and zooming toward the pointer.
-- A Flatpak / COSMIC Store build.
+- A COSMIC Store / Flathub listing (a Flatpak bundle is on the releases page).
 - Arm64 packages.
 
 ## How it's built
