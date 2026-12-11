@@ -3,6 +3,9 @@
 pub mod camera;
 pub mod gltf_loader;
 pub mod loader;
+pub mod obj_loader;
+pub mod ply_loader;
+pub mod polygon;
 pub mod normals;
 pub mod parse;
 pub mod threemf_loader;
