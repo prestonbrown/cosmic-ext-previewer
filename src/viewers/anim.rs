@@ -139,7 +139,7 @@ mod tests {
         assert!(px[0][0] > 200 && px[0][1] < 60, "{px:?}");
         assert!(px[1][1] > 100 && px[1][0] < 60, "{px:?}");
         assert!(px[2][2] > 200 && px[2][0] < 60, "{px:?}");
-        assert!(t.delays.iter().all(|d| *d > Duration::ZERO));
+        assert!(t.delays.iter().all(|d| *d == Duration::from_millis(100)), "{:?}", t.delays);
     }
 
     #[test]
@@ -150,6 +150,7 @@ mod tests {
         assert!(px[0][0] > 200 && px[0][1] < 60, "{px:?}");
         assert!(px[1][1] > 100 && px[1][0] < 60, "{px:?}");
         assert!(px[2][2] > 200 && px[2][0] < 60, "{px:?}");
+        assert!(t.delays.iter().all(|d| *d == Duration::from_millis(100)), "{:?}", t.delays);
     }
 
     #[test]
