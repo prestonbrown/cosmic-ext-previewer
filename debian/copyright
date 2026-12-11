@@ -1,0 +1,77 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: cosmic-previewer
+Upstream-Contact: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
+Source: https://github.com/prestonbrown/cosmic-previewer
+Comment: Third-party components built into the binary, and the licenses of the
+ Rust crates linked into it, are described in THIRD-PARTY.md and
+ THIRD-PARTY-LICENSES.md (installed under /usr/share/doc/cosmic-previewer/).
+
+Files: *
+Copyright: 2026 Preston Brown <7024735+prestonbrown@users.noreply.github.com>
+License: GPL-3.0
+Comment: the binary embeds a prebuilt pdfium shared library (see the pdfium
+ stanza below) downloaded at build time from bblanchon/pdfium-binaries; see
+ README.source. The step-occt feature (enabled for the package) embeds a STEP
+ tessellation helper linked statically against OpenCASCADE (see the
+ OpenCASCADE stanza below), built from the occt-sys crate.
+
+Files: vendor/tridi-step/*
+Copyright: Rocco Caccioppoli
+License: MIT or Apache-2.0
+Comment: vendored tridi-step 3.2.0 with local changes; see
+ vendor/tridi-step/README-VENDORED.md.
+
+Files: vendor/iced_tiny_skia/*
+Copyright: 2019 Héctor Ramón, Iced contributors
+License: MIT
+Comment: vendored from the iced fork pinned by libcosmic, with one changed
+ file; see vendor/iced_tiny_skia/README.md.
+
+Files: licenses/pdfium/*
+Copyright: 2014 The PDFium Authors
+ 2014-2025 Benoit Blanchon (pdfium-binaries)
+ and the authors of the libraries bundled in pdfium
+License: BSD-3-clause
+Comment: the embedded libpdfium.so is PDFium (BSD-3-Clause) built by
+ bblanchon/pdfium-binaries (MIT), and statically contains Abseil, AGG,
+ fast_float, FreeType (FreeType License), ICU, Little CMS, libjpeg-turbo,
+ OpenJPEG, libpng, libtiff, LLVM libc, simdutf and zlib. Each license is in
+ licenses/pdfium/ and is installed with the documentation. The embedded
+ binary's notices are reproduced there as its licenses require.
+
+Files: licenses/OFL-1.1.txt assets/test-font*.ttf assets/test-font*.woff assets/test-font*.woff2
+Copyright: 2010 Google Corporation
+ 2012 Red Hat, Inc.
+ 2020 The JetBrains Mono Project Authors
+License: OFL-1.1
+Comment: test fixtures only (Liberation Sans, Liberation Mono, JetBrains Mono
+ and subsets); not installed in the package.
+
+License: OpenCASCADE
+ The step-occt feature links OpenCASCADE Technology 7.8 statically into the STEP
+ helper. OpenCASCADE is licensed under the GNU Lesser General Public License
+ version 2.1 with the Open CASCADE exception 1.0, copyright Open CASCADE S.A.S.
+ and contributors. On Debian systems, the complete text of the GNU Lesser
+ General Public License version 2.1 can be found in
+ "/usr/share/common-licenses/LGPL-2.1". The complete source is the occt-sys
+ 7.8.1 crate (https://crates.io/crates/occt-sys/7.8.1); see THIRD-PARTY.md for
+ the exception text and how the program meets section 6 of the LGPL.
+ .
+ This program makes use of facilities provided by the Open CASCADE Technology
+ software.
+
+License: MIT or Apache-2.0
+ See vendor/tridi-step/LICENSE-MIT and vendor/tridi-step/LICENSE-APACHE.
+
+License: MIT
+ See vendor/iced_tiny_skia/LICENSE.
+
+License: BSD-3-clause
+ See licenses/pdfium/pdfium.txt.
+
+License: OFL-1.1
+ See licenses/OFL-1.1.txt.
+
+License: GPL-3.0
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".

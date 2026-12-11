@@ -1,0 +1,115 @@
+cosmic-previewer packaging notes
+================================
+
+Toolchain floor
+---------------
+The crate uses edition 2024, which requires rustc >= 1.85. Stock noble
+ships rust-all 1.75, so building there needs a newer toolchain (e.g.
+rustup or a backport); this machine's rust-all is 1.95, which is fine.
+
+Vendored Rust dependencies
+--------------------------
+With VENDOR=1 (the default), `debian/rules` runs `just vendor` during the
+clean step: `cargo vendor --locked` populates `.cargo-vendor/` and writes
+`.cargo/config.toml` with source replacement, and the build runs with
+`--frozen --offline` (see the `vendor`/`build-vendored` recipes in the
+justfile). Both paths are gitignored and excluded from the source tarball
+via the `tar-ignore` lines in `debian/source/options`. Vendoring needs
+network access for the git dependencies (libcosmic); plain `cargo vendor`
+re-runs reuse the local cargo cache.
+
+The pdfium blob
+---------------
+The `pdf` feature (on by default) embeds a prebuilt pdfium shared library
+into the executable: `build.rs` downloads a pinned artifact from
+bblanchon/pdfium-binaries (release chromium/7999, sha256-verified against
+the DIGESTS table in build.rs) using `curl` (or `wget`) plus `tar`, caches
+it under `target/.cosmic-previewer-pdfium/`, and `src/viewers/pdf.rs`
+embeds it with `include_bytes!`; at runtime it is extracted to
+~/.cache/cosmic-previewer/. No libpdfium package exists in Ubuntu/Pop!_OS
+24.04, so this self-contained bundling IS the distribution strategy.
+
+Consequences for package builds:
+
+* The FIRST build in a fresh checkout needs network access for the pdfium
+  download (~4 MB). The artifact is cached under `target/` and reused, so
+  subsequent package builds do not re-download it.
+* For a fully offline build, export
+  `COSMIC_PREVIEWER_PDFIUM_BLOB=/path/to/libpdfium.so` before building:
+  build.rs then bundles that file instead of downloading. Note the value
+  must be the extracted library FILE (e.g. libpdfium.so), NOT the .tgz
+  archive, and it is not digest-checked in this mode, so artifact
+  provenance is your responsibility. dpkg-buildpackage does not scrub the
+  environment, so a variable exported in your shell reaches build.rs.
+* Targets without a published pdfium artifact fall back to binding a
+  system libpdfium at runtime (build-time cargo:warning).
+
+STEP (step-occt)
+----------------
+debian/rules builds with `--features step-occt`, so the package previews
+STEP files. The feature pulls in the vendored `tridi-step` crate
+(vendor/tridi-step, one field added to upstream 3.2.0), whose build script
+compiles OpenCASCADE 7.8 from the `occt-sys` crate's bundled source with
+cmake and a C++ compiler and links it statically into a small helper
+executable embedded in cosmic-previewer; nothing extra is needed at run time.
+
+* Build-Depends gained `cmake`, `g++` and `make`.
+* That build takes roughly 15 minutes of compile time on the first build
+  (cargo's jobserver, and so jobpool, is honoured) and needs no network
+  beyond the normal `cargo vendor` step.
+* To build a package without STEP, drop `--features step-occt` from
+  debian/rules (and cmake/g++/make from Build-Depends). The plain
+  `cargo build --release` default does not include STEP either.
+
+libheif
+-------
+HEIC/HEIF decode links the system libheif dynamically; dh_shlibs
+(${shlibs:Depends}) pulls libheif1 into the binary package automatically.
+The `heic` feature binds the libheif v1_17 API, so debian/control also
+pins `libheif1 (>= 1.17)` explicitly — shlibs cannot see a version floor.
+debian/control likewise declares libwayland-client0, libxkbcommon0, and
+libxkbcommon-x11-0 by hand: they are dlopen'ed by the winit dl crates,
+so shlibs never sees a link-time dependency on them.
+
+GStreamer
+---------
+The `media` feature links libgstreamer, libgstapp and libgstvideo through
+the Rust bindings (Build-Depends: libgstreamer1.0-dev,
+libgstreamer-plugins-base1.0-dev; dh_shlibs adds the runtime libraries).
+Codecs are not linked: playbin discovers plugins at run time, so
+debian/control Depends on gstreamer1.0-plugins-base and
+gstreamer1.0-plugins-good (Ogg/Vorbis, WebM/VP8, MP3, ...). Hosts wanting
+H.264/AAC install gstreamer1.0-libav or -plugins-bad themselves; without
+them such files show the info card with GStreamer's reason.
+
+Lintian overrides
+-----------------
+The shipped /usr/share/lintian/overrides/cosmic-previewer (from
+debian/lintian-overrides) suppresses `embedded-library` tags for freetype,
+lcms2, and openjpeg: those libraries are statically linked inside the
+bundled pdfium blob itself (see above), which is the deliberate
+distribution strategy for this package.
+
+D-Bus activation
+----------------
+The package ships /usr/share/dbus-1/services/io.github.prestonbrown.CosmicPreviewer.service
+(installed by the `install` recipe in the justfile). With that file
+present, the session bus starts `cosmic-previewer --dbus-service` on the
+first method call addressed to the reserved bus name — no pre-started
+process, no user systemd unit.
+
+* Reserved names: bus `io.github.prestonbrown.CosmicPreviewer` (matches the
+  .desktop application id), interface `io.github.prestonbrown.CosmicPreviewer1`,
+  object path `/io/github/prestonbrown/CosmicPreviewer`.
+* Restart-on-demand semantics: closing the preview window in service mode
+  emits the `Closed` signal and the process exits 0. The bus re-launches
+  it automatically on the next `ShowFile` call, so nothing needs to keep
+  the service alive; `systemctl --user restart dbus` is NOT needed and
+  must not be documented as a requirement.
+* A `Exec=` path of /usr/bin/cosmic-previewer is correct for the deb. A
+  `cargo build`/`cargo run` tree never registers with the session bus; the
+  activation file only takes effect once it is installed (via the deb, or
+  a manual root `just install` — with the default empty `rootdir` that
+  writes straight into /usr).
+
+

@@ -1,0 +1,10 @@
+/target
+.worktrees/
+.cargo-vendor/
+.cargo/
+debian/.debhelper/
+debian/cosmic-previewer/
+debian/files
+debian/*.substvars
+debian/debhelper-build-stamp
+debian/*.log

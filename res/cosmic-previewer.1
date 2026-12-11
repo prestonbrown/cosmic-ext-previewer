@@ -1,0 +1,37 @@
+.TH COSMIC-PREVIEWER 1 "2026-08-16" "cosmic-previewer 0.1.0" "User Commands"
+.SH NAME
+cosmic-previewer \- Quick Look-style file previewer for the COSMIC desktop
+.SH SYNOPSIS
+.B cosmic-previewer
+.I FILE
+.SH DESCRIPTION
+Previews a single file: images (PNG, JPEG, GIF, BMP, WebP, TIFF, HEIC),
+PDFs, video and audio (GStreamer), STL meshes (drag-rotate, scroll-zoom),
+font specimens, and text files.
+.PP
+The pdfium PDF engine is embedded in the executable; HEIC decode uses the
+system libheif.
+.SH KEYS
+.TP
+.B Esc / Space
+Close the preview.
+.TP
+.B Up / Down
+Previous / next sibling file in the directory.
+.TP
+.B + / \-
+Zoom in / out (image, mesh, PDF).
+.TP
+.B f
+Fit image to window.
+.TP
+.B w
+Toggle mesh wireframe.
+.TP
+.B r
+Reset mesh camera / PDF zoom.
+.TP
+.B , / .
+Previous / next PDF page.
+.SH SEE ALSO
+/usr/share/doc/cosmic-previewer

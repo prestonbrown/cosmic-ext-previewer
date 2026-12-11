@@ -1,0 +1,7 @@
+tar-ignore=*/target
+tar-ignore=*/.git
+tar-ignore=*/.gitignore
+tar-ignore=*/.gitattributes
+tar-ignore=*/.cargo
+tar-ignore=*/.cargo-vendor
+tar-ignore=*/.worktrees

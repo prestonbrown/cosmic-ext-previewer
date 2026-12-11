@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! PDF viewer, driven on a private Xvfb display (see `common::Gui`).
+
+#![cfg(feature = "pdf")]
+
+mod common;
+
+use common::Gui;
+use std::path::Path;
+
+/// A PDF with one blank page per MediaBox size (points).
+fn write_pdf(path: &Path, pages: &[(u32, u32)]) {
+    let first_page = 3;
+    let kids: Vec<String> = (0..pages.len())
+        .map(|i| format!("{} 0 R", first_page + i))
+        .collect();
+    let mut objects = vec![
+        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+        format!(
+            "<</Type/Pages/Kids[{}]/Count {}>>",
+            kids.join(" "),
+            pages.len()
+        ),
+    ];
+    for (w, h) in pages {
+        objects.push(format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]>>"));
+    }
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj{body}endobj\n", i + 1).as_bytes());
+    }
+    let xref_at = out.len();
+    out.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
+    for offset in offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!(
+            "trailer<</Size {}/Root 1 0 R>>\nstartxref\n{xref_at}\n%%EOF",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    std::fs::write(path, out).unwrap();
+}
+
+/// Height of the page-number footer strip at the bottom of the window.
+const FOOTER: u32 = 40;
+
+/// Bounding box (width, height) of the pure-white pixels above the footer:
+/// the blank page.
+fn page_extent(img: &image::RgbaImage) -> (u32, u32) {
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+    for (x, y, p) in img.enumerate_pixels() {
+        if y < img.height() - FOOTER && p.0 == [255, 255, 255, 255] {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+    }
+    if x0 == u32::MAX {
+        (0, 0)
+    } else {
+        (x1 - x0 + 1, y1 - y0 + 1)
+    }
+}
+
+fn is_portrait(img: &image::RgbaImage) -> bool {
+    let (w, h) = page_extent(img);
+    w > 0 && h * 10 > w * 12
+}
+
+fn is_landscape(img: &image::RgbaImage) -> bool {
+    let (w, h) = page_extent(img);
+    h > 0 && w * 10 > h * 12
+}
+
+fn is_square(img: &image::RgbaImage) -> bool {
+    let (w, h) = page_extent(img);
+    w > 0 && w.abs_diff(h) * 20 < w
+}
+
+#[test]
+fn fitted_page_uses_most_of_the_window_height() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("fit.pdf");
+    write_pdf(&file, &[(612, 792)]);
+    let mut gui = Gui::open(&file);
+    let img = gui.wait_for("the page to render", is_portrait);
+    let (_, page_h) = page_extent(&img);
+    assert!(
+        page_h * 4 > img.height() * 3,
+        "a letter page in fit mode must use most of the window height \
+         (page {page_h}px of a {}px window)",
+        img.height()
+    );
+}
+
+#[test]
+fn period_and_comma_turn_pages_and_stop_at_the_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("pages.pdf");
+    write_pdf(&file, &[(612, 792), (792, 612), (700, 700)]);
+    let mut gui = Gui::open(&file);
+    gui.wait_for("page 1 (portrait)", is_portrait);
+    gui.key("comma");
+    gui.wait_for("page 1 to stay put on `,`", is_portrait);
+    gui.key("period");
+    gui.wait_for("page 2 (landscape)", is_landscape);
+    gui.key("period");
+    gui.wait_for("page 3 (square)", is_square);
+    gui.key("period");
+    gui.wait_for("page 3 to stay put on `.`", is_square);
+    gui.key("comma");
+    gui.wait_for("page 2 again", is_landscape);
+}
+
+#[test]
+fn zoom_grows_the_page_past_the_window_and_r_restores_fit() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("zoom.pdf");
+    write_pdf(&file, &[(612, 792)]);
+    let mut gui = Gui::open(&file);
+    let fit = gui.wait_for("the page to render", is_portrait);
+    assert!(
+        page_extent(&fit).0 + 60 < fit.width(),
+        "a fitted portrait page leaves room at the sides"
+    );
+    gui.key("plus");
+    gui.key("plus");
+    // Grown past the window: the visible page spans the whole viewport.
+    gui.wait_for("the zoomed page to fill the viewport", |img| {
+        let (w, h) = page_extent(img);
+        w + 40 > img.width() && h + FOOTER + 80 > img.height()
+    });
+    gui.key("r");
+    gui.wait_for("`r` to restore the fit view", |img| {
+        page_extent(img) == page_extent(&fit)
+    });
+}
+
+#[test]
+fn up_and_down_navigate_siblings_while_a_pdf_is_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    write_pdf(&dir.path().join("a.pdf"), &[(612, 792), (792, 612)]);
+    std::fs::write(dir.path().join("b.txt"), "sibling\n").unwrap();
+    let mut gui = Gui::open(&dir.path().join("a.pdf"));
+    gui.wait_for("the page to render", is_portrait);
+    gui.key("Down");
+    assert_eq!(gui.title(), "b.txt");
+    gui.key("Up");
+    assert_eq!(gui.title(), "a.pdf");
+}

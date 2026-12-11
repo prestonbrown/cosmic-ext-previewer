@@ -1,0 +1,70 @@
+[package]
+name = "cosmic-previewer"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+homepage = "https://github.com/prestonbrown/cosmic-previewer"
+repository = "https://github.com/prestonbrown/cosmic-previewer"
+
+[features]
+default = ["pdf", "heic", "media"]
+media = ["dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video"]
+heic = ["dep:libheif-rs"]
+pdf = ["dep:pdfium-render"]
+# STEP geometry through OpenCASCADE in a killable helper process. Off by
+# default: the first build compiles OpenCASCADE (about 15 minutes, needs cmake
+# and a C++ compiler) unless a system OpenCASCADE is found.
+step-occt = ["dep:tridi-step"]
+
+[dependencies]
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "tokio", "multi-window"] }
+image = "0.25"
+mime_guess = "2"
+mime = "0.3"
+jiff = "0.2"
+ab_glyph = "0.2"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+# Runtime binding to pdfium; build.rs bundles a pinned prebuilt shared
+# library into the executable (see build.rs drift note) so no system
+# libpdfium is needed.
+pdfium-render = { version = "0.9", optional = true }
+# glTF geometry only: no image decoding, so `import` is left off.
+gltf = { version = "1", default-features = false, features = ["utils"] }
+base64 = "0.22"
+tridi-step = { version = "3.2", optional = true }
+libheif-rs = { version = "2", default-features = false, features = ["v1_17"], optional = true }
+woofwoof = "1.0.2"
+flate2 = "1.1.11"
+
+# System GStreamer (playbin + appsink); only the Rust bindings are linked,
+# codecs come from whichever plugins the host has installed.
+gstreamer = { version = "0.23", optional = true }
+gstreamer-app = { version = "0.23", optional = true }
+gstreamer-video = { version = "0.23", optional = true }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+roxmltree = "0.21.2"
+
+[build-dependencies]
+sha2 = "0.10"
+
+# Vendored from libcosmic 1f8d878 (iced/tiny_skia) with one fix: pass the
+# computed partial damage to softbuffer instead of `Buffer::present`, which
+# full-damages the surface on every commit and makes the compositor flash
+# the whole window. See vendor/iced_tiny_skia/README.md.
+[patch."https://github.com/pop-os/libcosmic.git"]
+iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
+
+# Vendored from tridi-step 3.2.0 with one field added to StepMesh (the file's
+# solid count). See vendor/tridi-step/README-VENDORED.md.
+[patch.crates-io]
+tridi-step = { path = "vendor/tridi-step" }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", default-features = false, features = ["macros", "rt", "time"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+futures-util = { version = "0.3", default-features = false }
+
+[profile.dev]
+opt-level = 1

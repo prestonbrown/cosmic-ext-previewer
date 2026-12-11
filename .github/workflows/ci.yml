@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake curl g++ git just make pkg-config libclang-dev \
+            libfontconfig-dev libgstreamer-plugins-base1.0-dev libgstreamer1.0-dev \
+            libheif-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            dbus xvfb xdotool imagemagick x11-utils
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --all-targets
+
+      - name: Clippy
+        run: cargo clippy --release --all-targets
+
+      - name: Test
+        run: >
+          env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET
+          dbus-run-session -- cargo test --release

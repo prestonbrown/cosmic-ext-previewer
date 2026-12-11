@@ -1,0 +1,1838 @@
+use crate::dbus::{self, Cmd, Out};
+use crate::drag_tracker::DragTracker;
+use crate::keys;
+use crate::registry::{self, Registry};
+#[cfg(feature = "media")]
+use crate::viewers::media;
+#[cfg(feature = "pdf")]
+use crate::viewers::pdf;
+use crate::viewers::{anim, font, image, info, load, mesh, text};
+use cosmic::app::{ApplicationExt, Task};
+use cosmic::iced::event::{self, Event, Status};
+use cosmic::iced::keyboard::{self, Key, key::Named};
+use cosmic::iced::{Length, Rectangle, window};
+use cosmic::{Application, Element, executor, widget};
+use std::path::{Path, PathBuf};
+use zbus::object_server::SignalEmitter;
+
+pub struct Flags {
+    pub path: Option<PathBuf>,
+    /// `--dbus-service`: own the bus name, create no window until the first
+    /// `ShowFile`, exit when the preview window closes.
+    pub dbus_service: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum Message {
+    None,
+    AnimTick,
+    Close,
+    /// Header-bar drag on a non-main (service) window; starts an
+    /// interactive compositor move, mirroring the standalone template's
+    /// `Action::Drag` wiring in libcosmic's `view_main`.
+    WindowDrag(window::Id),
+    Navigate(isize),
+    /// A background image decode finished; the token names which load.
+    ImageDecoded(PathBuf, load::CancelToken, Result<Decoded, String>),
+    ImageZoom(f32),
+    ImageFit,
+    /// Orbit drag: the marquee from press point to cursor, or `None` once
+    /// the button is released.
+    MeshDrag(Option<Rectangle>),
+    MeshZoom(f32),
+    MeshReset,
+    MeshWireframe,
+    /// A window opened; its display scale is asked for next.
+    WindowOpened(window::Id),
+    /// The display's pixels per logical unit for the window, before the
+    /// app's own scale.
+    WindowScale(f32),
+    /// A background mesh load finished; the token names which load.
+    MeshParsed(PathBuf, load::CancelToken, Result<mesh::Prepared, String>),
+    #[cfg(feature = "pdf")]
+    PdfParsed(
+        PathBuf,
+        load::CancelToken,
+        Result<(u32, u32, u32, Vec<u8>), String>,
+    ),
+    #[cfg(feature = "pdf")]
+    PdfTurn(i32),
+    #[cfg(feature = "pdf")]
+    PdfZoom(f32),
+    #[cfg(feature = "pdf")]
+    PdfRendered(PathBuf, u32, f32, Result<(u32, u32, Vec<u8>), String>),
+    /// Frame/position refresh while a media viewer is open.
+    #[cfg(feature = "media")]
+    MediaTick,
+    #[cfg(feature = "media")]
+    MediaToggle,
+    /// Seek by this many seconds (negative = backwards).
+    #[cfg(feature = "media")]
+    MediaSeek(i64),
+    /// Viewer-contextual character key (`+`/`=`/`-`/`f`/`r`/`w`), dispatched
+    /// by `update` against the active viewer (key_message is a free fn
+    /// without access to app state).
+    ViewerKey(char),
+    /// A method call or window event stepped through the dbus session
+    /// state machine.
+    DbusCmd(Cmd),
+    /// The dbus service connected and owns its bus name; carries the
+    /// emitter for Closed/Next/Prev signal emission.
+    DbusConnected(SignalEmitter<'static>),
+    /// The Closed signal was emitted after the last window closed; the
+    /// service process may exit.
+    DbusExit,
+}
+
+pub enum ActiveViewer {
+    Anim {
+        timeline: anim::FrameTimeline,
+        idx: usize,
+    },
+    Image(image::State),
+    ImageLoading(PathBuf, load::LoadGuard),
+    Mesh(mesh::State),
+    /// The guard cancels the load when this state is replaced or dropped.
+    MeshLoading(PathBuf, load::LoadGuard),
+    Font(font::FontData),
+    #[cfg(feature = "pdf")]
+    Pdf {
+        path: PathBuf,
+        pages: u32,
+        page: u32,
+        scale: f32,
+        /// Pixel dims of the current render (base page size · scale); the
+        /// zoom layout displays it 1:1 via `Length::Fixed`.
+        dims: image::Dimensions,
+        loaded: Option<cosmic::widget::image::Handle>,
+        loading: bool,
+    },
+    #[cfg(feature = "pdf")]
+    PdfLoading(PathBuf, load::LoadGuard),
+    #[cfg(feature = "media")]
+    Media(Box<media::Player>),
+    Info(info::InfoData),
+    Text(text::State),
+}
+
+/// A decoded raster file: GIF frames with their timing, or a single still.
+#[derive(Clone, Debug)]
+pub enum Decoded {
+    Anim(anim::FrameTimeline),
+    Still(::image::DynamicImage, image::Dimensions),
+}
+
+/// Decode a raster file, keeping every frame of an animated GIF. Shared by
+/// the on-thread path and the off-thread path for large files.
+fn decode_image(path: &Path, mime: &mime::Mime) -> Result<Decoded, String> {
+    if mime.essence_str() == "image/gif"
+        && let Ok(timeline) = anim::load_gif(path)
+    {
+        return Ok(Decoded::Anim(timeline));
+    }
+    image::decode(path).map(|(img, dims)| Decoded::Still(img, dims))
+}
+
+/// The viewer for a decode result; failures fall back to the info card.
+fn image_viewer(path: &Path, decoded: Result<Decoded, String>) -> ActiveViewer {
+    match decoded {
+        Ok(Decoded::Anim(timeline)) => ActiveViewer::Anim { timeline, idx: 0 },
+        Ok(Decoded::Still(img, dims)) => ActiveViewer::Image(image::State {
+            handle: image::to_handle(&img),
+            dims,
+            zoom: image::Zoom::Fit,
+        }),
+        Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+    }
+}
+
+/// The viewer for a PDF's first render; a failure becomes the info card.
+#[cfg(feature = "pdf")]
+fn pdf_viewer(path: PathBuf, result: Result<(u32, u32, u32, Vec<u8>), String>) -> ActiveViewer {
+    match result {
+        Ok((pages, w, h, rgba)) => ActiveViewer::Pdf {
+            path,
+            pages,
+            page: 0,
+            scale: 1.0,
+            dims: image::Dimensions {
+                width: w,
+                height: h,
+            },
+            loaded: Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba)),
+            loading: false,
+        },
+        Err(reason) => ActiveViewer::Info(info::load_failed(&path, reason)),
+    }
+}
+
+fn build_registry() -> Registry {
+    let mut viewers = registry::Registry::new();
+    // Mesh first: file managers often sniff ASCII STL as text/plain, so the
+    // .stl extension claim must rank before generic viewers.
+    viewers.register(Box::new(mesh::MeshViewer));
+    #[cfg(feature = "media")]
+    viewers.register(Box::new(media::MediaViewer));
+    #[cfg(feature = "pdf")]
+    viewers.register(Box::new(pdf::PdfViewer));
+    viewers.register(Box::new(image::ImageViewer));
+    viewers.register(Box::new(font::FontViewer));
+    viewers.register(Box::new(text::TextViewer));
+    viewers.register(Box::new(info::InfoViewer));
+    viewers
+}
+
+fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    match registry.select(&mime, path).map(|(id, _)| id) {
+        Some("image") => {
+            // HEIC/HEIF: decode via system libheif first (`heic` feature);
+            // files are small enough to stay on the static path (no async
+            // threshold). Decode failure falls back to the info card.
+            #[cfg(feature = "heic")]
+            if matches!(mime.essence_str(), "image/heic" | "image/heif") {
+                return match image::decode_heic(path) {
+                    Ok((img, dims)) => ActiveViewer::Image(image::State {
+                        handle: image::to_handle(&img),
+                        dims,
+                        zoom: image::Zoom::Fit,
+                    }),
+                    Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+                };
+            }
+            let len = path.metadata().map(|m| m.len()).unwrap_or(0);
+            if len > image::DECODE_ASYNC_ABOVE {
+                return ActiveViewer::ImageLoading(path.to_path_buf(), Default::default());
+            }
+            image_viewer(path, decode_image(path, &mime))
+        }
+        Some("mesh") => {
+            let len = path.metadata().map(|m| m.len()).unwrap_or(0);
+            if mesh::loader::prefers_async(path, len) {
+                return ActiveViewer::MeshLoading(path.to_path_buf(), Default::default());
+            }
+            match mesh::loader::load_noted(path) {
+                Ok(l) => ActiveViewer::Mesh(mesh::State::from_prepared(mesh::Prepared::new(l))),
+                Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+            }
+        }
+        Some("font") => match font::load(path) {
+            Ok(data) => ActiveViewer::Font(data),
+            Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+        },
+        #[cfg(feature = "pdf")]
+        Some("pdf") => ActiveViewer::PdfLoading(path.to_path_buf(), Default::default()),
+        #[cfg(feature = "media")]
+        Some("media") => match media::Player::open(path) {
+            Ok(player) => ActiveViewer::Media(Box::new(player)),
+            Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+        },
+        Some("text") => match text::load(path) {
+            Ok(text::TextLoad::Loaded(content)) => ActiveViewer::Text(text::State {
+                content,
+                truncated: path
+                    .metadata()
+                    .map(|m| m.len() as usize > text::MAX_READ_BYTES)
+                    .unwrap_or(false),
+            }),
+            _ => ActiveViewer::Info(info::load(path)),
+        },
+        _ => ActiveViewer::Info(info::load(path)),
+    }
+}
+
+/// Replaces the active viewer with a blank card, dropping it first: a media
+/// player stops its pipeline on drop, so nothing keeps playing.
+fn release_viewer(active: &mut ActiveViewer) {
+    *active = ActiveViewer::Info(info::InfoData::default());
+}
+
+/// Refreshes an open media viewer; a playback failure (undecodable file,
+/// missing codec plugin) replaces it with an info card carrying the reason.
+#[cfg(feature = "media")]
+fn poll_media(active: &mut ActiveViewer, path: &Path) {
+    if let ActiveViewer::Media(player) = active
+        && let Err(reason) = player.poll()
+    {
+        *active = ActiveViewer::Info(info::load_failed(path, reason));
+    }
+}
+
+/// Swaps in the viewer for `path`. The old viewer is released before the new
+/// one is built so two media files never play at once.
+fn switch_viewer(active: &mut ActiveViewer, path: &Path, registry: &Registry) {
+    replace_viewer(active, || choose(path, registry));
+}
+
+/// Releases the active viewer, then builds its replacement with `open`.
+fn replace_viewer(active: &mut ActiveViewer, open: impl FnOnce() -> ActiveViewer) {
+    release_viewer(active);
+    *active = open();
+}
+
+fn decode_job(path: PathBuf, load: load::CancelToken) -> Message {
+    let mime = mime_guess::from_path(&path).first_or_octet_stream();
+    let decoded = decode_image(&path, &mime);
+    Message::ImageDecoded(path, load, decoded)
+}
+
+fn decode_async(path: PathBuf, load: load::CancelToken) -> Task<Message> {
+    cosmic::task::future(async move { decode_job(path, load) })
+}
+
+/// Whether a finished background load is the one the viewer is waiting on:
+/// `path` is the file shown, the viewer is still loading it, and `load` was
+/// issued by that loading state's own guard. A result for another file, or
+/// from an earlier visit to this one, is stale.
+fn awaits(
+    active: &ActiveViewer,
+    current: Option<&Path>,
+    path: &Path,
+    load: &load::CancelToken,
+) -> bool {
+    let (loading, guard) = match active {
+        ActiveViewer::ImageLoading(p, g) | ActiveViewer::MeshLoading(p, g) => (p, g),
+        #[cfg(feature = "pdf")]
+        ActiveViewer::PdfLoading(p, g) => (p, g),
+        _ => return false,
+    };
+    current == Some(path) && loading == path && guard.issued(load)
+}
+
+/// Shows a finished background mesh load if the viewer awaits it.
+fn apply_mesh_parsed(
+    active: &mut ActiveViewer,
+    current: Option<&Path>,
+    path: &Path,
+    load: &load::CancelToken,
+    result: Result<mesh::Prepared, String>,
+) {
+    if !awaits(active, current, path, load) {
+        return;
+    }
+    *active = match result {
+        Ok(p) => ActiveViewer::Mesh(mesh::State::from_prepared(p)),
+        Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+    };
+}
+
+/// The mesh frame for a view `size` logical units big on a display with
+/// `scale` pixels per unit.
+fn mesh_frame(
+    state: &mesh::State,
+    size: cosmic::iced::Size,
+    scale: f32,
+) -> cosmic::widget::image::Handle {
+    state.render((size.width.max(1.0), size.height.max(1.0)), scale)
+}
+
+fn parse_async(path: PathBuf, cancel: load::CancelToken) -> Task<Message> {
+    cosmic::task::future(async move {
+        let parsed = mesh::loader::load_cancellable(&path, &cancel).map(mesh::Prepared::new);
+        if parsed.is_err()
+            && let Ok(img) = mesh::threemf_loader::picture_for(&path)
+        {
+            let dims = image::Dimensions {
+                width: img.width(),
+                height: img.height(),
+            };
+            return Message::ImageDecoded(path, cancel, Ok(Decoded::Still(img, dims)));
+        }
+        Message::MeshParsed(path, cancel, parsed)
+    })
+}
+
+/// Initial PDF load: page count plus the first render (page 0, scale 1.0).
+#[cfg(feature = "pdf")]
+fn pdf_parse_async(path: PathBuf, load: load::CancelToken) -> Task<Message> {
+    cosmic::task::future(async move {
+        let parsed = pdf::page_count(&path).and_then(|pages| {
+            pdf::render_page(&path, 0, 1.0).map(|(w, h, rgba)| (pages, w, h, rgba))
+        });
+        Message::PdfParsed(path, load, parsed)
+    })
+}
+
+/// Re-render after a page turn or zoom change; tagged with path, page, and
+/// scale so stale results can be discarded (same pattern as ImageDecoded).
+#[cfg(feature = "pdf")]
+fn pdf_render_async(path: PathBuf, page: u32, scale: f32) -> Task<Message> {
+    cosmic::task::future(async move {
+        let rendered = pdf::render_page(&path, page, scale);
+        Message::PdfRendered(path, page, scale, rendered)
+    })
+}
+
+fn file_name_or(path: &Path, fallback: &str) -> String {
+    path.file_name().map_or_else(
+        || fallback.to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// Window title for the given path: the file name, or the app name when
+/// no file is loaded. Used for both the standalone window title and the
+/// service window's CSD header bar.
+fn window_title(path: Option<&Path>) -> String {
+    path.map_or_else(
+        || "cosmic-previewer".to_string(),
+        |p| file_name_or(p, "cosmic-previewer"),
+    )
+}
+
+fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Message> {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    if !matches!(status, Status::Ignored) {
+        return None;
+    }
+    // `+` arrives as Shift+`=` on QWERTY, so Shift alone is allowed for
+    // character keys; every other key requires no modifiers at all.
+    let shift_for_character =
+        modifiers == keyboard::Modifiers::SHIFT && matches!(key.as_ref(), Key::Character(_));
+    if !modifiers.is_empty() && !shift_for_character {
+        return None;
+    }
+    match key.as_ref() {
+        Key::Named(Named::Escape) => Some(Message::Close),
+        Key::Named(Named::ArrowUp) => Some(Message::Navigate(-1)),
+        Key::Named(Named::ArrowDown) => Some(Message::Navigate(1)),
+        Key::Named(Named::PageUp) => Some(Message::Navigate(-5)),
+        Key::Named(Named::PageDown) => Some(Message::Navigate(5)),
+        // Viewer-contextual keys: `update` routes these by the active viewer
+        // (this fn is stateless); `=` also zooms in since `+` needs Shift.
+        Key::Character("+" | "=") => Some(Message::ViewerKey('+')),
+        Key::Character("-") => Some(Message::ViewerKey('-')),
+        Key::Character("f") => Some(Message::ViewerKey('f')),
+        Key::Character("r") => Some(Message::ViewerKey('r')),
+        Key::Character("w") => Some(Message::ViewerKey('w')),
+        #[cfg(feature = "media")]
+        Key::Named(Named::ArrowLeft) => Some(Message::MediaSeek(-media::SEEK_STEP_SECS)),
+        #[cfg(feature = "media")]
+        Key::Named(Named::ArrowRight) => Some(Message::MediaSeek(media::SEEK_STEP_SECS)),
+        #[cfg(feature = "media")]
+        Key::Character("p") => Some(Message::MediaToggle),
+        // PDF page turn keys (see ViewerKey dispatch note).
+        #[cfg(feature = "pdf")]
+        Key::Character(",") => Some(Message::ViewerKey(',')),
+        #[cfg(feature = "pdf")]
+        Key::Character(".") => Some(Message::ViewerKey('.')),
+        // Space arrives as Key::Unidentified in this iced fork; match the physical key
+        // (cosmic-files pattern) plus the character form for robustness.
+        Key::Character(" ") => Some(Message::Close),
+        _ => match physical_key {
+            keyboard::key::Physical::Code(keyboard::key::Code::Space) => Some(Message::Close),
+            _ => None,
+        },
+    }
+}
+
+/// Window events the mesh view's pixel size depends on.
+fn window_message(event: Event, _status: Status, id: window::Id) -> Option<Message> {
+    match event {
+        Event::Window(window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
+        Event::Window(window::Event::Rescaled(scale)) => Some(Message::WindowScale(scale)),
+        _ => None,
+    }
+}
+
+pub struct App {
+    core: cosmic::app::Core,
+    active: ActiveViewer,
+    path: Option<PathBuf>,
+    registry: Registry,
+    /// Logical window size, updated via on_window_resize; sized to the
+    /// default window until the first resize event arrives.
+    viewport: (f32, f32),
+    /// The display's pixels per logical unit (a 125% output gives 1.25),
+    /// not counting the app's own scale; meshes render at physical pixels.
+    window_scale: f32,
+    /// Orbit-drag cursor tracker for the active mesh gesture; reset on drag
+    /// end and whenever the active viewer is switched away mid-gesture.
+    drag: DragTracker,
+    /// Service mode state: uri currently shown (None = no preview).
+    dbus_service: bool,
+    dbus_showing: Option<String>,
+    dbus_emitter: Option<SignalEmitter<'static>>,
+    /// Window opened on the first `ShowFile`; cleared when it closes.
+    dbus_window: Option<window::Id>,
+}
+
+fn image_scroll_id() -> cosmic::iced::widget::Id {
+    cosmic::iced::widget::Id::new("image-zoom")
+}
+
+/// The text and font viewers' scrollable. iced keeps a scrollable's offset
+/// across a widget-tree rebuild, so every file switch snaps it back to the
+/// top; otherwise the next file opens wherever the last one was scrolled.
+fn content_scroll_id() -> cosmic::iced::widget::Id {
+    cosmic::iced::widget::Id::new("content-scroll")
+}
+
+/// Backing class for the on-demand service window: the opaque theme
+/// background, mirroring what `Container::WindowBackground` paints but
+/// ignoring the theme's transparency flag. With the user's frosted
+/// window-transparency setting on, `WindowBackground` resolves to the
+/// theme's near-alpha-0 `transparent_background` base — a color libcosmic
+/// expects the compositor to back with blur, but `enable_blur` only ever
+/// targets the main window (libcosmic src/app/cosmic.rs:1531-1540), which
+/// this daemon-mode process does not have. The CPU-rendered ARGB surface
+/// (softbuffer attaches Argb8888 buffers) would then show the desktop
+/// through everything the preview does not cover, so the service window
+/// forces the opaque base instead.
+fn service_window_backing() -> cosmic::theme::Container<'static> {
+    cosmic::theme::Container::custom(|theme: &cosmic::theme::Theme| {
+        let cosmic = theme.cosmic();
+        let window_corner_radius = cosmic.radius_s().map(|x| if x < 4.0 { x } else { x + 4.0 });
+        cosmic::iced::widget::container::Style {
+            icon_color: Some(cosmic::iced::Color::from(cosmic.background(false).on)),
+            text_color: Some(cosmic::iced::Color::from(cosmic.background(false).on)),
+            background: Some(cosmic::iced::Background::Color(
+                cosmic.background(false).base.into(),
+            )),
+            border: cosmic::iced::Border {
+                radius: [
+                    cosmic.corner_radii.radius_0[0],
+                    cosmic.corner_radii.radius_0[1],
+                    window_corner_radius[2],
+                    window_corner_radius[3],
+                ]
+                .into(),
+                ..Default::default()
+            },
+            shadow: cosmic::iced::Shadow::default(),
+            snap: true,
+        }
+    })
+}
+
+/// Settings for the on-demand service window; mirrors the standalone
+/// window (size/limits, CSD decorations) from `main`. Transparency is
+/// off: on X11 it forces a depth-32 visual that the CPU renderer's
+/// softbuffer backend cannot target.
+fn dbus_window_settings() -> window::Settings {
+    let mut settings = window::Settings {
+        size: cosmic::iced::Size::new(480.0, 600.0),
+        min_size: Some(cosmic::iced::Size::new(360.0, 180.0)),
+        decorations: false,
+        ..Default::default()
+    };
+    #[cfg(target_os = "linux")]
+    {
+        settings.platform_specific.application_id = "io.github.prestonbrown.CosmicPreviewer".to_string();
+    }
+    settings
+}
+
+#[cfg(feature = "pdf")]
+fn pdf_scroll_id() -> cosmic::iced::widget::Id {
+    cosmic::iced::widget::Id::new("pdf-zoom")
+}
+
+impl Application for App {
+    type Executor = executor::Default;
+    type Flags = Flags;
+    type Message = Message;
+    const APP_ID: &'static str = "io.github.prestonbrown.CosmicPreviewer";
+
+    fn core(&self) -> &cosmic::app::Core {
+        &self.core
+    }
+    fn core_mut(&mut self) -> &mut cosmic::app::Core {
+        &mut self.core
+    }
+
+    fn init(core: cosmic::app::Core, flags: Flags) -> (Self, Task<Message>) {
+        let path = flags.path.and_then(|p| std::fs::canonicalize(p).ok());
+        let registry = build_registry();
+        let active = match &path {
+            Some(p) => choose(p, &registry),
+            None => ActiveViewer::Info(info::InfoData {
+                name: "file not found".to_string(),
+                ..info::InfoData::default()
+            }),
+        };
+        let mut app = Self {
+            core,
+            active,
+            path: path.clone(),
+            registry,
+            viewport: (480.0, 600.0),
+            window_scale: 1.0,
+            drag: DragTracker::default(),
+            dbus_service: flags.dbus_service,
+            dbus_showing: None,
+            dbus_emitter: None,
+            dbus_window: None,
+        };
+        // Service mode starts windowless: the preview window is created on
+        // the first ShowFile, so there is no title to set yet.
+        let title_task = if app.dbus_service {
+            Task::none()
+        } else {
+            let title = window_title(path.as_deref());
+            let id = app.core.main_window_id().unwrap_or(window::Id::RESERVED);
+            app.set_window_title(title, id)
+        };
+        let task = app.viewer_load_task();
+        (app, Task::batch([task, title_task]))
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::None => Task::none(),
+            Message::Close => {
+                release_viewer(&mut self.active);
+                match self.dbus_window.or(self.core.main_window_id()) {
+                    Some(id) => window::close(id),
+                    None => Task::none(),
+                }
+            }
+            #[cfg(feature = "media")]
+            Message::MediaTick => {
+                if let Some(path) = self.path.clone() {
+                    poll_media(&mut self.active, &path);
+                }
+                Task::none()
+            }
+            #[cfg(feature = "media")]
+            Message::MediaToggle => {
+                if let ActiveViewer::Media(player) = &mut self.active {
+                    player.toggle();
+                }
+                Task::none()
+            }
+            #[cfg(feature = "media")]
+            Message::MediaSeek(secs) => {
+                if let ActiveViewer::Media(player) = &mut self.active {
+                    player.seek_by(secs);
+                }
+                Task::none()
+            }
+            Message::WindowDrag(id) => window::drag(id),
+            Message::Navigate(offset) => {
+                // Service mode delegates sibling stepping to the files side:
+                // arrow keys become NextRequested/PrevRequested signals.
+                if self.dbus_service {
+                    let cmd = if offset < 0 {
+                        Cmd::NavPrev
+                    } else {
+                        Cmd::NavNext
+                    };
+                    return self.update(Message::DbusCmd(cmd));
+                }
+                let Some(current) = self.path.clone() else {
+                    return Task::none();
+                };
+                let Some(next) = keys::neighbor(&current, &keys::siblings(&current), offset) else {
+                    return Task::none();
+                };
+                self.activate_path(&next)
+            }
+            Message::AnimTick => {
+                if let ActiveViewer::Anim { timeline, idx } = &mut self.active {
+                    let (next, _) = timeline.advance(*idx);
+                    *idx = next;
+                }
+                Task::none()
+            }
+            Message::ImageDecoded(path, load, result) => {
+                if !awaits(&self.active, self.path.as_deref(), &path, &load) {
+                    return Task::none();
+                }
+                self.active = image_viewer(&path, result);
+                Task::none()
+            }
+            Message::ImageZoom(f) => {
+                if let ActiveViewer::Image(state) = &mut self.active {
+                    let current = match state.zoom {
+                        image::Zoom::Fit => 1.0,
+                        image::Zoom::Factor(x) => x,
+                    };
+                    state.zoom = image::Zoom::Factor(image::clamp_factor(current * f));
+                    // Keep the view centered across zoom steps: without a
+                    // stable Id + snap, the scrollable resets to its origin
+                    // and the image visually jumps toward the top-left.
+                    if image::zoom_layout(state.dims, current * f, self.viewport)
+                        == image::ZoomLayout::Scrollable
+                    {
+                        return cosmic::iced::widget::scrollable::snap_to(
+                            image_scroll_id(),
+                            cosmic::iced::widget::scrollable::RelativeOffset {
+                                x: Some(0.5),
+                                y: Some(0.5),
+                            },
+                        );
+                    }
+                }
+                Task::none()
+            }
+            Message::ImageFit => {
+                if let ActiveViewer::Image(state) = &mut self.active {
+                    state.zoom = image::Zoom::Fit;
+                }
+                Task::none()
+            }
+            Message::MeshDrag(rect) => {
+                match (&mut self.active, rect) {
+                    (ActiveViewer::Mesh(state), Some(rect)) => {
+                        if let Some((dx, dy)) = self.drag.delta(&rect) {
+                            state.camera.rotate(dx, dy);
+                        }
+                        state.set_dragging(true);
+                    }
+                    (ActiveViewer::Mesh(state), None) => {
+                        state.set_dragging(false);
+                        self.drag.reset();
+                    }
+                    // Straggler drag events after a viewer switch.
+                    _ => self.drag.reset(),
+                }
+                Task::none()
+            }
+            Message::MeshZoom(f) => {
+                if let ActiveViewer::Mesh(state) = &mut self.active {
+                    // f is a zoom factor (> 1 zooms in); dolly takes a
+                    // distance factor, so invert: larger distance = smaller.
+                    state.camera.dolly(1.0 / f);
+                }
+                Task::none()
+            }
+            Message::MeshReset => {
+                if let ActiveViewer::Mesh(state) = &mut self.active {
+                    state.reset_view();
+                }
+                Task::none()
+            }
+            Message::MeshWireframe => {
+                if let ActiveViewer::Mesh(state) = &mut self.active {
+                    state.wireframe = !state.wireframe;
+                }
+                Task::none()
+            }
+            Message::WindowOpened(id) => {
+                window::scale_factor(id).map(|s| cosmic::Action::from(Message::WindowScale(s)))
+            }
+            Message::WindowScale(scale) => {
+                if scale.is_finite() && scale > 0.0 {
+                    self.window_scale = scale;
+                }
+                Task::none()
+            }
+            Message::MeshParsed(path, load, result) => {
+                apply_mesh_parsed(&mut self.active, self.path.as_deref(), &path, &load, result);
+                Task::none()
+            }
+            #[cfg(feature = "pdf")]
+            Message::PdfParsed(path, load, result) => {
+                if !awaits(&self.active, self.path.as_deref(), &path, &load) {
+                    return Task::none();
+                }
+                self.active = pdf_viewer(path, result);
+                Task::none()
+            }
+            #[cfg(feature = "pdf")]
+            Message::PdfTurn(delta) => {
+                if let ActiveViewer::Pdf {
+                    path,
+                    pages,
+                    page,
+                    scale,
+                    loading,
+                    ..
+                } = &mut self.active
+                {
+                    let max = (*pages as i32 - 1).max(0);
+                    let next = (*page as i32 + delta).clamp(0, max) as u32;
+                    if next != *page {
+                        *page = next;
+                        *loading = true;
+                        let (p, s) = (path.clone(), *scale);
+                        return pdf_render_async(p, next, s);
+                    }
+                }
+                Task::none()
+            }
+            #[cfg(feature = "pdf")]
+            Message::PdfZoom(f) => {
+                if let ActiveViewer::Pdf {
+                    path,
+                    page,
+                    scale,
+                    loading,
+                    ..
+                } = &mut self.active
+                {
+                    let next = (*scale * f).clamp(pdf::MIN_SCALE, pdf::MAX_SCALE);
+                    if (next - *scale).abs() > f32::EPSILON {
+                        *scale = next;
+                        *loading = true;
+                        let (p, pg) = (path.clone(), *page);
+                        return pdf_render_async(p, pg, next);
+                    }
+                }
+                Task::none()
+            }
+            #[cfg(feature = "pdf")]
+            Message::PdfRendered(path, page, scale, result) => {
+                // Discard stale renders: tagged path, page, and scale must all
+                // match the current viewer state (a later turn/zoom may have
+                // superseded this render).
+                if !matches!(&self.active,
+                    ActiveViewer::Pdf {
+                        path: active_path,
+                        page: active_page,
+                        scale: active_scale,
+                        loading,
+                        ..
+                    }
+                    if self.path.as_deref() == Some(path.as_path())
+                        && *active_path == path
+                        && *active_page == page
+                        && *active_scale == scale
+                        && *loading)
+                {
+                    return Task::none();
+                }
+                match result {
+                    Ok((w, h, rgba)) => {
+                        if let ActiveViewer::Pdf {
+                            loaded,
+                            scale,
+                            dims,
+                            loading,
+                            ..
+                        } = &mut self.active
+                        {
+                            *loaded = Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba));
+                            *dims = image::Dimensions {
+                                width: w,
+                                height: h,
+                            };
+                            *loading = false;
+                            // A fresh scrollable anchors at the top-left
+                            // (or keeps a stale offset from the previous
+                            // render); recentre so zoom steps keep the page
+                            // centered, like the image viewer.
+                            if (*scale - 1.0).abs() > f32::EPSILON
+                                && image::zoom_layout(*dims, 1.0, self.viewport)
+                                    == image::ZoomLayout::Scrollable
+                            {
+                                return cosmic::iced::widget::scrollable::snap_to(
+                                    pdf_scroll_id(),
+                                    cosmic::iced::widget::scrollable::RelativeOffset {
+                                        x: Some(0.5),
+                                        y: Some(0.5),
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    Err(reason) => {
+                        self.active = ActiveViewer::Info(info::load_failed(&path, reason));
+                    }
+                }
+                Task::none()
+            }
+            Message::ViewerKey(c) => match c {
+                '+' | '-' => {
+                    let f = if c == '+' { 1.25 } else { 0.8 };
+                    match &mut self.active {
+                        ActiveViewer::Image(_) => {
+                            return self.update(Message::ImageZoom(f));
+                        }
+                        ActiveViewer::Mesh(state) => state.camera.dolly(1.0 / f),
+                        #[cfg(feature = "pdf")]
+                        ActiveViewer::Pdf { .. } => {
+                            return self.update(Message::PdfZoom(f));
+                        }
+                        _ => {}
+                    }
+                    Task::none()
+                }
+                'f' => {
+                    if matches!(self.active, ActiveViewer::Image(_)) {
+                        return self.update(Message::ImageFit);
+                    }
+                    Task::none()
+                }
+                'r' => {
+                    if matches!(self.active, ActiveViewer::Mesh(_)) {
+                        return self.update(Message::MeshReset);
+                    }
+                    #[cfg(feature = "pdf")]
+                    if let ActiveViewer::Pdf {
+                        path,
+                        page,
+                        scale,
+                        loading,
+                        ..
+                    } = &mut self.active
+                    {
+                        // Reset zoom to 1.0 and re-render, mirroring MeshReset.
+                        if (*scale - 1.0).abs() > f32::EPSILON {
+                            let (p, pg) = (path.clone(), *page);
+                            *scale = 1.0;
+                            *loading = true;
+                            return pdf_render_async(p, pg, 1.0);
+                        }
+                    }
+                    Task::none()
+                }
+                // Page turn for the PDF viewer: Up/Down move between sibling
+                // files and Left/Right seek media, so `,` / `.` turn pages.
+                #[cfg(feature = "pdf")]
+                ',' | '.' => {
+                    if matches!(self.active, ActiveViewer::Pdf { .. }) {
+                        return self.update(Message::PdfTurn(if c == '.' { 1 } else { -1 }));
+                    }
+                    Task::none()
+                }
+                'w' => {
+                    if matches!(self.active, ActiveViewer::Mesh(_)) {
+                        return self.update(Message::MeshWireframe);
+                    }
+                    Task::none()
+                }
+                _ => Task::none(),
+            },
+            Message::DbusCmd(cmd) => {
+                if matches!(cmd, Cmd::WindowClosed) {
+                    self.dbus_window = None;
+                    release_viewer(&mut self.active);
+                }
+                if let Cmd::ShowFile { parent_handle, .. } = &cmd {
+                    // parent_handle is reserved for window parenting (v1:
+                    // informational only).
+                    eprintln!("cosmic-previewer: ShowFile parent={parent_handle}");
+                }
+                match dbus::step(&mut self.dbus_showing, cmd) {
+                    Out::OpenOrReplace(uri) => self.dbus_open(&uri),
+                    Out::CloseWindow => {
+                        release_viewer(&mut self.active);
+                        match self.dbus_window {
+                            Some(id) => window::close(id),
+                            None => Task::none(),
+                        }
+                    }
+                    Out::EmitClosed => {
+                        let Some(emitter) = self.dbus_emitter.clone() else {
+                            return Task::none();
+                        };
+                        // Exit only after the signal is on the bus.
+                        let exit = self.dbus_service && self.dbus_window.is_none();
+                        cosmic::task::future(async move {
+                            let _ = dbus::PreviewerInterface::closed(&emitter).await;
+                            if exit {
+                                Message::DbusExit
+                            } else {
+                                Message::None
+                            }
+                        })
+                    }
+                    Out::EmitNext => {
+                        let Some(emitter) = self.dbus_emitter.clone() else {
+                            return Task::none();
+                        };
+                        cosmic::task::future(async move {
+                            let _ = dbus::PreviewerInterface::next_requested(&emitter).await;
+                            Message::None
+                        })
+                    }
+                    Out::EmitPrev => {
+                        let Some(emitter) = self.dbus_emitter.clone() else {
+                            return Task::none();
+                        };
+                        cosmic::task::future(async move {
+                            let _ = dbus::PreviewerInterface::prev_requested(&emitter).await;
+                            Message::None
+                        })
+                    }
+                    Out::Noop => Task::none(),
+                }
+            }
+            Message::DbusConnected(emitter) => {
+                self.dbus_emitter = Some(emitter);
+                Task::none()
+            }
+            Message::DbusExit => {
+                // Stale-exit guard: a ShowFile racing in ahead of the Closed
+                // emit re-opened a window; don't kill the new session.
+                if self.dbus_window.is_none() {
+                    std::process::exit(0);
+                }
+                Task::none()
+            }
+        }
+    }
+
+    fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
+        let mut subs = vec![
+            event::listen_with(key_message),
+            event::listen_with(window_message),
+        ];
+        if let ActiveViewer::Anim { timeline, idx } = &self.active {
+            let delay = timeline.delays[*idx];
+            let delay = if delay.is_zero() {
+                std::time::Duration::from_millis(100)
+            } else {
+                delay
+            };
+            subs.push(cosmic::iced::time::every(delay).map(|_| Message::AnimTick));
+        }
+        #[cfg(feature = "media")]
+        if let ActiveViewer::Media(_) = &self.active {
+            subs.push(
+                cosmic::iced::time::every(std::time::Duration::from_millis(33))
+                    .map(|_| Message::MediaTick),
+            );
+        }
+        if self.dbus_service {
+            subs.push(crate::dbus::subscription());
+        }
+        cosmic::iced::Subscription::batch(subs)
+    }
+
+    /// Route window-close events: service mode steps `WindowClosed` (which
+    /// emits `Closed` and exits the process); standalone keeps the default
+    /// exit path by returning None.
+    fn on_close_requested(&self, id: window::Id) -> Option<Message> {
+        (self.dbus_service && self.dbus_window == Some(id))
+            .then(|| Message::DbusCmd(Cmd::WindowClosed))
+    }
+
+    fn on_window_resize(&mut self, _id: window::Id, width: f32, height: f32) {
+        let scale = self.core.scale_factor();
+        if scale > 0.0 {
+            self.viewport = (width / scale, height / scale);
+        }
+    }
+
+    fn view(&self) -> Element<'_, Message> {
+        match &self.active {
+            ActiveViewer::Anim { timeline, idx } => self.view_anim(timeline, *idx),
+            ActiveViewer::Image(state) => self.view_image(state),
+            ActiveViewer::ImageLoading(..) => self.view_image_loading(),
+            ActiveViewer::Mesh(state) => self.view_mesh(state),
+            ActiveViewer::MeshLoading(..) => self.view_image_loading(),
+            ActiveViewer::Font(data) => self.view_font(data),
+            #[cfg(feature = "pdf")]
+            ActiveViewer::Pdf {
+                pages,
+                page,
+                scale,
+                dims,
+                loaded,
+                loading,
+                ..
+            } => self.view_pdf(*pages, *page, *scale, *dims, loaded, *loading),
+            #[cfg(feature = "pdf")]
+            ActiveViewer::PdfLoading(..) => self.view_image_loading(),
+            #[cfg(feature = "media")]
+            ActiveViewer::Media(player) => self.view_media(player),
+            ActiveViewer::Info(data) => self.view_info(data),
+            ActiveViewer::Text(state) => self.view_text(state),
+        }
+    }
+
+    /// The on-demand service window is not the main window, so it does not
+    /// get the main-window template: give it the same CSD header bar the
+    /// multi-window libcosmic example uses, plus the title and drag wiring
+    /// the standalone template gets from `view_main` (header drag →
+    /// interactive move via `window::drag(id)`, valid for any live window
+    /// id; the standalone's `Action::Drag` resolves `None` to the MAIN
+    /// window, which this daemon-mode process does not have) and a forced
+    /// opaque backing: the app background is transparent and compositor
+    /// blur never reaches a non-main window, so the letterbox regions
+    /// would show the desktop through the ARGB surface otherwise
+    /// (`service_window_backing`).
+    fn view_window(&self, id: window::Id) -> Element<'_, Message> {
+        let focused = self.core.focused_window().is_some_and(|f| f == id);
+        widget::container(
+            widget::column::with_capacity(2)
+                .push(
+                    widget::header_bar()
+                        .title(window_title(self.path.as_deref()))
+                        .on_close(Message::Close)
+                        .on_drag(Message::WindowDrag(id))
+                        .focused(focused),
+                )
+                .push(widget::container(self.view()).height(Length::Fill))
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .class(service_window_backing())
+        .into()
+    }
+}
+
+impl App {
+    /// The window to address for title/pane operations: the service window
+    /// when it exists, else the main (standalone) window.
+    fn window_id(&self) -> Option<window::Id> {
+        self.dbus_window.or(self.core.main_window_id())
+    }
+
+    /// Point `self.path`/`self.active` at a new file (shared by standalone
+    /// Navigate and dbus OpenOrReplace) and dispatch viewer loads.
+    fn activate_path(&mut self, path: &Path) -> Task<Message> {
+        self.path = Some(path.to_path_buf());
+        switch_viewer(&mut self.active, path, &self.registry);
+        // Any in-flight mesh drag died with the old viewer; drop its
+        // tracker state so a later gesture doesn't compare against it.
+        self.drag.reset();
+        let Some(id) = self.window_id() else {
+            return Task::none();
+        };
+        let title_task = Task::batch([
+            self.set_window_title(file_name_or(path, "cosmic-previewer"), id),
+            cosmic::iced::widget::scrollable::snap_to(
+                content_scroll_id(),
+                cosmic::iced::widget::scrollable::RelativeOffset {
+                    x: Some(0.0),
+                    y: Some(0.0),
+                },
+            ),
+        ]);
+        Task::batch([self.viewer_load_task(), title_task])
+    }
+
+    /// Off-thread work the freshly chosen viewer needs before it can show
+    /// its file.
+    fn viewer_load_task(&self) -> Task<Message> {
+        match &self.active {
+            ActiveViewer::ImageLoading(p, guard) => decode_async(p.clone(), guard.token()),
+            ActiveViewer::MeshLoading(p, guard) => parse_async(p.clone(), guard.token()),
+            #[cfg(feature = "pdf")]
+            ActiveViewer::PdfLoading(p, guard) => pdf_parse_async(p.clone(), guard.token()),
+            _ => Task::none(),
+        }
+    }
+
+    /// dbus `OpenOrReplace`: create the preview window on first open, then
+    /// run the normal open flow.
+    fn dbus_open(&mut self, uri: &str) -> Task<Message> {
+        let Some(path) = dbus::uri_to_path(uri) else {
+            eprintln!("cosmic-previewer: ignoring non-file uri {uri:?}");
+            return Task::none();
+        };
+        // Headless-safe: window creation failures surface as events, not
+        // panics; the service stays up either way.
+        if self.dbus_window.is_none() {
+            let (id, spawn) = window::open(dbus_window_settings());
+            self.dbus_window = Some(id);
+            let open = self.activate_path(&path);
+            let spawn = spawn.map(|_| cosmic::Action::from(Message::None));
+            return Task::batch([spawn, open]);
+        }
+        self.activate_path(&path)
+    }
+
+    fn view_text(&self, state: &text::State) -> Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let body = widget::text::body(state.content.clone());
+        let mut column = widget::column::with_capacity(2).spacing(spacing.space_xxs);
+        if state.truncated {
+            column = column.push(widget::text(format!(
+                "Preview truncated: showing first {}",
+                info::human_size(text::MAX_READ_BYTES as u64)
+            )));
+        }
+        // Fill the window so the wheel works anywhere and the scrollbar
+        // sits at the window edge, not beside the longest line.
+        column = column.push(
+            widget::scrollable(body)
+                .id(content_scroll_id())
+                .width(Length::Fill)
+                .height(Length::Fill),
+        );
+        widget::container(column.width(Length::Fill).height(Length::Fill))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(spacing.space_xxs)
+            .into()
+    }
+
+    fn view_anim(&self, timeline: &anim::FrameTimeline, idx: usize) -> Element<'_, Message> {
+        widget::container(
+            widget::image(&timeline.frames[idx]).content_fit(cosmic::iced::ContentFit::Contain),
+        )
+        .center(Length::Fill)
+        .into()
+    }
+
+    fn view_image_loading(&self) -> Element<'_, Message> {
+        widget::container(widget::text("loading…"))
+            .center(Length::Fill)
+            .into()
+    }
+
+    #[cfg(feature = "pdf")]
+    fn view_pdf(
+        &self,
+        pages: u32,
+        page: u32,
+        scale: f32,
+        dims: image::Dimensions,
+        loaded: &Option<cosmic::widget::image::Handle>,
+        loading: bool,
+    ) -> Element<'_, Message> {
+        let page_area: Element<'_, Message> = match loaded {
+            // Scale 1.0 is fit mode: Contain scales the page to the window
+            // in both directions — small pages upscale like the image
+            // viewer's Zoom::Fit.
+            Some(handle) if (scale - 1.0).abs() <= f32::EPSILON => widget::container(
+                widget::image(handle).content_fit(cosmic::iced::ContentFit::Contain),
+            )
+            .center(Length::Fill)
+            .into(),
+            // Explicit zoom: the render at `scale` is exactly `dims` pixels
+            // (base page · scale), so display it 1:1 via Fixed — Contain
+            // would shrink an over-window render back to window-fit, making
+            // zoom visually inert. Same layout decision as view_image.
+            Some(handle) => {
+                let img = widget::image(handle)
+                    .width(Length::Fixed(dims.width as f32))
+                    .height(Length::Fixed(dims.height as f32));
+                // Undersized content anchors top-left inside a scrollable —
+                // center it directly instead; only scroll when it overflows.
+                match image::zoom_layout(dims, 1.0, self.viewport) {
+                    image::ZoomLayout::Centered => {
+                        widget::container(img).center(Length::Fill).into()
+                    }
+                    image::ZoomLayout::Scrollable => widget::scrollable(img)
+                        .id(pdf_scroll_id())
+                        // Default direction is vertical-only, which clamps
+                        // the child's width to the viewport — the page could
+                        // never grow past the window width. Both axes must
+                        // scroll for zoom-and-clip behavior.
+                        .direction(cosmic::iced::widget::scrollable::Direction::Both {
+                            vertical: Default::default(),
+                            horizontal: Default::default(),
+                        })
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .into(),
+                }
+            }
+            None => widget::container(widget::text("loading…"))
+                .center(Length::Fill)
+                .into(),
+        };
+        let footer = if loading {
+            widget::text("loading…")
+        } else {
+            widget::text(format!("page {} / {}", page + 1, pages))
+        };
+        widget::column::with_capacity(2)
+            .push(widget::container(page_area).height(Length::Fill))
+            .push(
+                // Centred horizontally only: a Fill height here would take
+                // half the window from the page above it.
+                widget::container(footer).center_x(Length::Fill),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    #[cfg(feature = "media")]
+    fn view_media(&self, player: &media::Player) -> Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let stage: Element<'_, Message> = if let Some(frame) = &player.frame {
+            widget::container(
+                widget::image(frame.handle.clone())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .content_fit(cosmic::iced::ContentFit::Contain),
+            )
+            .center(Length::Fill)
+            .into()
+        } else if player.duration.is_some() {
+            self.view_audio_card(player)
+        } else {
+            self.view_image_loading()
+        };
+        let state = match player.state {
+            media::PlayState::Playing => "Playing",
+            media::PlayState::Paused => "Paused",
+            media::PlayState::Ended => "Ended",
+        };
+        let transport = widget::row::with_capacity(3)
+            .push(widget::text(state))
+            .push(
+                cosmic::iced::widget::progress_bar(
+                    0.0..=1.0,
+                    media::progress_fraction(player.position, player.duration),
+                )
+                .length(Length::Fill)
+                .girth(6.0),
+            )
+            .push(widget::text(media::transport_label(
+                player.position,
+                player.duration,
+            )))
+            .spacing(spacing.space_s)
+            .align_y(cosmic::iced::Alignment::Center);
+        widget::column::with_capacity(2)
+            .push(widget::container(stage).height(Length::Fill))
+            .push(widget::container(transport).padding(spacing.space_s))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    /// Audio stage: embedded cover art when present, with the tags below it.
+    #[cfg(feature = "media")]
+    fn view_audio_card(&self, player: &media::Player) -> Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let tags = &player.tags;
+        let title = tags.title.clone().unwrap_or_else(|| {
+            file_name_or(self.path.as_deref().unwrap_or(Path::new("")), "Audio")
+        });
+        let mut column = widget::column::with_capacity(4)
+            .spacing(spacing.space_s)
+            .align_x(cosmic::iced::Alignment::Center);
+        if let Some(art) = player.cover.clone() {
+            column = column.push(
+                widget::container(
+                    widget::image(art)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .content_fit(cosmic::iced::ContentFit::Contain),
+                )
+                .center(Length::Fill),
+            );
+        }
+        column = column.push(widget::text::title3(title));
+        if let Some(artist) = &tags.artist {
+            column = column.push(widget::text::body(artist.clone()));
+        }
+        if let Some(album) = &tags.album {
+            column = column.push(widget::text::caption(album.clone()));
+        }
+        let card = widget::container(column)
+            .width(Length::Fill)
+            .padding(spacing.space_m);
+        if player.cover.is_some() {
+            card.height(Length::Fill).into()
+        } else {
+            card.center(Length::Fill).into()
+        }
+    }
+
+    fn view_mesh<'a>(&'a self, state: &'a mesh::State) -> Element<'a, Message> {
+        let scale = self.window_scale * self.core.scale_factor();
+        // Sized to the space the view really gets, so a resting frame maps
+        // one to one onto the screen's pixels. While dragging, render()
+        // returns a reduced-resolution handle (LOD_SCALE × that size);
+        // Fill + Contain upscales it back, trading sharpness for speed.
+        let img = widget::responsive(move |size| {
+            widget::image(mesh_frame(state, size, scale))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(cosmic::iced::ContentFit::Contain)
+                .into()
+        });
+        let view: Element<'_, Message> = crate::mouse_area::MouseArea::new(img)
+            .on_drag(|rect| Message::MeshDrag(Some(rect)))
+            .on_drag_end(|_| Message::MeshDrag(None))
+            .on_scroll(|delta| match delta {
+                // winit reports wheel-up as y > 0: zoom IN there, OUT on
+                // y < 0 (wheel-down), matching keyboard +/- via dolly(1/f).
+                cosmic::iced::mouse::ScrollDelta::Pixels { y, .. } => {
+                    Some(Message::MeshZoom(if y < 0.0 { 0.9 } else { 1.1 }))
+                }
+                cosmic::iced::mouse::ScrollDelta::Lines { y, .. } => {
+                    Some(Message::MeshZoom(if y < 0.0 { 0.9 } else { 1.1 }))
+                }
+            })
+            .into();
+        // A load cut short says so, beside the model, never silently.
+        match &state.note {
+            Some(note) => {
+                let spacing = cosmic::theme::spacing();
+                widget::column::with_capacity(2)
+                    .spacing(spacing.space_xxs)
+                    .push(widget::text(note.clone()))
+                    .push(view)
+                    .padding(spacing.space_xxs)
+                    .into()
+            }
+            None => view,
+        }
+    }
+
+    fn view_font(&self, data: &font::FontData) -> Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let mut column = widget::column::with_capacity(1 + data.rows.len())
+            .spacing(spacing.space_s)
+            .push(widget::text::heading(data.family.clone()));
+        let dark = cosmic::theme::active().cosmic().is_dark;
+        for row in &data.rows {
+            let handle = if dark { &row.dark_ink } else { &row.light_ink };
+            column = column.push(
+                widget::image(handle)
+                    .width(Length::Fixed(row.logical_width))
+                    .height(Length::Fixed(row.logical_height)),
+            );
+        }
+        widget::container(widget::scrollable(column).id(content_scroll_id()))
+            .center(Length::Fill)
+            .padding(spacing.space_m)
+            .into()
+    }
+
+    fn view_image(&self, state: &image::State) -> Element<'_, Message> {
+        match state.zoom {
+            image::Zoom::Fit => widget::container(
+                widget::image(&state.handle).content_fit(cosmic::iced::ContentFit::Contain),
+            )
+            .center(Length::Fill)
+            .into(),
+            image::Zoom::Factor(f) => {
+                let img = widget::image(&state.handle)
+                    .width(Length::Fixed(state.dims.width as f32 * f))
+                    .height(Length::Fixed(state.dims.height as f32 * f));
+                // Undersized content anchors top-left inside a scrollable —
+                // center it directly instead; only scroll when it overflows.
+                match image::zoom_layout(state.dims, f, self.viewport) {
+                    image::ZoomLayout::Centered => {
+                        widget::container(img).center(Length::Fill).into()
+                    }
+                    image::ZoomLayout::Scrollable => widget::scrollable(img)
+                        .id(image_scroll_id())
+                        // Default direction is vertical-only, which clamps
+                        // the child's width to the viewport — the image could
+                        // never grow past the window width. Both axes must
+                        // scroll for zoom-and-clip behavior.
+                        .direction(cosmic::iced::widget::scrollable::Direction::Both {
+                            vertical: Default::default(),
+                            horizontal: Default::default(),
+                        })
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .into(),
+                }
+            }
+        }
+    }
+
+    fn view_info(&self, data: &info::InfoData) -> Element<'_, Message> {
+        let unset = || "—".to_string();
+        let mut section = widget::settings::section();
+        if let Some(reason) = &data.reason {
+            section = section.add(widget::settings::item(
+                "No preview",
+                widget::text(reason.clone()),
+            ));
+        }
+        let section = section
+            .add(widget::settings::item(
+                "Name",
+                widget::text(data.name.clone()),
+            ))
+            .add(widget::settings::item(
+                "Type",
+                widget::text(data.mime.clone()),
+            ))
+            .add(widget::settings::item(
+                "Size",
+                widget::text(data.size.map(info::human_size).unwrap_or_else(unset)),
+            ))
+            .add(widget::settings::item(
+                "Modified",
+                widget::text(data.modified.clone().unwrap_or_else(unset)),
+            ))
+            .add(widget::settings::item(
+                "Path",
+                widget::text(data.path.clone()),
+            ));
+        let column = widget::settings::view_column(vec![section.into()]);
+        widget::container(column).center(Length::Fill).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Writes an animated GIF of `frames` noise frames, each a different
+    /// solid band colour on top, large enough to cross the async threshold.
+    fn write_large_animated_gif(path: &Path, frames: u32) {
+        use ::image::codecs::gif::{GifEncoder, Repeat};
+        use ::image::{Delay, Frame, Rgba, RgbaImage};
+        let mut seed: u32 = 0x1234_5678;
+        let mut encoder = GifEncoder::new(std::fs::File::create(path).unwrap());
+        encoder.set_repeat(Repeat::Infinite).unwrap();
+        for f in 0..frames {
+            let img = RgbaImage::from_fn(700, 700, |_, y| {
+                if y < 100 {
+                    return Rgba([(f * 80) as u8, 0, 255 - (f * 80) as u8, 255]);
+                }
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let v = (seed >> 24) as u8;
+                Rgba([v, v, v, 255])
+            });
+            encoder
+                .encode_frame(Frame::from_parts(
+                    img,
+                    0,
+                    0,
+                    Delay::from_numer_denom_ms(300, 1),
+                ))
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn large_animated_gif_loads_off_thread_and_keeps_its_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large-animated.gif");
+        write_large_animated_gif(&path, 3);
+        assert!(path.metadata().unwrap().len() > image::DECODE_ASYNC_ABOVE);
+
+        let registry = build_registry();
+        assert!(matches!(
+            choose(&path, &registry),
+            ActiveViewer::ImageLoading(..)
+        ));
+        let Message::ImageDecoded(_, _, result) = decode_job(path.clone(), Default::default())
+        else {
+            panic!("decode job must answer with ImageDecoded");
+        };
+        match image_viewer(&path, result) {
+            ActiveViewer::Anim { timeline, idx } => {
+                assert_eq!(timeline.frames.len(), 3);
+                assert_eq!(idx, 0);
+            }
+            _ => panic!("a large animated GIF must open in the animation viewer"),
+        }
+    }
+
+    #[test]
+    fn mesh_result_from_an_earlier_visit_is_dropped() {
+        use load::LoadGuard;
+        let tri = || mesh::Loaded {
+            mesh: mesh::Mesh {
+                tris: vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]],
+            },
+            note: None,
+        };
+        let big = Path::new("/models/big.step");
+        // Open big.step: load 1 starts.
+        let first = LoadGuard::default();
+        let first_load = first.token();
+        let mut active = ActiveViewer::MeshLoading(big.to_path_buf(), first);
+        // Move to another file: load 1's guard drops and cancels it.
+        release_viewer(&mut active);
+        assert!(first_load.is_cancelled());
+        // Back to big.step: load 2 starts.
+        let second = LoadGuard::default();
+        let second_load = second.token();
+        active = ActiveViewer::MeshLoading(big.to_path_buf(), second);
+
+        // Load 1 reports its cancellation after load 2 began.
+        apply_mesh_parsed(
+            &mut active,
+            Some(big),
+            big,
+            &first_load,
+            Err("cancelled".to_string()),
+        );
+        assert!(
+            matches!(&active, ActiveViewer::MeshLoading(..)),
+            "the stale result replaced the loading view"
+        );
+        assert!(!second_load.is_cancelled(), "load 2 must keep running");
+        // Load 1 could also have finished with a model; still not shown.
+        apply_mesh_parsed(
+            &mut active,
+            Some(big),
+            big,
+            &first_load,
+            Ok(mesh::Prepared::new(tri())),
+        );
+        assert!(matches!(&active, ActiveViewer::MeshLoading(..)));
+
+        // Load 2's own result is shown.
+        apply_mesh_parsed(
+            &mut active,
+            Some(big),
+            big,
+            &second_load,
+            Ok(mesh::Prepared::new(tri())),
+        );
+        assert!(matches!(&active, ActiveViewer::Mesh(_)));
+    }
+
+    #[test]
+    fn image_and_pdf_results_from_an_earlier_visit_are_stale() {
+        let p = Path::new("/pics/a.png");
+        let states: [fn(PathBuf, load::LoadGuard) -> ActiveViewer; 2] = [
+            ActiveViewer::ImageLoading,
+            #[cfg(feature = "pdf")]
+            ActiveViewer::PdfLoading,
+            #[cfg(not(feature = "pdf"))]
+            ActiveViewer::MeshLoading,
+        ];
+        for loading in states {
+            let first = load::LoadGuard::default();
+            let first_load = first.token();
+            let mut active = loading(p.to_path_buf(), first);
+            release_viewer(&mut active);
+            let second = load::LoadGuard::default();
+            let second_load = second.token();
+            active = loading(p.to_path_buf(), second);
+            assert!(!awaits(&active, Some(p), p, &first_load));
+            assert!(awaits(&active, Some(p), p, &second_load));
+            assert!(!awaits(
+                &active,
+                Some(Path::new("/pics/b.png")),
+                p,
+                &second_load
+            ));
+        }
+    }
+
+    #[test]
+    fn mesh_result_for_another_file_is_dropped() {
+        let guard = load::LoadGuard::default();
+        let load = guard.token();
+        let a = Path::new("/models/a.glb");
+        let mut active = ActiveViewer::MeshLoading(a.to_path_buf(), guard);
+        apply_mesh_parsed(
+            &mut active,
+            Some(Path::new("/models/b.glb")),
+            a,
+            &load,
+            Err("x".to_string()),
+        );
+        assert!(matches!(&active, ActiveViewer::MeshLoading(..)));
+        apply_mesh_parsed(&mut active, Some(a), a, &load, Err("x".to_string()));
+        assert!(matches!(&active, ActiveViewer::Info(_)));
+    }
+
+    /// The reason on the info card `active` shows; panics on any other view.
+    fn failure_reason(active: &ActiveViewer) -> Option<&str> {
+        match active {
+            ActiveViewer::Info(data) => data.reason.as_deref(),
+            _ => panic!("expected the info card"),
+        }
+    }
+
+    #[test]
+    fn broken_images_and_pdfs_say_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = build_registry();
+        let png = dir.path().join("broken.png");
+        std::fs::write(&png, b"\x89PNG\r\n\x1a\nnot really").unwrap();
+        assert!(failure_reason(&choose(&png, &registry)).is_some(), "png");
+        let decoded = image_viewer(&png, Err("bad data".to_string()));
+        assert_eq!(failure_reason(&decoded), Some("bad data"));
+        #[cfg(feature = "heic")]
+        {
+            let heic = dir.path().join("broken.heic");
+            std::fs::write(&heic, b"not a heic file").unwrap();
+            assert!(failure_reason(&choose(&heic, &registry)).is_some(), "heic");
+        }
+        #[cfg(feature = "pdf")]
+        {
+            let pdf = dir.path().join("broken.pdf");
+            let shown = pdf_viewer(pdf, Err("no pages".to_string()));
+            assert_eq!(failure_reason(&shown), Some("no pages"));
+        }
+    }
+
+    #[test]
+    fn window_title_prefers_file_name() {
+        assert_eq!(
+            window_title(Some(Path::new("/tmp/pics/colorful.png"))),
+            "colorful.png"
+        );
+        assert_eq!(window_title(None), "cosmic-previewer");
+        assert_eq!(window_title(Some(Path::new("/"))), "cosmic-previewer");
+    }
+
+    /// The service window must mirror the standalone window: same size,
+    /// limits, and client-side decorations. libcosmic builds the
+    /// standalone window settings with `decorations = !client_decorations`
+    /// (app/settings.rs:86 defaults `client_decorations: true`, app/mod.rs:78
+    /// negates it), so standalone windows are CSD (`decorations == false`)
+    /// with a client-drawn header bar — the service window matches that,
+    /// and its `view_window` header bar supplies the title/drag chrome.
+    /// The service window's backing must be opaque regardless of the user's
+    /// window-transparency (frosted) setting: `Container::WindowBackground`
+    /// resolves to the theme's translucent `transparent_background` base
+    /// when that setting is on, and the daemon-mode service window never
+    /// receives compositor blur (libcosmic only blurs the main window), so
+    /// the CPU-rendered ARGB surface would show the desktop through.
+    #[test]
+    fn service_window_backing_is_opaque_even_when_theme_transparency_is_on() {
+        use cosmic::iced::widget::container::Catalog;
+
+        let mut theme = cosmic::theme::Theme {
+            transparent: true,
+            ..std::default::Default::default()
+        };
+
+        let opaque = theme.style(&service_window_backing()).background;
+        let see_through = theme
+            .style(&cosmic::theme::Container::WindowBackground)
+            .background;
+
+        let expected = cosmic::iced::Background::Color(cosmic::iced::Color::from(
+            theme.cosmic().background(false).base,
+        ));
+        assert_eq!(opaque, Some(expected));
+        // Pin the user-visible bug this guards against: the stock class
+        // would paint the translucent base instead.
+        assert_ne!(opaque, see_through);
+        assert_ne!(
+            theme.cosmic().background(true).base.alpha,
+            1.0,
+            "default theme's transparent background must be translucent"
+        );
+    }
+
+    #[cfg(feature = "media")]
+    fn media_fixture(name: &str) -> PathBuf {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join(name);
+        assert!(p.exists(), "missing fixture {}", p.display());
+        p
+    }
+
+    #[cfg(feature = "media")]
+    fn active_name(active: &ActiveViewer) -> &'static str {
+        match active {
+            ActiveViewer::Media(_) => "media",
+            ActiveViewer::Info(_) => "info",
+            _ => "other",
+        }
+    }
+
+    #[cfg(feature = "media")]
+    fn media_pipeline(active: &ActiveViewer) -> gstreamer::glib::WeakRef<gstreamer::Element> {
+        match active {
+            ActiveViewer::Media(player) => player.pipeline_handle(),
+            other => panic!("expected media viewer, got {}", active_name(other)),
+        }
+    }
+
+    #[cfg(feature = "media")]
+    #[test]
+    fn media_files_open_in_the_media_viewer() {
+        let registry = build_registry();
+        for name in ["test-video.webm", "test-audio.ogg", "test-audio-art.mp3"] {
+            let active = choose(&media_fixture(name), &registry);
+            assert_eq!(active_name(&active), "media", "{name}");
+        }
+    }
+
+    #[cfg(feature = "media")]
+    #[test]
+    fn navigating_away_stops_the_playing_pipeline() {
+        use gstreamer::prelude::*;
+        let registry = build_registry();
+        let mut active = choose(&media_fixture("test-audio-art.mp3"), &registry);
+        let pipeline = media_pipeline(&active).upgrade().expect("pipeline");
+        assert_ne!(pipeline.current_state(), gstreamer::State::Null);
+        switch_viewer(
+            &mut active,
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"),
+            &registry,
+        );
+        assert_eq!(pipeline.current_state(), gstreamer::State::Null);
+        assert_ne!(active_name(&active), "media");
+    }
+
+    #[cfg(feature = "media")]
+    #[test]
+    fn switching_media_to_media_stops_the_first() {
+        use gstreamer::prelude::*;
+        let registry = build_registry();
+        let mut active = choose(&media_fixture("test-audio-art.mp3"), &registry);
+        let first = media_pipeline(&active).upgrade().expect("pipeline");
+        // The first player must be stopped before the second one opens.
+        replace_viewer(&mut active, || {
+            assert_eq!(first.current_state(), gstreamer::State::Null);
+            choose(&media_fixture("test-audio.ogg"), &registry)
+        });
+        let second = media_pipeline(&active).upgrade().expect("second pipeline");
+        assert_ne!(second.current_state(), gstreamer::State::Null);
+    }
+
+    #[cfg(feature = "media")]
+    #[test]
+    fn closing_stops_the_playing_pipeline() {
+        use gstreamer::prelude::*;
+        let registry = build_registry();
+        let mut active = choose(&media_fixture("test-video.webm"), &registry);
+        let pipeline = media_pipeline(&active).upgrade().expect("pipeline");
+        release_viewer(&mut active);
+        assert_eq!(pipeline.current_state(), gstreamer::State::Null);
+    }
+
+    #[cfg(feature = "media")]
+    #[test]
+    fn undecodable_media_falls_back_to_info_card_with_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("broken.mp4");
+        std::fs::write(&bad, b"not really a video").unwrap();
+        let registry = build_registry();
+        let mut active = choose(&bad, &registry);
+        // A bad file opens fine and fails during playback, on a tick.
+        let start = std::time::Instant::now();
+        while matches!(active, ActiveViewer::Media(_)) {
+            poll_media(&mut active, &bad);
+            assert!(start.elapsed().as_secs() < 10, "no error surfaced");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        match active {
+            ActiveViewer::Info(data) => assert!(data.reason.is_some_and(|n| !n.is_empty())),
+            other => panic!("expected info, got {}", active_name(&other)),
+        }
+    }
+
+    #[cfg(not(feature = "media"))]
+    #[test]
+    fn media_types_fall_back_to_info_card_without_the_feature() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = build_registry();
+        for name in ["clip.mp4", "song.mp3", "clip.webm", "tune.ogg"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, b"x").unwrap();
+            assert!(
+                matches!(choose(&path, &registry), ActiveViewer::Info(_)),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn dbus_window_settings_mirror_standalone_csd() {
+        let settings = dbus_window_settings();
+        assert!(!settings.decorations);
+        assert_eq!(settings.size, cosmic::iced::Size::new(480.0, 600.0));
+        assert_eq!(
+            settings.min_size,
+            Some(cosmic::iced::Size::new(360.0, 180.0))
+        );
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            settings.platform_specific.application_id,
+            "io.github.prestonbrown.CosmicPreviewer"
+        );
+    }
+}

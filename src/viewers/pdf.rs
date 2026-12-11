@@ -1,0 +1,255 @@
+use crate::registry::{Rank, Viewer};
+use mime::Mime;
+use pdfium_render::prelude::*;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+pub struct PdfViewer;
+
+pub const MIN_SCALE: f32 = 0.5;
+pub const MAX_SCALE: f32 = 4.0;
+
+/// The pdfium shared library embedded at compile time by build.rs (pinned
+/// bblanchon/pdfium-binaries build). Compiled out on targets without a
+/// prebuilt artifact; those fall back to binding a system libpdfium.
+#[cfg(pdfium_embedded)]
+const EMBEDDED_PDFIUM: &[u8] = include_bytes!(env!("COSMIC_PREVIEWER_PDFIUM_BLOB"));
+
+/// Process-global Pdfium instance. pdfium-render seeds a global bindings
+/// cell inside the first `Pdfium::new` and refuses every re-bind after that
+/// (`PdfiumLibraryBindingsAlreadyInitialized`), so the library must be
+/// initialized exactly once per process and shared by all page operations.
+static PDFIUM: OnceLock<Mutex<Pdfium>> = OnceLock::new();
+/// Serializes initialization so exactly one bindings box is ever created
+/// (a raced, unused box would call FPDF_DestroyLibrary on drop and tear
+/// down the winner's initialized library).
+static PDFIUM_INIT: Mutex<()> = Mutex::new(());
+
+/// Locks the global Pdfium, initializing it on first use. Failing to open
+/// any library leaves the global unset so a later call can retry.
+fn pdfium() -> Result<MutexGuard<'static, Pdfium>, String> {
+    if PDFIUM.get().is_none() {
+        let _init = PDFIUM_INIT
+            .lock()
+            .map_err(|_| "pdfium init lock poisoned".to_string())?;
+        if PDFIUM.get().is_none() {
+            let bindings = open_bindings()?;
+            PDFIUM.get_or_init(|| Mutex::new(Pdfium::new(bindings)));
+        }
+    }
+    PDFIUM
+        .get()
+        .expect("PDFIUM initialized")
+        .lock()
+        .map_err(|_| "pdfium lock poisoned".to_string())
+}
+
+fn open_bindings() -> Result<Box<dyn PdfiumLibraryBindings>, String> {
+    #[cfg(pdfium_embedded)]
+    {
+        match extract_embedded_pdfium()
+            .and_then(|path| Pdfium::bind_to_library(path).map_err(|e| e.to_string()))
+        {
+            Ok(bindings) => return Ok(bindings),
+            Err(e) => eprintln!("bundled pdfium unavailable ({e}); trying system library"),
+        }
+    }
+    Pdfium::bind_to_system_library().map_err(|e| e.to_string())
+}
+
+/// Writes the embedded library to the user cache dir (keyed by content hash
+/// so pdfium upgrades replace cleanly) and returns its path.
+#[cfg(pdfium_embedded)]
+fn extract_embedded_pdfium() -> Result<PathBuf, String> {
+    let dir = cache_dir()?.join("cosmic-previewer");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!(
+        "pdfium-{}{}",
+        content_hash(EMBEDDED_PDFIUM),
+        lib_ext()
+    ));
+    let len = EMBEDDED_PDFIUM.len() as u64;
+    let current = std::fs::metadata(&path)
+        .map(|m| m.len())
+        .unwrap_or(u64::MAX);
+    if current != len {
+        let tmp = dir.join(format!("pdfium-{}{}.part", std::process::id(), lib_ext()));
+        std::fs::write(&tmp, EMBEDDED_PDFIUM).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    }
+    Ok(path)
+}
+
+#[cfg(pdfium_embedded)]
+fn cache_dir() -> Result<PathBuf, String> {
+    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME")
+        && !xdg.is_empty()
+    {
+        return Ok(PathBuf::from(xdg));
+    }
+    if let Some(home) = std::env::var_os("HOME")
+        && !home.is_empty()
+    {
+        return Ok(PathBuf::from(home).join(".cache"));
+    }
+    std::env::temp_dir()
+        .canonicalize()
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(pdfium_embedded)]
+fn lib_ext() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "dylib"
+    } else if cfg!(target_os = "windows") {
+        "dll"
+    } else {
+        "so"
+    }
+}
+
+/// FNV-1a 64 (no hash dep needed just for a cache filename).
+#[cfg(pdfium_embedded)]
+fn content_hash(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+impl Viewer for PdfViewer {
+    fn id(&self) -> &'static str {
+        "pdf"
+    }
+    fn supports(&self, mime: &Mime, path: &Path) -> Rank {
+        if mime.essence_str() == "application/pdf"
+            || path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+        {
+            Rank::Preferred
+        } else {
+            Rank::None
+        }
+    }
+}
+
+pub fn page_count(path: &Path) -> Result<u32, String> {
+    let pdfium = pdfium()?;
+    let document = pdfium
+        .load_pdf_from_file(path, None)
+        .map_err(|e| e.to_string())?;
+    u32::try_from(document.pages().len()).map_err(|_| "invalid page count".to_string())
+}
+
+/// Renders the zero-based `page` at the given scale factor into RGBA pixels.
+pub fn render_page(path: &Path, page: u32, scale: f32) -> Result<(u32, u32, Vec<u8>), String> {
+    let pdfium = pdfium()?;
+    let document = pdfium
+        .load_pdf_from_file(path, None)
+        .map_err(|e| e.to_string())?;
+    let index = PdfPageIndex::try_from(page).map_err(|_| format!("page out of range: {page}"))?;
+    let page = document.pages().get(index).map_err(|e| e.to_string())?;
+    let config = PdfRenderConfig::new().scale_page_by_factor(scale);
+    let bitmap = page
+        .render_with_config(&config)
+        .map_err(|e| e.to_string())?;
+    let rgba = bitmap.as_image().map_err(|e| e.to_string())?.to_rgba8();
+    Ok((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Builds a minimal valid one-page PDF, computing the xref table's byte
+    /// offsets from the objects as they are written (robust against edits).
+    fn minimal_pdf() -> Vec<u8> {
+        let objects = [
+            "1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n",
+            "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n",
+            "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\n",
+        ];
+        let mut out = Vec::new();
+        out.extend_from_slice(b"%PDF-1.4\n");
+        let mut offsets = [0usize; 4];
+        for (i, obj) in objects.iter().enumerate() {
+            offsets[i + 1] = out.len();
+            out.extend_from_slice(obj.as_bytes());
+        }
+        let xref_at = out.len();
+        out.extend_from_slice(b"xref\n0 4\n0000000000 65535 f \n");
+        for offset in &offsets[1..] {
+            out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!("trailer<</Size 4/Root 1 0 R>>\nstartxref\n{xref_at}\n%%EOF").as_bytes(),
+        );
+        out
+    }
+
+    /// Fails the test when pdfium cannot be bound: these tests must run,
+    /// never pass without rendering.
+    fn require_pdfium() {
+        if let Err(e) = pdfium() {
+            panic!("pdfium unavailable (neither bundled nor system library binds): {e}");
+        }
+    }
+
+    #[test]
+    fn counts_and_renders_minimal_pdf() -> std::io::Result<()> {
+        require_pdfium();
+        let dir = tempfile::tempdir()?;
+        let p = dir.path().join("t.pdf");
+        std::fs::write(&p, minimal_pdf())?;
+        assert_eq!(page_count(&p).unwrap_or_else(|e| panic!("{e}")), 1);
+        let (w, h, rgba) = render_page(&p, 0, 1.0).expect("render");
+        assert!(w > 0 && h > 0 && rgba.len() == (w * h * 4) as usize);
+        Ok(())
+    }
+
+    /// Regression: pdfium-render seeds a global bindings cell on the first
+    /// bind and refuses re-binds, so consecutive operations (the initial
+    /// page_count + render, then page turns) must all go through the one
+    /// process-global Pdfium instead of binding per call.
+    #[test]
+    fn repeated_operations_reuse_global_pdfium() -> std::io::Result<()> {
+        require_pdfium();
+        let dir = tempfile::tempdir()?;
+        let p = dir.path().join("t.pdf");
+        std::fs::write(&p, minimal_pdf())?;
+        assert_eq!(page_count(&p).expect("first count"), 1);
+        let _ = render_page(&p, 0, 2.0).expect("render after count");
+        assert_eq!(page_count(&p).expect("second count"), 1);
+        let _ = render_page(&p, 0, 1.0).expect("second render");
+        Ok(())
+    }
+
+    #[test]
+    fn supports_pdf_mime_and_extension() {
+        let viewer = PdfViewer;
+        let pdf_mime: mime::Mime = "application/pdf".parse().unwrap();
+        assert_eq!(
+            viewer.supports(&pdf_mime, Path::new("/x/t.pdf")),
+            Rank::Preferred
+        );
+        // Extension claim must be case-insensitive and must fire even when
+        // the sniffed mime is generic (octet-stream).
+        let generic: mime::Mime = "application/octet-stream".parse().unwrap();
+        assert_eq!(
+            viewer.supports(&generic, Path::new("/x/t.PDF")),
+            Rank::Preferred
+        );
+        assert_eq!(viewer.supports(&generic, Path::new("/x/t.png")), Rank::None);
+        let text: mime::Mime = "text/plain".parse().unwrap();
+        assert_eq!(viewer.supports(&text, Path::new("/x/t.txt")), Rank::None);
+    }
+
+    #[test]
+    fn missing_file_reports_error() {
+        let err = page_count(Path::new("/nonexistent/cv-pdf-test.pdf")).expect_err("must fail");
+        assert!(!err.is_empty());
+    }
+}

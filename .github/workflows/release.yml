@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # debian/control lists rust-all, which on 24.04 is too old for edition
+      # 2024; the toolchain below stands in for it, so the rest of the
+      # Build-Depends are installed by name and dpkg-buildpackage runs with -d.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            $(sed -n '/^Build-Depends:/,/^[A-Z]/p' debian/control \
+              | grep -v '^[A-Z]' | tr -d ' ,' \
+              | grep -v -e '^debhelper-compat' -e '^just' -e '^rust-all') \
+            debhelper just dpkg-dev fakeroot libfontconfig-dev libwayland-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # The cache holds target/, including the statically built OpenCASCADE.
+      - name: Cache build output
+        uses: actions/cache@v6
+        with:
+          path: |
+            target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: deb-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'vendor/**', 'build.rs') }}
+          restore-keys: |
+            deb-${{ runner.os }}-
+
+      - name: Build the package
+        run: dpkg-buildpackage -us -uc -b -d
+
+      - name: Collect the package
+        run: |
+          mkdir -p dist
+          mv ../cosmic-previewer_*.deb dist/
+          (cd dist && sha256sum *.deb > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/
+
+      - name: Attach to the GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/*.deb
+            dist/SHA256SUMS
+          generate_release_notes: true

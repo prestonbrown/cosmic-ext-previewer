@@ -1,0 +1,35 @@
+Source: cosmic-previewer
+Section: graphics
+Priority: optional
+Maintainer: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
+Build-Depends:
+    cmake,
+    curl,
+    debhelper-compat (=13),
+    g++,
+    git,
+    just (>= 1.13),
+    libclang-dev,
+    libgstreamer-plugins-base1.0-dev,
+    libgstreamer1.0-dev,
+    libheif-dev,
+    make,
+    pkg-config,
+    rust-all,
+Standards-Version: 4.6.2
+Homepage: https://github.com/prestonbrown/cosmic-previewer
+Vcs-Browser: https://github.com/prestonbrown/cosmic-previewer
+Vcs-Git: https://github.com/prestonbrown/cosmic-previewer.git
+Rules-Requires-Root: no
+
+Package: cosmic-previewer
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, ${shlibs:Depends}, libheif1 (>= 1.17),
+ gstreamer1.0-plugins-base, gstreamer1.0-plugins-good,
+ libwayland-client0, libxkbcommon0, libxkbcommon-x11-0
+Description: File previewer for the COSMIC desktop
+ Quick Look-style standalone previewer for images (including HEIC), PDFs,
+ video and audio, STL, glTF, 3MF and STEP 3D models, fonts, and text files.
+ .
+ Also installs a freedesktop thumbnailer so file managers show thumbnails of
+ 3D models, WOFF2 fonts and HEIC images.

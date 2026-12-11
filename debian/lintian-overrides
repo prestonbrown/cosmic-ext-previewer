@@ -1,0 +1,3 @@
+cosmic-previewer: embedded-library freetype [usr/bin/cosmic-previewer]
+cosmic-previewer: embedded-library lcms2 [usr/bin/cosmic-previewer]
+cosmic-previewer: embedded-library openjpeg [usr/bin/cosmic-previewer]

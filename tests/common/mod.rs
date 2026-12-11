@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Helpers shared by the integration tests.
+
+// Each test binary compiles this module and uses a different subset of it.
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// A private Xvfb display, torn down on drop.
+pub struct Xvfb {
+    child: Child,
+    pub display: String,
+}
+
+impl Xvfb {
+    /// Start Xvfb and let it claim a free display itself (`-displayfd`):
+    /// parallel tests, and other programs starting Xvfb, can never land on
+    /// the same display. Xvfb reports the number only once it accepts
+    /// clients. `Err` carries why no display could be provisioned.
+    pub fn start() -> Result<Xvfb, String> {
+        use std::io::BufRead;
+        let mut child = Command::new("Xvfb")
+            .args([
+                "-displayfd",
+                "1",
+                "-nolisten",
+                "tcp",
+                "-screen",
+                "0",
+                "800x600x24",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("cannot spawn Xvfb: {e}"))?;
+        let stdout = child.stdout.take().expect("piped stdout");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            let _ = std::io::BufReader::new(stdout).read_line(&mut line);
+            let _ = tx.send(line);
+        });
+        match rx.recv_timeout(Duration::from_secs(10)) {
+            Ok(line) if !line.trim().is_empty() => Ok(Xvfb {
+                child,
+                display: format!(":{}", line.trim()),
+            }),
+            other => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(format!("Xvfb did not report a display ({other:?})"))
+            }
+        }
+    }
+}
+
+impl Drop for Xvfb {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Runs `program` with `args`; a missing tool fails the test by name.
+fn run(display: &str, program: &str, args: &[&str]) -> std::process::Output {
+    Command::new(program)
+        .args(args)
+        .env("DISPLAY", display)
+        .output()
+        .unwrap_or_else(|e| panic!("{program} is required for the GUI tests: {e}"))
+}
+
+/// A standalone previewer on its own private Xvfb display, driven with
+/// xdotool and captured with ImageMagick `import`. Needs Xvfb, xdotool and
+/// ImageMagick; a missing tool fails the test, it never skips.
+pub struct Gui {
+    app: Child,
+    window: String,
+    stderr: PathBuf,
+    // Dropped last: the display must outlive the app.
+    xvfb: Xvfb,
+}
+
+impl Gui {
+    /// Opens `file` and waits for its window (titled with the file name)
+    /// to map and render.
+    pub fn open(file: &Path) -> Gui {
+        let xvfb = Xvfb::start().unwrap_or_else(|e| panic!("Xvfb is required: {e}"));
+        let stderr = std::env::temp_dir().join(format!(
+            "cosmic-previewer-gui-{}-{}.log",
+            std::process::id(),
+            xvfb.display.trim_start_matches(':')
+        ));
+        let app = Command::new(env!("CARGO_BIN_EXE_cosmic-previewer"))
+            .arg(file)
+            .env("DISPLAY", &xvfb.display)
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("WAYLAND_SOCKET")
+            .env_remove("X_PRIVILEGED_WAYLAND_SOCKET")
+            .stdout(Stdio::null())
+            .stderr(std::fs::File::create(&stderr).unwrap())
+            .spawn()
+            .expect("spawn cosmic-previewer");
+        let mut gui = Gui {
+            app,
+            window: String::new(),
+            stderr,
+            xvfb,
+        };
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            gui.assert_running("before its window mapped");
+            let out = run(
+                &gui.xvfb.display,
+                "xdotool",
+                &["search", "--onlyvisible", "--name", &format!("^{name}$")],
+            );
+            if let Some(id) = String::from_utf8_lossy(&out.stdout).lines().next() {
+                gui.window = id.to_string();
+                break;
+            }
+            assert!(Instant::now() < deadline, "no window titled {name:?}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        run(
+            &gui.xvfb.display,
+            "xdotool",
+            &["windowfocus", "--sync", &gui.window],
+        );
+        gui.settle();
+        gui
+    }
+
+    fn assert_running(&mut self, when: &str) {
+        if let Ok(Some(status)) = self.app.try_wait() {
+            panic!(
+                "previewer exited ({status}) {when}:\n{}",
+                std::fs::read_to_string(&self.stderr).unwrap_or_default()
+            );
+        }
+    }
+
+    /// Sends one xdotool key name (e.g. `Down`, `plus`) and waits for the
+    /// window to stop changing.
+    pub fn key(&mut self, key: &str) {
+        run(
+            &self.xvfb.display,
+            "xdotool",
+            &["key", "--clearmodifiers", key],
+        );
+        self.settle();
+    }
+
+    /// Scrolls the wheel down `clicks` times with the pointer at window
+    /// coordinate (`x`, `y`).
+    pub fn wheel_down(&mut self, x: u32, y: u32, clicks: u32) {
+        self.wheel(x, y, "5", clicks);
+    }
+
+    /// Scrolls the wheel up `clicks` times at window coordinate (`x`, `y`).
+    pub fn wheel_up(&mut self, x: u32, y: u32, clicks: u32) {
+        self.wheel(x, y, "4", clicks);
+    }
+
+    fn wheel(&mut self, x: u32, y: u32, button: &str, clicks: u32) {
+        self.pointer_to(x, y);
+        for _ in 0..clicks {
+            run(&self.xvfb.display, "xdotool", &["click", button]);
+        }
+        self.settle();
+    }
+
+    fn pointer_to(&self, x: u32, y: u32) {
+        let (x, y) = (x.to_string(), y.to_string());
+        run(
+            &self.xvfb.display,
+            "xdotool",
+            &["mousemove", "--window", &self.window, &x, &y],
+        );
+    }
+
+    /// Left-button drag from window coordinate (`x`, `y`) in `steps` moves
+    /// of (`dx`, `dy`) pixels each, then release.
+    pub fn drag(&mut self, x: u32, y: u32, dx: i32, dy: i32, steps: u32) {
+        self.pointer_to(x, y);
+        run(&self.xvfb.display, "xdotool", &["mousedown", "1"]);
+        let (dx, dy) = (dx.to_string(), dy.to_string());
+        for _ in 0..steps {
+            run(
+                &self.xvfb.display,
+                "xdotool",
+                &["mousemove_relative", "--", &dx, &dy],
+            );
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        run(&self.xvfb.display, "xdotool", &["mouseup", "1"]);
+        self.settle();
+    }
+
+    /// Presses the left button at window coordinate (`x`, `y`) and moves
+    /// by (`dx`, `dy`), leaving the button held.
+    pub fn press_and_move(&mut self, x: u32, y: u32, dx: i32, dy: i32) {
+        self.pointer_to(x, y);
+        run(&self.xvfb.display, "xdotool", &["mousedown", "1"]);
+        let (dx, dy) = (dx.to_string(), dy.to_string());
+        run(
+            &self.xvfb.display,
+            "xdotool",
+            &["mousemove_relative", "--", &dx, &dy],
+        );
+    }
+
+    /// Releases the left button.
+    pub fn release(&mut self) {
+        run(&self.xvfb.display, "xdotool", &["mouseup", "1"]);
+        self.settle();
+    }
+
+    /// CPU time the previewer has used so far, user plus system.
+    pub fn cpu_time(&self) -> Duration {
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.app.id()))
+            .expect("read the previewer's /proc stat");
+        // Fields after the parenthesised command name; utime and stime are
+        // the 14th and 15th fields of the whole line.
+        let rest = &stat[stat.rfind(')').expect("stat has a command name") + 2..];
+        let fields: Vec<&str> = rest.split_whitespace().collect();
+        let ticks: u64 = fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap();
+        let out = Command::new("getconf")
+            .arg("CLK_TCK")
+            .output()
+            .expect("getconf must be installed");
+        let per_sec: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
+        Duration::from_secs_f64(ticks as f64 / per_sec as f64)
+    }
+
+    /// The window's current title.
+    pub fn title(&self) -> String {
+        let out = run(
+            &self.xvfb.display,
+            "xdotool",
+            &["getwindowname", &self.window],
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// Whether the previewer process is still running.
+    pub fn running(&mut self) -> bool {
+        matches!(self.app.try_wait(), Ok(None))
+    }
+
+    /// The window's pixels.
+    pub fn capture(&mut self) -> image::RgbaImage {
+        self.assert_running("while being captured");
+        let out = run(
+            &self.xvfb.display,
+            "import",
+            &["-window", &self.window, "png:-"],
+        );
+        assert!(
+            out.status.success(),
+            "import failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        image::load_from_memory(&out.stdout)
+            .expect("decode window capture")
+            .to_rgba8()
+    }
+
+    /// Polls captures until `ready` accepts one (10 s cap) and returns it;
+    /// for content that loads off the UI thread.
+    pub fn wait_for(
+        &mut self,
+        what: &str,
+        ready: impl Fn(&image::RgbaImage) -> bool,
+    ) -> image::RgbaImage {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let img = self.capture();
+            if ready(&img) {
+                return img;
+            }
+            if Instant::now() >= deadline {
+                let shot = std::env::temp_dir().join(format!(
+                    "cosmic-previewer-gui-timeout-{}-{}.png",
+                    std::process::id(),
+                    self.xvfb.display.trim_start_matches(':')
+                ));
+                let _ = img.save(&shot);
+                panic!(
+                    "timed out waiting for {what}; last capture: {}",
+                    shot.display()
+                );
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Waits until two captures 150 ms apart are identical (5 s cap).
+    pub fn settle(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut last = self.capture();
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(150));
+            let next = self.capture();
+            if next == last {
+                return;
+            }
+            last = next;
+        }
+    }
+}
+
+impl Drop for Gui {
+    fn drop(&mut self) {
+        let _ = self.app.kill();
+        let _ = self.app.wait();
+        let _ = std::fs::remove_file(&self.stderr);
+    }
+}
+
+/// Fraction of pixels that differ between two same-sized captures.
+pub fn diff_fraction(a: &image::RgbaImage, b: &image::RgbaImage) -> f64 {
+    assert_eq!(a.dimensions(), b.dimensions(), "captures differ in size");
+    let differing = a.pixels().zip(b.pixels()).filter(|(p, q)| p != q).count();
+    differing as f64 / (a.width() * a.height()) as f64
+}
