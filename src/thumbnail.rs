@@ -43,6 +43,8 @@ pub const MIME_TYPES: &[&str] = &[
     "model/gltf-binary",
     "model/3mf",
     "application/vnd.ms-3mfdocument",
+    "model/obj",
+    "model/x.ply",
     "text/x.gcode",
     "application/x-bgcode",
     "font/woff2",

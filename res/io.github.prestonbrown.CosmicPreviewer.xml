@@ -16,4 +16,42 @@
     <glob pattern="*.step"/>
     <glob pattern="*.stp"/>
   </mime-type>
+  <!-- shared-mime-info calls .obj files application/x-tgif (TGIF drawings) and
+       has no PLY or binary G-code type; without these a thumbnailer or opener
+       cannot claim them. -->
+  <mime-type type="model/obj">
+    <comment>OBJ 3D model</comment>
+    <acronym>OBJ</acronym>
+    <expanded-acronym>Wavefront Object</expanded-acronym>
+    <generic-icon name="image-x-generic"/>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.obj" weight="60"/>
+  </mime-type>
+  <mime-type type="model/x.ply">
+    <comment>PLY 3D model</comment>
+    <acronym>PLY</acronym>
+    <expanded-acronym>Polygon File Format</expanded-acronym>
+    <generic-icon name="image-x-generic"/>
+    <alias type="model/ply"/>
+    <alias type="application/x-ply"/>
+    <magic priority="60">
+      <match type="string" value="ply&#10;format " offset="0"/>
+      <match type="string" value="ply&#13;format " offset="0"/>
+      <match type="string" value="ply&#13;&#10;format " offset="0"/>
+    </magic>
+    <glob pattern="*.ply"/>
+  </mime-type>
+  <mime-type type="text/x.gcode">
+    <comment>G-code file</comment>
+    <glob pattern="*.gco"/>
+    <glob pattern="*.g"/>
+  </mime-type>
+  <mime-type type="application/x-bgcode">
+    <comment>Binary G-code file</comment>
+    <generic-icon name="text-x-generic"/>
+    <magic priority="60">
+      <match type="string" value="GCDE" offset="0"/>
+    </magic>
+    <glob pattern="*.bgcode"/>
+  </mime-type>
 </mime-info>
