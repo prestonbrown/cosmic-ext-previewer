@@ -5,6 +5,7 @@
 //! one still image with no window, no D-Bus and no GPU, under a wall-clock
 //! limit, and leaves no output behind when it fails.
 
+use crate::viewers::gcode;
 use crate::viewers::load::CancelToken;
 use crate::viewers::mesh::{self, loader, raster, threemf_loader};
 use std::path::{Path, PathBuf};
@@ -42,6 +43,8 @@ pub const MIME_TYPES: &[&str] = &[
     "model/gltf-binary",
     "model/3mf",
     "application/vnd.ms-3mfdocument",
+    "text/x.gcode",
+    "application/x-bgcode",
     "font/woff2",
     "image/heif",
     "image/heic",
@@ -53,6 +56,8 @@ pub const MIME_TYPES: &[&str] = &[
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Mesh,
+    /// The picture a G-code file carries.
+    Gcode,
     Woff2,
     Heif,
 }
@@ -61,6 +66,7 @@ pub enum Kind {
 pub fn kind_for_mime(mime: &str) -> Option<Kind> {
     match mime {
         "font/woff2" => Some(Kind::Woff2),
+        m if gcode::MIMES.contains(&m) => Some(Kind::Gcode),
         "image/heif" | "image/heic" | "image/heif-sequence" | "image/heic-sequence" => {
             Some(Kind::Heif)
         }
@@ -88,7 +94,9 @@ fn kind_for_file(path: &Path) -> Kind {
         ]
         .iter()
         .any(|b| &head[8..12] == *b);
-    if head.starts_with(b"wOF2") || ext == "woff2" {
+    if head.starts_with(b"GCDE") || gcode::is_gcode_path(path) {
+        Kind::Gcode
+    } else if head.starts_with(b"wOF2") || ext == "woff2" {
         Kind::Woff2
     } else if heif_brand || ext == "heic" || ext == "heif" {
         Kind::Heif
@@ -141,9 +149,20 @@ pub fn render(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, Str
     let size = size.clamp(MIN_SIDE, MAX_SIDE);
     match kind_for_file(path) {
         Kind::Mesh => render_mesh(path, size, cancel),
+        Kind::Gcode => render_gcode(path, size, cancel),
         Kind::Woff2 => render_font(path, size),
         Kind::Heif => render_heif(path, size),
     }
+}
+
+fn render_gcode(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, String> {
+    let img = gcode::thumbnail_picture(path, cancel)?;
+    let rgba = img.thumbnail(size, size).to_rgba8();
+    Ok(Thumb {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    })
 }
 
 fn render_mesh(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, String> {

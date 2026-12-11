@@ -6,7 +6,7 @@ use crate::registry::{self, Registry};
 use crate::viewers::media;
 #[cfg(feature = "pdf")]
 use crate::viewers::pdf;
-use crate::viewers::{anim, font, image, info, load, mesh, text};
+use crate::viewers::{anim, font, gcode, image, info, load, mesh, text};
 use cosmic::app::{ApplicationExt, Task};
 use cosmic::iced::event::{self, Event, Status};
 use cosmic::iced::keyboard::{self, Key, key::Named};
@@ -90,6 +90,8 @@ pub enum ActiveViewer {
         idx: usize,
     },
     Image(image::State),
+    /// A G-code file's embedded picture with the slicer's summary.
+    Gcode(gcode::State),
     ImageLoading(PathBuf, load::LoadGuard),
     Mesh(mesh::State),
     /// The guard cancels the load when this state is replaced or dropped.
@@ -171,6 +173,7 @@ fn build_registry() -> Registry {
     // Mesh first: file managers often sniff ASCII STL as text/plain, so the
     // .stl extension claim must rank before generic viewers.
     viewers.register(Box::new(mesh::MeshViewer));
+    viewers.register(Box::new(gcode::GcodeViewer));
     #[cfg(feature = "media")]
     viewers.register(Box::new(media::MediaViewer));
     #[cfg(feature = "pdf")]
@@ -216,6 +219,11 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
                 Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
             }
         }
+        Some("gcode") => match gcode::load(path) {
+            Ok(gcode::Loaded::Picture(state)) => ActiveViewer::Gcode(state),
+            Ok(gcode::Loaded::Text(state)) => ActiveViewer::Text(state),
+            Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+        },
         Some("font") => match font::load(path) {
             Ok(data) => ActiveViewer::Font(data),
             Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
@@ -1019,6 +1027,7 @@ impl Application for App {
         match &self.active {
             ActiveViewer::Anim { timeline, idx } => self.view_anim(timeline, *idx),
             ActiveViewer::Image(state) => self.view_image(state),
+            ActiveViewer::Gcode(state) => self.view_gcode(state),
             ActiveViewer::ImageLoading(..) => self.view_image_loading(),
             ActiveViewer::Mesh(state) => self.view_mesh(state),
             ActiveViewer::MeshLoading(..) => self.view_image_loading(),
@@ -1425,6 +1434,23 @@ impl App {
                 }
             }
         }
+    }
+
+    fn view_gcode(&self, state: &gcode::State) -> Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let picture = widget::container(
+            widget::image(&state.handle).content_fit(cosmic::iced::ContentFit::Contain),
+        )
+        .center(Length::Fill);
+        let mut column = widget::column::with_capacity(2).push(picture);
+        if !state.info.is_empty() {
+            column = column.push(
+                widget::container(widget::text::body(state.info.clone()))
+                    .center_x(Length::Fill)
+                    .padding(spacing.space_xs),
+            );
+        }
+        column.width(Length::Fill).height(Length::Fill).into()
     }
 
     fn view_info(&self, data: &info::InfoData) -> Element<'_, Message> {

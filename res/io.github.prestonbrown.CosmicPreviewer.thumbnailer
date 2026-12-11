@@ -1,4 +1,4 @@
 [Thumbnailer Entry]
 TryExec=cosmic-previewer
 Exec=cosmic-previewer --thumbnail %i %o %s
-MimeType=model/stl;model/x.stl-binary;model/x.stl-ascii;application/vnd.ms-pki.stl;model/step;application/step;application/x-step;model/gltf+json;model/gltf-binary;model/3mf;application/vnd.ms-3mfdocument;font/woff2;image/heif;image/heic;image/heif-sequence;image/heic-sequence;
+MimeType=model/stl;model/x.stl-binary;model/x.stl-ascii;application/vnd.ms-pki.stl;model/step;application/step;application/x-step;model/gltf+json;model/gltf-binary;model/3mf;application/vnd.ms-3mfdocument;text/x.gcode;application/x-bgcode;font/woff2;image/heif;image/heic;image/heif-sequence;image/heic-sequence;

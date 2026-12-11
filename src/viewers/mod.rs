@@ -1,5 +1,6 @@
 pub mod anim;
 pub mod font;
+pub mod gcode;
 pub mod image;
 pub mod info;
 pub mod load;
