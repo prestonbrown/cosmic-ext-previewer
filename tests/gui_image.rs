@@ -59,12 +59,11 @@ fn zoom_grows_the_image_past_the_window_and_f_refits() {
     }
     // 300x200 at 1.25^7 is about 1430x950: it overflows a 480x600 window
     // and covers all of it (scrollbars included).
-    assert!(
-        covered(&gui.capture()) > 0.9,
-        "zoomed image must fill the window"
-    );
+    // A key can land after `settle` saw two equal frames, so wait for the
+    // result itself.
+    gui.wait_for("the zoomed image to fill the window", |img| covered(img) > 0.9);
     gui.key("f");
-    assert_eq!(diff_fraction(&fit, &gui.capture()), 0.0, "`f` must refit");
+    gui.wait_for("`f` to refit", |img| diff_fraction(&fit, img) == 0.0);
 }
 
 #[test]
