@@ -81,7 +81,7 @@ pub fn parse(data: &[u8], limits: &Limits, cancel: &CancelToken) -> Result<Loade
     let mut corners: Vec<u32> = Vec::new();
     let mut partial = false;
     for (n, line) in data.split(|&b| b == b'\n').enumerate() {
-        if n % CANCEL_STRIDE == 0 && cancel.is_cancelled() {
+        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_cancelled() {
             return Err("cancelled".to_string());
         }
         let mut tokens = line.split(|b| b.is_ascii_whitespace()).filter(|t| !t.is_empty());

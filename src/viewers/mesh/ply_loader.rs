@@ -265,7 +265,7 @@ fn read_rows(
     let mut list: Vec<f64> = Vec::new();
     let mut n = 0usize;
     while (n as u64) < el.count {
-        if n % CANCEL_STRIDE == 0 && cancel.is_cancelled() {
+        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_cancelled() {
             return Err(Stop::Cancelled);
         }
         n += 1;

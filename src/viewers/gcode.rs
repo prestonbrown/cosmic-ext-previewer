@@ -172,10 +172,8 @@ impl Facts {
                     set_once(&mut self.millimetres, Some(m * 1000.0));
                 }
             }
-            "layer_height" | "layer height" => {
-                if value.parse::<f64>().is_ok() {
-                    set_once(&mut self.layer_height, clean(value, MAX_LAYER_CHARS));
-                }
+            "layer_height" | "layer height" if value.parse::<f64>().is_ok() => {
+                set_once(&mut self.layer_height, clean(value, MAX_LAYER_CHARS));
             }
             "producer" => set_once(&mut self.slicer, clean(value, MAX_SLICER_CHARS)),
             _ => {}
@@ -272,7 +270,7 @@ fn is_picture_end(text: &str, tag: &str) -> bool {
 fn read_comments(data: &[u8], candidates: &mut Vec<Candidate>, facts: &mut Facts, cancel: &CancelToken) {
     let mut open: Option<(String, Candidate, bool)> = None;
     for (n, line) in data.split(|&b| b == b'\n').enumerate() {
-        if n % CANCEL_STRIDE == 0 && cancel.is_cancelled() {
+        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_cancelled() {
             return;
         }
         if let Some((tag, cand, overflow)) = &mut open {
