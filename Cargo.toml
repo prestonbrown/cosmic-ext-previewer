@@ -44,6 +44,10 @@ gstreamer-app = { version = "0.23", optional = true }
 gstreamer-video = { version = "0.23", optional = true }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 roxmltree = "0.21.2"
+# Pure-Rust SVG renderer; external references are disabled in viewers/svg.rs.
+resvg = "0.45"
+# Pure-Rust JPEG XL decoder.
+jxl-oxide = { version = "0.12", default-features = false, features = ["image", "moxcms", "rayon"] }
 
 # Alt+Space quick look in COSMIC Files (`--quicklook`): focused-app check,
 # clipboard read/restore and Ctrl+C injection over Wayland, plus the

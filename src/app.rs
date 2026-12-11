@@ -6,7 +6,7 @@ use crate::registry::{self, Registry};
 use crate::viewers::media;
 #[cfg(feature = "pdf")]
 use crate::viewers::pdf;
-use crate::viewers::{anim, font, gcode, image, info, load, mesh, text};
+use crate::viewers::{anim, font, gcode, image, info, jxl, load, mesh, raw, svg, text};
 use cosmic::app::{ApplicationExt, Task};
 use cosmic::iced::event::{self, Event, Status};
 use cosmic::iced::keyboard::{self, Key, key::Named};
@@ -39,6 +39,13 @@ pub enum Message {
     ImageDecoded(PathBuf, load::CancelToken, Result<Decoded, String>),
     ImageZoom(f32),
     ImageFit,
+    /// Zoom a drawing by this factor; it is re-rendered sharp.
+    SvgZoom(f32),
+    SvgFit,
+    /// The window changed size; a drawing may need a render to match.
+    SvgResized,
+    /// A drawing render finished for this target box.
+    SvgRendered(PathBuf, (u32, u32), Result<(u32, u32, Vec<u8>), String>),
     /// Orbit drag: the marquee from press point to cursor, or `None` once
     /// the button is released.
     MeshDrag(Option<Rectangle>),
@@ -95,6 +102,7 @@ pub enum ActiveViewer {
     Image(image::State),
     /// A G-code file's embedded picture with the slicer's summary.
     Gcode(gcode::State),
+    Svg(svg::State),
     ImageLoading(PathBuf, load::LoadGuard),
     Mesh(mesh::State),
     /// The guard cancels the load when this state is replaced or dropped.
@@ -124,14 +132,35 @@ pub enum ActiveViewer {
 #[derive(Clone, Debug)]
 pub enum Decoded {
     Anim(anim::FrameTimeline),
+    /// A parsed SVG, rendered at the window's size once shown.
+    Vector(svg::Doc),
     Still(::image::DynamicImage, image::Dimensions),
 }
 
 /// Decode a raster file, keeping every frame of an animated GIF. Shared by
 /// the on-thread path and the off-thread path for large files.
 fn decode_image(path: &Path, mime: &mime::Mime) -> Result<Decoded, String> {
-    if mime.essence_str() == "image/gif"
-        && let Ok(timeline) = anim::load_gif(path)
+    if svg::is_svg(mime, path) {
+        return svg::load(path).map(Decoded::Vector);
+    }
+    let preview = if raw::is_raw(mime.essence_str(), path) {
+        Some(raw::load(path))
+    } else if jxl::is_jxl(mime.essence_str(), path) {
+        Some(jxl::load(path))
+    } else {
+        None
+    };
+    if let Some(result) = preview {
+        return result.map(|img| {
+            let dims = image::Dimensions {
+                width: img.width(),
+                height: img.height(),
+            };
+            Decoded::Still(img, dims)
+        });
+    }
+    if let Some(load) = anim::loader_for(mime.essence_str())
+        && let Ok(timeline) = load(path)
     {
         return Ok(Decoded::Anim(timeline));
     }
@@ -142,6 +171,7 @@ fn decode_image(path: &Path, mime: &mime::Mime) -> Result<Decoded, String> {
 fn image_viewer(path: &Path, decoded: Result<Decoded, String>) -> ActiveViewer {
     match decoded {
         Ok(Decoded::Anim(timeline)) => ActiveViewer::Anim { timeline, idx: 0 },
+        Ok(Decoded::Vector(doc)) => ActiveViewer::Svg(svg::State::new(doc)),
         Ok(Decoded::Still(img, dims)) => ActiveViewer::Image(image::State {
             handle: image::to_handle(&img),
             dims,
@@ -181,6 +211,8 @@ fn build_registry() -> Registry {
     viewers.register(Box::new(media::MediaViewer));
     #[cfg(feature = "pdf")]
     viewers.register(Box::new(pdf::PdfViewer));
+    viewers.register(Box::new(svg::SvgViewer));
+    viewers.register(Box::new(raw::RawViewer));
     viewers.register(Box::new(image::ImageViewer));
     viewers.register(Box::new(font::FontViewer));
     viewers.register(Box::new(text::TextViewer));
@@ -196,7 +228,7 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
             // files are small enough to stay on the static path (no async
             // threshold). Decode failure falls back to the info card.
             #[cfg(feature = "heic")]
-            if matches!(mime.essence_str(), "image/heic" | "image/heif") {
+            if image::is_heif_family(&mime) {
                 return match image::decode_heic(path) {
                     Ok((img, dims)) => ActiveViewer::Image(image::State {
                         handle: image::to_handle(&img),
@@ -207,11 +239,12 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
                 };
             }
             let len = path.metadata().map(|m| m.len()).unwrap_or(0);
-            if len > image::DECODE_ASYNC_ABOVE {
+            if len > image::DECODE_ASYNC_ABOVE || jxl::is_jxl(mime.essence_str(), path) {
                 return ActiveViewer::ImageLoading(path.to_path_buf(), Default::default());
             }
             image_viewer(path, decode_image(path, &mime))
         }
+        Some("svg" | "raw") => ActiveViewer::ImageLoading(path.to_path_buf(), Default::default()),
         Some("mesh") => {
             let len = path.metadata().map(|m| m.len()).unwrap_or(0);
             if mesh::loader::prefers_async(path, len) {
@@ -450,6 +483,7 @@ fn window_message(event: Event, _status: Status, id: window::Id) -> Option<Messa
     match event {
         Event::Window(window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
         Event::Window(window::Event::Rescaled(scale)) => Some(Message::WindowScale(scale)),
+        Event::Window(window::Event::Resized(_)) => Some(Message::SvgResized),
         _ => None,
     }
 }
@@ -662,7 +696,66 @@ impl Application for App {
                     return Task::none();
                 }
                 self.active = image_viewer(&path, result);
-                Task::none()
+                self.svg_render_task()
+            }
+            Message::SvgZoom(f) => {
+                if let ActiveViewer::Svg(state) = &mut self.active {
+                    state.set_zoom(f);
+                }
+                self.svg_render_task()
+            }
+            Message::SvgFit => {
+                if let ActiveViewer::Svg(state) = &mut self.active {
+                    state.zoom = 1.0;
+                }
+                self.svg_render_task()
+            }
+            Message::SvgResized => self.svg_render_task(),
+            Message::SvgRendered(path, wanted, result) => {
+                if self.path.as_deref() != Some(path.as_path()) {
+                    return Task::none();
+                }
+                let ActiveViewer::Svg(state) = &mut self.active else {
+                    return Task::none();
+                };
+                if state.pending != Some(wanted) {
+                    return Task::none();
+                }
+                state.pending = None;
+                match result {
+                    Ok((w, h, rgba)) => {
+                        state.frame = Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba));
+                        state.frame_px = (w, h);
+                        state.rendered_for = Some(wanted);
+                    }
+                    Err(reason) => {
+                        self.active = ActiveViewer::Info(info::load_failed(&path, reason));
+                        return Task::none();
+                    }
+                }
+                // The window or zoom may have moved on while this rendered.
+                let next = self.svg_render_task();
+                let ActiveViewer::Svg(state) = &self.active else {
+                    return next;
+                };
+                if state.is_fit() {
+                    return next;
+                }
+                let logical = self.svg_logical_size();
+                let recentre = if image::zoom_layout(logical, 1.0, self.viewport)
+                    == image::ZoomLayout::Scrollable
+                {
+                    cosmic::iced::widget::scrollable::snap_to(
+                        image_scroll_id(),
+                        cosmic::iced::widget::scrollable::RelativeOffset {
+                            x: Some(0.5),
+                            y: Some(0.5),
+                        },
+                    )
+                } else {
+                    Task::none()
+                };
+                Task::batch([next, recentre])
             }
             Message::ImageZoom(f) => {
                 if let ActiveViewer::Image(state) = &mut self.active {
@@ -862,6 +955,9 @@ impl Application for App {
                         ActiveViewer::Image(_) => {
                             return self.update(Message::ImageZoom(f));
                         }
+                        ActiveViewer::Svg(_) => {
+                            return self.update(Message::SvgZoom(f));
+                        }
                         ActiveViewer::Mesh(state) => state.camera.dolly(1.0 / f),
                         #[cfg(feature = "pdf")]
                         ActiveViewer::Pdf { .. } => {
@@ -874,6 +970,9 @@ impl Application for App {
                 'f' => {
                     if matches!(self.active, ActiveViewer::Image(_)) {
                         return self.update(Message::ImageFit);
+                    }
+                    if matches!(self.active, ActiveViewer::Svg(_)) {
+                        return self.update(Message::SvgFit);
                     }
                     Task::none()
                 }
@@ -1037,6 +1136,7 @@ impl Application for App {
             ActiveViewer::Anim { timeline, idx } => self.view_anim(timeline, *idx),
             ActiveViewer::Image(state) => self.view_image(state),
             ActiveViewer::Gcode(state) => self.view_gcode(state),
+            ActiveViewer::Svg(state) => self.view_svg(state),
             ActiveViewer::ImageLoading(..) => self.view_image_loading(),
             ActiveViewer::Mesh(state) => self.view_mesh(state),
             ActiveViewer::MeshLoading(..) => self.view_image_loading(),
@@ -1410,6 +1510,69 @@ impl App {
             .into()
     }
 
+    /// Physical pixels per logical unit of this window.
+    fn px_per_unit(&self) -> f32 {
+        self.window_scale * self.core.scale_factor()
+    }
+
+    /// The size, in logical units, the current drawing frame occupies at
+    /// its zoom.
+    fn svg_logical_size(&self) -> image::Dimensions {
+        let ActiveViewer::Svg(state) = &self.active else {
+            return image::Dimensions {
+                width: 0,
+                height: 0,
+            };
+        };
+        let k = self.px_per_unit();
+        image::Dimensions {
+            width: (state.frame_px.0 as f32 / k).round() as u32,
+            height: (state.frame_px.1 as f32 / k).round() as u32,
+        }
+    }
+
+    /// Starts a drawing render when the frame on screen no longer matches
+    /// the window and zoom. One render runs at a time; when it lands the
+    /// state is checked again.
+    fn svg_render_task(&mut self) -> Task<Message> {
+        let k = self.px_per_unit();
+        let viewport = self.viewport;
+        let (Some(path), ActiveViewer::Svg(state)) = (self.path.clone(), &mut self.active) else {
+            return Task::none();
+        };
+        let wanted = state.wanted(viewport, k);
+        if state.pending.is_some() || !state.is_stale(wanted) {
+            return Task::none();
+        }
+        state.pending = Some(wanted);
+        let doc = state.doc.clone();
+        cosmic::task::future(async move {
+            let size = svg::render_size(doc.size(), wanted);
+            let result = svg::render_limited(&doc, size);
+            Message::SvgRendered(path, wanted, result)
+        })
+    }
+
+    fn view_svg(&self, state: &svg::State) -> Element<'_, Message> {
+        let Some(frame) = &state.frame else {
+            return self.view_image_loading();
+        };
+        let k = self.px_per_unit();
+        let shown = image::State {
+            handle: frame.clone(),
+            dims: image::Dimensions {
+                width: state.frame_px.0,
+                height: state.frame_px.1,
+            },
+            zoom: if state.is_fit() {
+                image::Zoom::Fit
+            } else {
+                image::Zoom::Factor(1.0 / k)
+            },
+        };
+        self.view_image(&shown)
+    }
+
     fn view_image(&self, state: &image::State) -> Element<'_, Message> {
         match state.zoom {
             image::Zoom::Fit => widget::container(
@@ -1551,6 +1714,136 @@ mod tests {
                 assert_eq!(idx, 0);
             }
             _ => panic!("a large animated GIF must open in the animation viewer"),
+        }
+    }
+
+    /// Opens `path` as the app would: the chosen viewer, after any
+    /// background decode has landed.
+    fn opened(path: &Path) -> ActiveViewer {
+        let registry = build_registry();
+        match choose(path, &registry) {
+            ActiveViewer::ImageLoading(p, _) => {
+                let Message::ImageDecoded(_, _, result) = decode_job(p.clone(), Default::default())
+                else {
+                    panic!("decode job must answer with ImageDecoded");
+                };
+                image_viewer(&p, result)
+            }
+            other => other,
+        }
+    }
+
+    fn assets(name: &str, as_name: &str, dir: &Path) -> PathBuf {
+        let to = dir.join(as_name);
+        std::fs::copy(Path::new("assets").join(name), &to).unwrap();
+        to
+    }
+
+    #[test]
+    fn animated_webp_and_apng_open_as_animations() {
+        let dir = tempfile::tempdir().unwrap();
+        for (asset, name) in [
+            ("test-anim.webp", "a.webp"),
+            ("test-anim.apng", "a.png"),
+            ("test-anim.apng", "a.apng"),
+        ] {
+            match opened(&assets(asset, name, dir.path())) {
+                ActiveViewer::Anim { timeline, .. } => {
+                    assert_eq!(timeline.frames.len(), 3, "{name}")
+                }
+                other => panic!("{name}: not an animation: {}", describe(&other)),
+            }
+        }
+    }
+
+    #[test]
+    fn still_webp_and_png_stay_stills() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = ::image::RgbaImage::from_pixel(8, 8, ::image::Rgba([1, 2, 3, 255]));
+        for (name, fmt) in [
+            ("s.webp", ::image::ImageFormat::WebP),
+            ("s.png", ::image::ImageFormat::Png),
+        ] {
+            let p = dir.path().join(name);
+            img.save_with_format(&p, fmt).unwrap();
+            assert!(matches!(opened(&p), ActiveViewer::Image(_)), "{name}");
+        }
+    }
+
+    #[test]
+    fn jxl_opens_as_a_still_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        match opened(&assets("test.jxl", "a.jxl", dir.path())) {
+            ActiveViewer::Image(state) => {
+                assert_eq!((state.dims.width, state.dims.height), (96, 64))
+            }
+            other => panic!("not a still: {}", describe(&other)),
+        }
+    }
+
+    #[cfg(feature = "heic")]
+    #[test]
+    fn avif_opens_as_a_still_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        match opened(&assets("test.avif", "a.avif", dir.path())) {
+            ActiveViewer::Image(state) => {
+                assert_eq!((state.dims.width, state.dims.height), (70, 46))
+            }
+            other => panic!("not a still: {}", describe(&other)),
+        }
+    }
+
+    #[test]
+    fn svg_opens_as_a_drawing_and_raw_as_its_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let svg = dir.path().join("a.svg");
+        std::fs::write(
+            &svg,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20"/></svg>"##,
+        )
+        .unwrap();
+        assert!(matches!(opened(&svg), ActiveViewer::Svg(_)));
+        // The same drawing named .svgz-less but compressed is read too.
+        let svgz = dir.path().join("a.svgz");
+        {
+            use std::io::Write;
+            let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            enc.write_all(&std::fs::read(&svg).unwrap()).unwrap();
+            std::fs::write(&svgz, enc.finish().unwrap()).unwrap();
+        }
+        assert!(matches!(opened(&svgz), ActiveViewer::Svg(_)));
+
+        let mut jpeg = Vec::new();
+        ::image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode_image(&::image::RgbImage::from_pixel(
+                24,
+                16,
+                ::image::Rgb([9, 9, 9]),
+            ))
+            .unwrap();
+        let mut dng = b"II*\0\x08\0\0\0\x02\0".to_vec();
+        for (tag, value) in [(0x0201u16, 38u32), (0x0202, jpeg.len() as u32)] {
+            dng.extend_from_slice(&tag.to_le_bytes());
+            dng.extend_from_slice(&4u16.to_le_bytes());
+            dng.extend_from_slice(&1u32.to_le_bytes());
+            dng.extend_from_slice(&value.to_le_bytes());
+        }
+        dng.extend_from_slice(&[0; 4]);
+        dng.extend_from_slice(&jpeg);
+        let p = dir.path().join("a.dng");
+        std::fs::write(&p, dng).unwrap();
+        match opened(&p) {
+            ActiveViewer::Image(state) => {
+                assert_eq!((state.dims.width, state.dims.height), (24, 16))
+            }
+            other => panic!("not a still: {}", describe(&other)),
+        }
+    }
+
+    fn describe(v: &ActiveViewer) -> String {
+        match v {
+            ActiveViewer::Info(data) => format!("info card: {:?}", data.reason),
+            _ => "another viewer".to_string(),
         }
     }
 

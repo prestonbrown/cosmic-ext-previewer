@@ -69,6 +69,46 @@ opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
 `ply_loader.rs`). A mesh loader is one `MeshLoader` in the `LOADERS` list in
 `mesh/loader.rs`.
 
+## Image formats
+
+Image decoding goes through `src/app.rs` (`decode_image`, run off the UI thread for large
+files, SVG, RAW and JPEG XL):
+
+| Format | Decoder | Notes |
+|--------|---------|-------|
+| PNG, JPEG, BMP, TIFF, GIF, WebP, ... | the `image` crate | Content-sniffed. GIF, animated WebP and APNG become a frame timeline (`viewers/anim.rs`, capped at 4000 frames and 512 MB decoded) |
+| HEIC, HEIF, AVIF | system libheif (`heic` feature) | AVIF needs a libheif AV1 plugin, which Debian's `libheif1` depends on |
+| JPEG XL | `jxl-oxide`, pure Rust (`viewers/jxl.rs`) | 200 MB file cap, 150 megapixel cap checked before allocating, 30 s limit; adds about 3.5 MB to the stripped binary |
+| SVG, SVGZ | `resvg` / `usvg` (`viewers/svg.rs`) | See below |
+| Camera RAW | `viewers/raw.rs`, no decoder | The largest embedded JPEG preview |
+
+### SVG
+
+The file is parsed once; the drawing is rasterised at the window's physical size times the
+zoom, off the UI thread, and again whenever the window or zoom changes by more than 2%, so
+zooming stays sharp. Limits, all in `viewers/svg.rs`: 20 MB file, 64 MB inflated SVGZ, 512
+levels of XML nesting, 300,000 XML nodes, 200,000 drawing nodes, 100 megapixels of embedded
+images, an 8192 px / 36 megapixel render, and 10 s each for parsing and rendering. Only
+`data:` image URIs load: `<image href>` to a path or URL, and external XML entities, resolve
+to nothing. System fonts are used for text. Zoom range is 0.25x to 16x.
+
+### Camera RAW
+
+`viewers/raw.rs` finds the preview without decoding sensor data:
+
+- TIFF-based files (CR2, NEF, NRW, ARW, SR2, SRF, ORF, RW2, DNG, PEF, SRW) are walked by
+  IFD for `JPEGInterchangeFormat` pairs, single-strip JPEG data (compression 6 or 7), and
+  Panasonic's `JpgFromRaw`, through SubIFDs and the Exif IFD. The IFD0 orientation tag turns
+  the picture; without one, the JPEG's own Exif orientation is used.
+- CR3 is read as ISO-BMFF: JPEG streams inside `uuid` boxes (previews and thumbnail).
+- RAF takes the JPEG offset and length from its header.
+- A file whose IFDs list nothing (Olympus keeps previews in its maker note) is searched for
+  JPEG streams in its first 64 MB.
+
+Reads are bounded by the file length and 64 MB per preview; IFD walks stop at 64 IFDs, 5 levels
+and 2048 entries per IFD, with a visited set; a preview that declares over 150 megapixels is
+refused. A raw file with no JPEG preview shows the info card.
+
 ## Thumbnails in the file manager
 
 `cosmic-previewer --thumbnail <input> <output.png> <size>` draws one still image with no
@@ -86,9 +126,11 @@ thumbnails in the grid and the details pane:
 | STL, STEP, glTF/GLB, 3MF, OBJ, PLY | The mesh in the viewer's three-quarter view on its dark background |
 | G-code (`.gcode`, `.gco`, `.bgcode`) | The picture the slicer embedded, scaled to fit; none means no thumbnail |
 | WOFF2 | "Aa" in the font on a light page |
-| HEIC / HEIF | The image, scaled to fit (no installed thumbnailer covers it) |
+| HEIC / HEIF, AVIF | The image, scaled to fit (no installed thumbnailer covers it). AVIF needs an AV1 decoder plugin for libheif; `libheif1` depends on one |
+| JPEG XL | The image, scaled to fit |
+| Camera RAW (CR2, CR3, NEF, NRW, ARW, SR2, SRF, ORF, RW2, RAF, DNG, PEF, SRW) | The embedded JPEG preview, upright |
 
-Video, audio, PDF, SVG, plain images and TTF/OTF/WOFF are left to the thumbnailers that already
+Video, audio, PDF, SVG, plain images (PNG, JPEG, WebP, GIF and the other formats gdk-pixbuf handles) and TTF/OTF/WOFF are left to the thumbnailers that already
 handle them. The mode gives up after 5 s (STEP: 8 s, the OpenCASCADE helper is killed) and
 reuses the viewer's file-size and triangle caps; STEP uses only the coarse tessellation.
 The package also ships a
