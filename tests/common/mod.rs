@@ -322,6 +322,23 @@ impl Drop for Gui {
     }
 }
 
+/// Fraction of the window's inner area (10% in from the sides and bottom,
+/// 20% down from the top, clear of the header bar whose height and colour
+/// follow the desktop theme) whose pixels differ from `background`.
+pub fn coverage(img: &image::RgbaImage, background: image::Rgba<u8>) -> f64 {
+    let (w, h) = img.dimensions();
+    let (x0, x1, y0, y1) = (w / 10, w * 9 / 10, h / 5, h * 9 / 10);
+    let mut hit = 0u64;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if *img.get_pixel(x, y) != background {
+                hit += 1;
+            }
+        }
+    }
+    hit as f64 / f64::from((x1 - x0) * (y1 - y0))
+}
+
 /// Fraction of pixels that differ between two same-sized captures.
 pub fn diff_fraction(a: &image::RgbaImage, b: &image::RgbaImage) -> f64 {
     assert_eq!(a.dimensions(), b.dimensions(), "captures differ in size");

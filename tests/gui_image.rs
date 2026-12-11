@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{Gui, diff_fraction};
+use common::{Gui, coverage, diff_fraction};
 use std::path::Path;
 
 /// A `w`×`h` PNG with a vertical colour gradient (no flat areas, so stale
@@ -46,10 +46,7 @@ fn zoom_grows_the_image_past_the_window_and_f_refits() {
     let mut gui = Gui::open(&file);
     let fit = gui.capture();
     let background = *fit.get_pixel(5, fit.height() - 5);
-    let covered = |img: &image::RgbaImage| {
-        img.pixels().filter(|p| **p != background).count() as f64
-            / f64::from(img.width() * img.height())
-    };
+    let covered = |img: &image::RgbaImage| coverage(img, background);
     assert!(
         covered(&fit) < 0.4,
         "a 300x200 image sits inside the window"
@@ -143,10 +140,7 @@ fn svg_zoom_rerenders_and_f_refits() {
     });
     let fit = gui.capture();
     let background = *fit.get_pixel(5, fit.height() - 5);
-    let covered = |img: &image::RgbaImage| {
-        img.pixels().filter(|p| **p != background).count() as f64
-            / f64::from(img.width() * img.height())
-    };
+    let covered = |img: &image::RgbaImage| coverage(img, background);
     assert!(covered(&fit) > 0.2, "the drawing is shown");
     for _ in 0..9 {
         gui.key("plus");
