@@ -20,6 +20,9 @@ pub struct Flags {
     /// `--dbus-service`: own the bus name, create no window until the first
     /// `ShowFile`, exit when the preview window closes.
     pub dbus_service: bool,
+    /// `--quicklook`: standalone, plus the quick look close call (Alt+Space
+    /// again closes the window).
+    pub quicklook: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -457,6 +460,8 @@ pub struct App {
     /// Orbit-drag cursor tracker for the active mesh gesture; reset on drag
     /// end and whenever the active viewer is switched away mid-gesture.
     drag: DragTracker,
+    /// `--quicklook` window: serves the quick look close call.
+    quicklook: bool,
     /// Service mode state: uri currently shown (None = no preview).
     dbus_service: bool,
     dbus_showing: Option<String>,
@@ -567,6 +572,7 @@ impl Application for App {
             viewport: (480.0, 600.0),
             window_scale: 1.0,
             drag: DragTracker::default(),
+            quicklook: flags.quicklook,
             dbus_service: flags.dbus_service,
             dbus_showing: None,
             dbus_emitter: None,
@@ -996,6 +1002,9 @@ impl Application for App {
         }
         if self.dbus_service {
             subs.push(crate::dbus::subscription());
+        }
+        if self.quicklook {
+            subs.push(crate::quicklook::toggle::subscription());
         }
         cosmic::iced::Subscription::batch(subs)
     }
