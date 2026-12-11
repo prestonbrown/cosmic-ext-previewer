@@ -20,11 +20,14 @@ COSMIC Files shows a generic icon for most of the files a maker, designer or dev
 | Video and audio | Anything your GStreamer plugins play (MP4, WebM, MKV, MP3, Ogg, FLAC…) | Playback with play/pause and seeking; album art and tags for audio |
 | Fonts | TTF, OTF, TTC, WOFF, WOFF2 | A specimen drawn in the font itself |
 | Documents | PDF | Page turning and zoom |
-| Images | PNG, JPEG, WebP, GIF (animated), HEIC / HEIF, and more | Zoom and fit |
+| Images | PNG, JPEG, WebP, GIF, HEIC / HEIF, AVIF, JPEG XL, BMP, TIFF and more | Zoom and fit |
+| Animated images | GIF, animated WebP, APNG | Plays in a loop with the file's own frame timing |
+| Vector images | SVG, SVGZ | Drawn at the window's size and redrawn sharp when you zoom; nothing outside the file is loaded |
+| Camera RAW | CR2, CR3, NEF, NRW, ARW, SR2, ORF, RW2, RAF, DNG, PEF, SRW | The full-size JPEG preview the camera embedded, turned upright by its orientation; the sensor data is not developed |
 | Text | Source code, config files, logs, anything text | Scrollable text |
 | Everything else | — | A card with name, type, size and modified date |
 
-Thumbnails in the file manager: STL, 3MF, STEP, glTF / GLB, WOFF2 and HEIC.
+Thumbnails in the file manager: STL, 3MF, STEP, glTF / GLB, WOFF2, HEIC, AVIF, JPEG XL and camera RAW.
 
 ![Thumbnails of STL and STEP parts drawn by cosmic-previewer](docs/images/thumbnails.png)
 

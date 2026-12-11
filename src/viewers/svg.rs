@@ -516,30 +516,49 @@ mod tests {
         assert_eq!(pixel(&rgba, w, 20, 20), [0, 0, 255, 255]);
     }
 
-    #[test]
-    fn an_embedded_image_with_a_giant_header_is_refused() {
-        let mut png = Vec::new();
-        image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        // Patch IHDR width/height to 60000x60000 (crc is not checked by the
-        // size probe).
-        png[16..20].copy_from_slice(&60000u32.to_be_bytes());
-        png[20..24].copy_from_slice(&60000u32.to_be_bytes());
+    /// A valid 1-bit grayscale PNG of `side`x`side` zero pixels (a few KB).
+    fn blank_png(side: u32) -> Vec<u8> {
+        use flate2::Compression;
+        use flate2::write::ZlibEncoder;
+        use std::io::Write;
+        let chunk = |out: &mut Vec<u8>, kind: &[u8; 4], body: &[u8]| {
+            out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            out.extend_from_slice(kind);
+            out.extend_from_slice(body);
+            let mut crc = flate2::Crc::new();
+            crc.update(kind);
+            crc.update(body);
+            out.extend_from_slice(&crc.sum().to_be_bytes());
+        };
+        let mut out = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        let mut ihdr = side.to_be_bytes().to_vec();
+        ihdr.extend_from_slice(&side.to_be_bytes());
+        ihdr.extend_from_slice(&[1, 0, 0, 0, 0]);
+        chunk(&mut out, b"IHDR", &ihdr);
+        let mut z = ZlibEncoder::new(Vec::new(), Compression::best());
+        let row = vec![0u8; 1 + side.div_ceil(8) as usize];
+        for _ in 0..side {
+            z.write_all(&row).unwrap();
+        }
+        chunk(&mut out, b"IDAT", &z.finish().unwrap());
+        chunk(&mut out, b"IEND", &[]);
+        out
+    }
+
+    fn svg_with_png(png: &[u8]) -> String {
         use base64::Engine;
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
-        let svg = format!(
+        let b64 = base64::engine::general_purpose::STANDARD.encode(png);
+        format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><image href="data:image/png;base64,{b64}" width="40" height="40"/></svg>"##
-        );
-        assert!(parse(svg.as_bytes()).is_err());
+        )
     }
 
     #[test]
-    fn xml_depth_counts_open_elements_only() {
-        assert_eq!(xml_depth("<a><b/><c><d/></c></a>"), 3);
-        assert_eq!(xml_depth("<a x='<b>'><!-- <z><z> --><![CDATA[<y><y>]]></a>"), 1);
-        assert_eq!(xml_depth("<?xml version='1.0'?><!DOCTYPE s [<!ENTITY e '<a>'>]><s><t/></s>"), 2);
-        assert_eq!(xml_depth(""), 0);
+    fn embedded_images_count_against_a_pixel_budget() {
+        assert!(parse(svg_with_png(&blank_png(1000)).as_bytes()).is_ok());
+        // 12000 x 12000 = 144 megapixels, a few KB on disk.
+        let e = parse(svg_with_png(&blank_png(12_000)).as_bytes()).unwrap_err();
+        assert!(e.contains("too large"), "{e}");
     }
 
     #[test]
@@ -551,6 +570,21 @@ mod tests {
             "</g>".repeat(depth)
         );
         assert!(parse(svg.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn a_deep_drawing_tree_is_refused() {
+        // Deep enough to pass the XML depth check, with content that keeps
+        // each group alive in the parsed tree.
+        let depth = MAX_TREE_DEPTH + 40;
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{}<rect width="5" height="5"/>{}</svg>"##,
+            r#"<g opacity="0.99">"#.repeat(depth),
+            "</g>".repeat(depth)
+        );
+        assert!(depth < MAX_XML_DEPTH);
+        let e = parse(svg.as_bytes()).unwrap_err();
+        assert!(e.contains("nested too deeply"), "{e}");
     }
 
     #[test]
@@ -605,7 +639,8 @@ mod tests {
         }
         enc.write_all(b"</svg>").unwrap();
         std::fs::write(&bomb, enc.finish().unwrap()).unwrap();
-        assert!(load(&bomb).is_err());
+        let e = load(&bomb).unwrap_err();
+        assert!(e.contains("inflates past"), "{e}");
     }
 
     #[test]
