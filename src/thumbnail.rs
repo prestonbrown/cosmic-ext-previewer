@@ -6,6 +6,7 @@
 //! limit, and leaves no output behind when it fails.
 
 use crate::viewers::load::CancelToken;
+use crate::viewers::{jxl, raw};
 use crate::viewers::mesh::{self, loader, raster, threemf_loader};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -47,6 +48,23 @@ pub const MIME_TYPES: &[&str] = &[
     "image/heic",
     "image/heif-sequence",
     "image/heic-sequence",
+    "image/avif",
+    "image/avif-sequence",
+    "image/jxl",
+    "image/x-canon-cr2",
+    "image/x-canon-cr3",
+    "image/x-nikon-nef",
+    "image/x-nikon-nrw",
+    "image/x-sony-arw",
+    "image/x-sony-sr2",
+    "image/x-sony-srf",
+    "image/x-olympus-orf",
+    "image/x-panasonic-rw2",
+    "image/x-panasonic-raw",
+    "image/x-fuji-raf",
+    "image/x-adobe-dng",
+    "image/x-pentax-pef",
+    "image/x-samsung-srw",
 ];
 
 /// What a thumbnail is drawn from.
@@ -55,15 +73,19 @@ pub enum Kind {
     Mesh,
     Woff2,
     Heif,
+    /// The JPEG preview inside a camera RAW file.
+    Raw,
+    Jxl,
 }
 
 /// The renderer for a listed MIME type.
 pub fn kind_for_mime(mime: &str) -> Option<Kind> {
     match mime {
         "font/woff2" => Some(Kind::Woff2),
-        "image/heif" | "image/heic" | "image/heif-sequence" | "image/heic-sequence" => {
-            Some(Kind::Heif)
-        }
+        "image/heif" | "image/heic" | "image/heif-sequence" | "image/heic-sequence"
+        | "image/avif" | "image/avif-sequence" => Some(Kind::Heif),
+        "image/jxl" => Some(Kind::Jxl),
+        m if raw::MIME_TYPES.contains(&m) => Some(Kind::Raw),
         m if loader::claimed_by(m, Path::new("")).is_some() => Some(Kind::Mesh),
         _ => None,
     }
@@ -84,14 +106,19 @@ fn kind_for_file(path: &Path) -> Kind {
     let heif_brand = head.len() >= 12
         && &head[4..8] == b"ftyp"
         && [
-            b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1",
+            b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif",
+            b"avis",
         ]
         .iter()
         .any(|b| &head[8..12] == *b);
     if head.starts_with(b"wOF2") || ext == "woff2" {
         Kind::Woff2
-    } else if heif_brand || ext == "heic" || ext == "heif" {
+    } else if heif_brand || matches!(ext.as_str(), "heic" | "heif" | "avif") {
         Kind::Heif
+    } else if jxl::is_jxl("", path) || head.starts_with(&[0xff, 0x0a]) {
+        Kind::Jxl
+    } else if raw::is_raw("", path) {
+        Kind::Raw
     } else {
         Kind::Mesh
     }
@@ -143,6 +170,8 @@ pub fn render(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, Str
         Kind::Mesh => render_mesh(path, size, cancel),
         Kind::Woff2 => render_font(path, size),
         Kind::Heif => render_heif(path, size),
+        Kind::Raw => render_still(raw::load(path)?, size),
+        Kind::Jxl => render_still(jxl::load(path)?, size),
     }
 }
 
@@ -239,6 +268,15 @@ fn render_font(path: &Path, size: u32) -> Result<Thumb, String> {
         width: size,
         height: size,
         rgba,
+    })
+}
+
+fn render_still(img: image::DynamicImage, size: u32) -> Result<Thumb, String> {
+    let small = img.thumbnail(size, size).to_rgba8();
+    Ok(Thumb {
+        width: small.width(),
+        height: small.height(),
+        rgba: small.into_raw(),
     })
 }
 

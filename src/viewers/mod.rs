@@ -2,12 +2,14 @@ pub mod anim;
 pub mod font;
 pub mod image;
 pub mod info;
+pub mod jxl;
 pub mod load;
 #[cfg(feature = "media")]
 pub mod media;
 pub mod mesh;
 #[cfg(feature = "pdf")]
 pub mod pdf;
+pub mod raw;
 pub mod specimen;
 pub mod svg;
 pub mod text;

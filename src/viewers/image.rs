@@ -10,19 +10,27 @@ impl Viewer for ImageViewer {
         "image"
     }
     fn supports(&self, mime: &Mime, path: &Path) -> Rank {
-        let _ = path;
         // HEIC/HEIF decode needs system libheif (`heic` feature); claim
         // those essences explicitly only when it is available.
         #[cfg(feature = "heic")]
-        if matches!(mime.essence_str(), "image/heic" | "image/heif") {
+        if is_heif_family(mime) {
             return Rank::Preferred;
         }
-        if mime.type_() == mime::IMAGE {
+        if mime.type_() == mime::IMAGE || super::jxl::is_jxl(mime.essence_str(), path) {
             Rank::Preferred
         } else {
             Rank::None
         }
     }
+}
+
+/// HEIC, HEIF and AVIF share libheif's container; AVIF needs an AV1 decoder
+/// plugin next to it (`libheif-plugin-aomdec` or `-dav1d`).
+pub fn is_heif_family(mime: &Mime) -> bool {
+    matches!(
+        mime.essence_str(),
+        "image/heic" | "image/heif" | "image/avif"
+    )
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -94,7 +102,7 @@ pub fn to_handle(img: &DynamicImage) -> cosmic::widget::image::Handle {
     cosmic::widget::image::Handle::from_rgba(rgba.width(), rgba.height(), rgba.into_raw())
 }
 
-/// Decode a HEIC/HEIF file via system libheif into RGBA.
+/// Decode a HEIC/HEIF/AVIF file via system libheif into RGBA.
 ///
 /// libheif-rs 2.x API: `LibHeif` is the init guard, `HeifContext` reads the
 /// file, and decoding lives on the guard (`lib_heif.decode`), which also

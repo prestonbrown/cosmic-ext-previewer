@@ -112,6 +112,84 @@ fn writes_a_png_within_size_for_heic() {
     assert!(w <= 32 && h <= 32 && w > 0 && h > 0);
 }
 
+#[cfg(feature = "heic")]
+#[test]
+fn writes_a_png_within_size_for_avif() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.png");
+    let (res, _) = run(&mut thumbnail_cmd(&repo("assets/test.avif"), &out, 32));
+    assert!(res.status.success(), "{res:?}");
+    let (w, h) = image::image_dimensions(&out).unwrap();
+    assert!(w <= 32 && h <= 32 && w > 0 && h > 0);
+}
+
+#[test]
+fn writes_a_png_within_size_for_jpeg_xl() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.png");
+    let (res, _) = run(&mut thumbnail_cmd(&repo("assets/test.jxl"), &out, 32));
+    assert!(res.status.success(), "{res:?}");
+    assert_eq!(image::image_dimensions(&out).unwrap(), (32, 21));
+}
+
+/// A TIFF-structured RAW whose only content is a JPEG preview, left half red.
+fn write_raw(path: &Path, w: u32, h: u32, orientation: u16) {
+    let mut jpeg = Vec::new();
+    let img = image::RgbImage::from_fn(w, h, |x, _| {
+        if x < w / 2 {
+            image::Rgb([255, 0, 0])
+        } else {
+            image::Rgb([0, 0, 255])
+        }
+    });
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&img)
+        .unwrap();
+    let ifd_len = 2 + 3 * 12 + 4;
+    let mut f = b"II*\0\x08\0\0\0".to_vec();
+    f.extend_from_slice(&3u16.to_le_bytes());
+    for (tag, kind, value) in [
+        (0x0112u16, 3u16, u32::from(orientation)),
+        (0x0201, 4, (8 + ifd_len) as u32),
+        (0x0202, 4, jpeg.len() as u32),
+    ] {
+        f.extend_from_slice(&tag.to_le_bytes());
+        f.extend_from_slice(&kind.to_le_bytes());
+        f.extend_from_slice(&1u32.to_le_bytes());
+        f.extend_from_slice(&value.to_le_bytes());
+    }
+    f.extend_from_slice(&[0; 4]);
+    f.extend(jpeg);
+    std::fs::write(path, f).unwrap();
+}
+
+#[test]
+fn a_raw_thumbnail_is_its_preview_scaled_and_upright() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("shot.nef");
+    // 128x64 preview, orientation 6 (rotate 90 clockwise): upright is 64x128.
+    write_raw(&raw, 128, 64, 6);
+    let out = dir.path().join("out.png");
+    let (res, _) = run(&mut thumbnail_cmd(&raw, &out, 32));
+    assert!(res.status.success(), "{res:?}");
+    let thumb = image::open(&out).unwrap().to_rgb8();
+    assert_eq!((thumb.width(), thumb.height()), (16, 32));
+    let top = thumb.get_pixel(8, 4).0;
+    let bottom = thumb.get_pixel(8, 28).0;
+    assert!(top[0] > 200 && top[2] < 60, "top {top:?}");
+    assert!(bottom[2] > 200 && bottom[0] < 60, "bottom {bottom:?}");
+}
+
+#[test]
+fn raw_jxl_and_avif_types_dispatch_to_their_renderers() {
+    for mime in cosmic_previewer::viewers::raw::MIME_TYPES {
+        assert_eq!(thumbnail::kind_for_mime(mime), Some(Kind::Raw), "{mime}");
+        assert!(keyfile_mimes().contains(mime), "{mime} not in the keyfile");
+    }
+    assert_eq!(thumbnail::kind_for_mime("image/jxl"), Some(Kind::Jxl));
+    assert_eq!(thumbnail::kind_for_mime("image/avif"), Some(Kind::Heif));
+}
+
 #[test]
 fn a_sliced_3mf_without_a_mesh_shows_its_plate_picture() {
     let dir = tempfile::tempdir().unwrap();
@@ -165,6 +243,11 @@ fn corrupt_and_missing_inputs_fail_and_leave_no_output() {
         "bad.woff2",
         "bad.step",
         "bad.heic",
+        "bad.avif",
+        "bad.jxl",
+        "bad.cr2",
+        "bad.dng",
+        "bad.raf",
         "empty.stl",
     ] {
         let input = dir.path().join(name);

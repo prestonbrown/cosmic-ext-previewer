@@ -6,7 +6,7 @@ use crate::registry::{self, Registry};
 use crate::viewers::media;
 #[cfg(feature = "pdf")]
 use crate::viewers::pdf;
-use crate::viewers::{anim, font, image, info, load, mesh, svg, text};
+use crate::viewers::{anim, font, image, info, jxl, load, mesh, raw, svg, text};
 use cosmic::app::{ApplicationExt, Task};
 use cosmic::iced::event::{self, Event, Status};
 use cosmic::iced::keyboard::{self, Key, key::Named};
@@ -138,8 +138,24 @@ fn decode_image(path: &Path, mime: &mime::Mime) -> Result<Decoded, String> {
     if svg::is_svg(mime, path) {
         return svg::load(path).map(Decoded::Vector);
     }
-    if mime.essence_str() == "image/gif"
-        && let Ok(timeline) = anim::load_gif(path)
+    let preview = if raw::is_raw(mime.essence_str(), path) {
+        Some(raw::load(path))
+    } else if jxl::is_jxl(mime.essence_str(), path) {
+        Some(jxl::load(path))
+    } else {
+        None
+    };
+    if let Some(result) = preview {
+        return result.map(|img| {
+            let dims = image::Dimensions {
+                width: img.width(),
+                height: img.height(),
+            };
+            Decoded::Still(img, dims)
+        });
+    }
+    if let Some(load) = anim::loader_for(mime.essence_str())
+        && let Ok(timeline) = load(path)
     {
         return Ok(Decoded::Anim(timeline));
     }
@@ -190,6 +206,7 @@ fn build_registry() -> Registry {
     #[cfg(feature = "pdf")]
     viewers.register(Box::new(pdf::PdfViewer));
     viewers.register(Box::new(svg::SvgViewer));
+    viewers.register(Box::new(raw::RawViewer));
     viewers.register(Box::new(image::ImageViewer));
     viewers.register(Box::new(font::FontViewer));
     viewers.register(Box::new(text::TextViewer));
@@ -205,7 +222,7 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
             // files are small enough to stay on the static path (no async
             // threshold). Decode failure falls back to the info card.
             #[cfg(feature = "heic")]
-            if matches!(mime.essence_str(), "image/heic" | "image/heif") {
+            if image::is_heif_family(&mime) {
                 return match image::decode_heic(path) {
                     Ok((img, dims)) => ActiveViewer::Image(image::State {
                         handle: image::to_handle(&img),
@@ -216,12 +233,12 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
                 };
             }
             let len = path.metadata().map(|m| m.len()).unwrap_or(0);
-            if len > image::DECODE_ASYNC_ABOVE {
+            if len > image::DECODE_ASYNC_ABOVE || jxl::is_jxl(mime.essence_str(), path) {
                 return ActiveViewer::ImageLoading(path.to_path_buf(), Default::default());
             }
             image_viewer(path, decode_image(path, &mime))
         }
-        Some("svg") => ActiveViewer::ImageLoading(path.to_path_buf(), Default::default()),
+        Some("svg" | "raw") => ActiveViewer::ImageLoading(path.to_path_buf(), Default::default()),
         Some("mesh") => {
             let len = path.metadata().map(|m| m.len()).unwrap_or(0);
             if mesh::loader::prefers_async(path, len) {
@@ -1659,6 +1676,126 @@ mod tests {
                 assert_eq!(idx, 0);
             }
             _ => panic!("a large animated GIF must open in the animation viewer"),
+        }
+    }
+
+    /// Opens `path` as the app would: the chosen viewer, after any
+    /// background decode has landed.
+    fn opened(path: &Path) -> ActiveViewer {
+        let registry = build_registry();
+        match choose(path, &registry) {
+            ActiveViewer::ImageLoading(p, _) => {
+                let Message::ImageDecoded(_, _, result) = decode_job(p.clone(), Default::default())
+                else {
+                    panic!("decode job must answer with ImageDecoded");
+                };
+                image_viewer(&p, result)
+            }
+            other => other,
+        }
+    }
+
+    fn assets(name: &str, as_name: &str, dir: &Path) -> PathBuf {
+        let to = dir.join(as_name);
+        std::fs::copy(Path::new("assets").join(name), &to).unwrap();
+        to
+    }
+
+    #[test]
+    fn animated_webp_and_apng_open_as_animations() {
+        let dir = tempfile::tempdir().unwrap();
+        for (asset, name) in [
+            ("test-anim.webp", "a.webp"),
+            ("test-anim.apng", "a.png"),
+            ("test-anim.apng", "a.apng"),
+        ] {
+            match opened(&assets(asset, name, dir.path())) {
+                ActiveViewer::Anim { timeline, .. } => {
+                    assert_eq!(timeline.frames.len(), 3, "{name}")
+                }
+                other => panic!("{name}: not an animation: {}", describe(&other)),
+            }
+        }
+    }
+
+    #[test]
+    fn still_webp_and_png_stay_stills() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = ::image::RgbaImage::from_pixel(8, 8, ::image::Rgba([1, 2, 3, 255]));
+        for (name, fmt) in [
+            ("s.webp", ::image::ImageFormat::WebP),
+            ("s.png", ::image::ImageFormat::Png),
+        ] {
+            let p = dir.path().join(name);
+            img.save_with_format(&p, fmt).unwrap();
+            assert!(matches!(opened(&p), ActiveViewer::Image(_)), "{name}");
+        }
+    }
+
+    #[test]
+    fn jxl_opens_as_a_still_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        match opened(&assets("test.jxl", "a.jxl", dir.path())) {
+            ActiveViewer::Image(state) => assert_eq!((state.dims.width, state.dims.height), (96, 64)),
+            other => panic!("not a still: {}", describe(&other)),
+        }
+    }
+
+    #[cfg(feature = "heic")]
+    #[test]
+    fn avif_opens_as_a_still_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        match opened(&assets("test.avif", "a.avif", dir.path())) {
+            ActiveViewer::Image(state) => assert_eq!((state.dims.width, state.dims.height), (70, 46)),
+            other => panic!("not a still: {}", describe(&other)),
+        }
+    }
+
+    #[test]
+    fn svg_opens_as_a_drawing_and_raw_as_its_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let svg = dir.path().join("a.svg");
+        std::fs::write(
+            &svg,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20"/></svg>"##,
+        )
+        .unwrap();
+        assert!(matches!(opened(&svg), ActiveViewer::Svg(_)));
+        // The same drawing named .svgz-less but compressed is read too.
+        let svgz = dir.path().join("a.svgz");
+        {
+            use std::io::Write;
+            let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            enc.write_all(&std::fs::read(&svg).unwrap()).unwrap();
+            std::fs::write(&svgz, enc.finish().unwrap()).unwrap();
+        }
+        assert!(matches!(opened(&svgz), ActiveViewer::Svg(_)));
+
+        let mut jpeg = Vec::new();
+        ::image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode_image(&::image::RgbImage::from_pixel(24, 16, ::image::Rgb([9, 9, 9])))
+            .unwrap();
+        let mut dng = b"II*\0\x08\0\0\0\x02\0".to_vec();
+        for (tag, value) in [(0x0201u16, 38u32), (0x0202, jpeg.len() as u32)] {
+            dng.extend_from_slice(&tag.to_le_bytes());
+            dng.extend_from_slice(&4u16.to_le_bytes());
+            dng.extend_from_slice(&1u32.to_le_bytes());
+            dng.extend_from_slice(&value.to_le_bytes());
+        }
+        dng.extend_from_slice(&[0; 4]);
+        dng.extend_from_slice(&jpeg);
+        let p = dir.path().join("a.dng");
+        std::fs::write(&p, dng).unwrap();
+        match opened(&p) {
+            ActiveViewer::Image(state) => assert_eq!((state.dims.width, state.dims.height), (24, 16)),
+            other => panic!("not a still: {}", describe(&other)),
+        }
+    }
+
+    fn describe(v: &ActiveViewer) -> String {
+        match v {
+            ActiveViewer::Info(data) => format!("info card: {:?}", data.reason),
+            _ => "another viewer".to_string(),
         }
     }
 
