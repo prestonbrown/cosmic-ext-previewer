@@ -13,8 +13,8 @@
 
 use crate::registry::{Rank, Viewer};
 use mime::Mime;
-use std::path::Path;
 use std::io::Read;
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -94,11 +94,11 @@ fn fonts() -> Arc<resvg::usvg::fontdb::Database> {
         .clone()
 }
 
-/// Parse options that read nothing outside the document: `data:` URIs load,
-/// every other `<image href>` resolves to nothing.
+/// Parse options that read nothing outside the document: `resources_dir`
+/// stays unset, `data:` URIs load, and every other `<image href>` resolves
+/// to nothing.
 fn options() -> resvg::usvg::Options<'static> {
     let mut opt = resvg::usvg::Options::default();
-    opt.resources_dir = None;
     opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
     opt.fontdb = fonts();
     opt
@@ -109,7 +109,10 @@ fn options() -> resvg::usvg::Options<'static> {
 fn read_bounded(path: &Path) -> Result<Vec<u8>, String> {
     let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if len > MAX_FILE_BYTES {
-        return Err(format!("SVG file too large ({} MB limit)", MAX_FILE_BYTES >> 20));
+        return Err(format!(
+            "SVG file too large ({} MB limit)",
+            MAX_FILE_BYTES >> 20
+        ));
     }
     let raw = std::fs::read(path).map_err(|e| e.to_string())?;
     if !raw.starts_with(&[0x1f, 0x8b]) {
@@ -151,7 +154,8 @@ pub fn parse(data: &[u8]) -> Result<Doc, String> {
         },
     )
     .map_err(|e| format!("bad SVG: {e}"))?;
-    let tree = resvg::usvg::Tree::from_str(text, &options()).map_err(|e| format!("bad SVG: {e}"))?;
+    let tree =
+        resvg::usvg::Tree::from_str(text, &options()).map_err(|e| format!("bad SVG: {e}"))?;
     let mut budget = Budget::default();
     budget.walk(tree.root(), 0)?;
     Ok(Doc {
@@ -248,7 +252,10 @@ impl Budget {
                 Node::Group(g) => self.walk(g, depth + 1)?,
                 Node::Image(img) => {
                     let bytes = match img.kind() {
-                        ImageKind::JPEG(d) | ImageKind::PNG(d) | ImageKind::GIF(d) | ImageKind::WEBP(d) => d,
+                        ImageKind::JPEG(d)
+                        | ImageKind::PNG(d)
+                        | ImageKind::GIF(d)
+                        | ImageKind::WEBP(d) => d,
                         ImageKind::SVG(tree) => {
                             self.walk(tree.root(), depth + 1)?;
                             continue;
@@ -274,7 +281,10 @@ impl Budget {
 /// Pixel size of the render that fits `intrinsic` inside `target`, aspect
 /// preserved, within the side and pixel caps.
 pub fn render_size(intrinsic: (f32, f32), target: (u32, u32)) -> (u32, u32) {
-    let (iw, ih) = (intrinsic.0.max(f32::MIN_POSITIVE), intrinsic.1.max(f32::MIN_POSITIVE));
+    let (iw, ih) = (
+        intrinsic.0.max(f32::MIN_POSITIVE),
+        intrinsic.1.max(f32::MIN_POSITIVE),
+    );
     let bw = target.0.clamp(1, MAX_SIDE_PX) as f64;
     let bh = target.1.clamp(1, MAX_SIDE_PX) as f64;
     let mut scale = (bw / f64::from(iw)).min(bh / f64::from(ih));
@@ -463,7 +473,11 @@ mod tests {
         );
         let start = std::time::Instant::now();
         let r = parse(svg.as_bytes());
-        assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
         // Either refused or parsed with the entity left unexpanded; never a
         // gigabyte of text.
         if let Ok(doc) = r {
@@ -504,7 +518,10 @@ mod tests {
         // The same image inline does draw.
         let mut bytes = Vec::new();
         image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 255, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
             .unwrap();
         use base64::Engine;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
@@ -590,7 +607,9 @@ mod tests {
     #[test]
     fn too_many_nodes_are_refused() {
         let body = "<rect width=\"1\" height=\"1\"/>".repeat(MAX_TREE_NODES + 1000);
-        let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{body}</svg>"##);
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{body}</svg>"##
+        );
         assert!(parse(svg.as_bytes()).is_err());
     }
 
@@ -607,7 +626,11 @@ mod tests {
         );
         let start = std::time::Instant::now();
         let _ = parse(svg.as_bytes());
-        assert!(start.elapsed() < Duration::from_secs(15), "{:?}", start.elapsed());
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "{:?}",
+            start.elapsed()
+        );
     }
 
     #[test]
@@ -632,7 +655,8 @@ mod tests {
         // A gzip bomb: gigabytes of spaces inside an svg.
         let bomb = dir.path().join("bomb.svgz");
         let mut enc = GzEncoder::new(Vec::new(), Compression::best());
-        enc.write_all(br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">"#).unwrap();
+        enc.write_all(br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">"#)
+            .unwrap();
         let chunk = vec![b' '; 1 << 20];
         for _ in 0..(MAX_INFLATED_BYTES / (1 << 20) + 64) {
             enc.write_all(&chunk).unwrap();
@@ -689,6 +713,9 @@ mod tests {
         assert!(is_svg(&oct, Path::new("/x/a.SVGZ")));
         assert!(is_svg(&oct, Path::new("/x/a.svg")));
         assert!(!is_svg(&oct, Path::new("/x/a.png")));
-        assert!(!is_svg(&"image/png".parse().unwrap(), Path::new("/x/a.png")));
+        assert!(!is_svg(
+            &"image/png".parse().unwrap(),
+            Path::new("/x/a.png")
+        ));
     }
 }

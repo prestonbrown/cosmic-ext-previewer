@@ -27,7 +27,10 @@ pub fn is_jxl(mime: &str, path: &Path) -> bool {
 pub fn load(path: &Path) -> Result<DynamicImage, String> {
     let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if len > MAX_FILE_BYTES {
-        return Err(format!("JPEG XL file too large ({} MB limit)", MAX_FILE_BYTES >> 20));
+        return Err(format!(
+            "JPEG XL file too large ({} MB limit)",
+            MAX_FILE_BYTES >> 20
+        ));
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     crate::thumbnail::run_with_limit(DECODE_LIMIT, move |_| decode(&bytes))

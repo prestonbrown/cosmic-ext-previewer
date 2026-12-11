@@ -61,7 +61,9 @@ fn zoom_grows_the_image_past_the_window_and_f_refits() {
     // and covers all of it (scrollbars included).
     // A key can land after `settle` saw two equal frames, so wait for the
     // result itself.
-    gui.wait_for("the zoomed image to fill the window", |img| covered(img) > 0.9);
+    gui.wait_for("the zoomed image to fill the window", |img| {
+        covered(img) > 0.9
+    });
     gui.key("f");
     gui.wait_for("`f` to refit", |img| diff_fraction(&fit, img) == 0.0);
 }

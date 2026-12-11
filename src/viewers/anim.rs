@@ -57,14 +57,16 @@ fn collect(frames: image::Frames<'_>) -> Result<FrameTimeline, String> {
 
 pub fn load_gif(path: &Path) -> Result<FrameTimeline, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let decoder = image::codecs::gif::GifDecoder::new(BufReader::new(file)).map_err(|e| e.to_string())?;
+    let decoder =
+        image::codecs::gif::GifDecoder::new(BufReader::new(file)).map_err(|e| e.to_string())?;
     collect(decoder.into_frames())
 }
 
 /// Animated WebP. A still WebP is "not animated".
 pub fn load_webp(path: &Path) -> Result<FrameTimeline, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let decoder = image::codecs::webp::WebPDecoder::new(BufReader::new(file)).map_err(|e| e.to_string())?;
+    let decoder =
+        image::codecs::webp::WebPDecoder::new(BufReader::new(file)).map_err(|e| e.to_string())?;
     if !decoder.has_animation() {
         return Err("not animated".into());
     }
@@ -74,7 +76,8 @@ pub fn load_webp(path: &Path) -> Result<FrameTimeline, String> {
 /// APNG. A plain PNG is "not animated".
 pub fn load_apng(path: &Path) -> Result<FrameTimeline, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let decoder = image::codecs::png::PngDecoder::new(BufReader::new(file)).map_err(|e| e.to_string())?;
+    let decoder =
+        image::codecs::png::PngDecoder::new(BufReader::new(file)).map_err(|e| e.to_string())?;
     if !decoder.is_apng().map_err(|e| e.to_string())? {
         return Err("not animated".into());
     }
@@ -82,7 +85,10 @@ pub fn load_apng(path: &Path) -> Result<FrameTimeline, String> {
 }
 
 /// The animation decoder for a MIME type, when that format can animate.
-pub fn loader_for(mime: &str) -> Option<fn(&Path) -> Result<FrameTimeline, String>> {
+/// Loads one animation file.
+pub type Loader = fn(&Path) -> Result<FrameTimeline, String>;
+
+pub fn loader_for(mime: &str) -> Option<Loader> {
     match mime {
         "image/gif" => Some(load_gif),
         "image/webp" => Some(load_webp),
@@ -125,7 +131,9 @@ mod tests {
         t.frames
             .iter()
             .map(|h| match h {
-                cosmic::widget::image::Handle::Rgba { pixels, .. } => [pixels[0], pixels[1], pixels[2]],
+                cosmic::widget::image::Handle::Rgba { pixels, .. } => {
+                    [pixels[0], pixels[1], pixels[2]]
+                }
                 _ => panic!("not an rgba handle"),
             })
             .collect()
@@ -139,7 +147,11 @@ mod tests {
         assert!(px[0][0] > 200 && px[0][1] < 60, "{px:?}");
         assert!(px[1][1] > 100 && px[1][0] < 60, "{px:?}");
         assert!(px[2][2] > 200 && px[2][0] < 60, "{px:?}");
-        assert!(t.delays.iter().all(|d| *d == Duration::from_millis(100)), "{:?}", t.delays);
+        assert!(
+            t.delays.iter().all(|d| *d == Duration::from_millis(100)),
+            "{:?}",
+            t.delays
+        );
     }
 
     #[test]
@@ -150,7 +162,11 @@ mod tests {
         assert!(px[0][0] > 200 && px[0][1] < 60, "{px:?}");
         assert!(px[1][1] > 100 && px[1][0] < 60, "{px:?}");
         assert!(px[2][2] > 200 && px[2][0] < 60, "{px:?}");
-        assert!(t.delays.iter().all(|d| *d == Duration::from_millis(100)), "{:?}", t.delays);
+        assert!(
+            t.delays.iter().all(|d| *d == Duration::from_millis(100)),
+            "{:?}",
+            t.delays
+        );
     }
 
     #[test]
@@ -158,7 +174,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let img = image::RgbaImage::from_pixel(8, 8, image::Rgba([1, 2, 3, 255]));
         let webp = dir.path().join("still.webp");
-        img.save_with_format(&webp, image::ImageFormat::WebP).unwrap();
+        img.save_with_format(&webp, image::ImageFormat::WebP)
+            .unwrap();
         assert_eq!(load_webp(&webp).unwrap_err(), "not animated");
         let png = dir.path().join("plain.png");
         img.save_with_format(&png, image::ImageFormat::Png).unwrap();
@@ -169,7 +186,7 @@ mod tests {
     fn damaged_animations_are_errors() {
         let dir = tempfile::tempdir().unwrap();
         for (name, load) in [
-            ("a.webp", load_webp as fn(&Path) -> Result<FrameTimeline, String>),
+            ("a.webp", load_webp as Loader),
             ("a.png", load_apng),
             ("a.gif", load_gif),
         ] {

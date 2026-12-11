@@ -6,8 +6,8 @@
 //! limit, and leaves no output behind when it fails.
 
 use crate::viewers::load::CancelToken;
-use crate::viewers::{jxl, raw};
 use crate::viewers::mesh::{self, loader, raster, threemf_loader};
+use crate::viewers::{jxl, raw};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -82,8 +82,12 @@ pub enum Kind {
 pub fn kind_for_mime(mime: &str) -> Option<Kind> {
     match mime {
         "font/woff2" => Some(Kind::Woff2),
-        "image/heif" | "image/heic" | "image/heif-sequence" | "image/heic-sequence"
-        | "image/avif" | "image/avif-sequence" => Some(Kind::Heif),
+        "image/heif"
+        | "image/heic"
+        | "image/heif-sequence"
+        | "image/heic-sequence"
+        | "image/avif"
+        | "image/avif-sequence" => Some(Kind::Heif),
         "image/jxl" => Some(Kind::Jxl),
         m if raw::MIME_TYPES.contains(&m) => Some(Kind::Raw),
         m if loader::claimed_by(m, Path::new("")).is_some() => Some(Kind::Mesh),

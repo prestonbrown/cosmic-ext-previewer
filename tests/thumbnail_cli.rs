@@ -436,7 +436,9 @@ fn the_step_mime_type_stays_a_text_plain_subclass() {
     // Without the parent, installing the package would take .step files away
     // from every text editor's Open With list.
     let xml = include_str!("../res/io.github.prestonbrown.CosmicPreviewer.xml");
-    let start = xml.find(r#"<mime-type type="model/step">"#).expect("model/step defined");
+    let start = xml
+        .find(r#"<mime-type type="model/step">"#)
+        .expect("model/step defined");
     let block = &xml[start..xml[start..].find("</mime-type>").unwrap() + start];
     assert!(block.contains(r#"<sub-class-of type="text/plain"/>"#));
 }

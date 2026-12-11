@@ -560,7 +560,8 @@ fn dbus_window_settings() -> window::Settings {
     };
     #[cfg(target_os = "linux")]
     {
-        settings.platform_specific.application_id = "io.github.prestonbrown.CosmicPreviewer".to_string();
+        settings.platform_specific.application_id =
+            "io.github.prestonbrown.CosmicPreviewer".to_string();
     }
     settings
 }
@@ -1501,7 +1502,10 @@ impl App {
     /// its zoom.
     fn svg_logical_size(&self) -> image::Dimensions {
         let ActiveViewer::Svg(state) = &self.active else {
-            return image::Dimensions { width: 0, height: 0 };
+            return image::Dimensions {
+                width: 0,
+                height: 0,
+            };
         };
         let k = self.px_per_unit();
         image::Dimensions {
@@ -1736,7 +1740,9 @@ mod tests {
     fn jxl_opens_as_a_still_picture() {
         let dir = tempfile::tempdir().unwrap();
         match opened(&assets("test.jxl", "a.jxl", dir.path())) {
-            ActiveViewer::Image(state) => assert_eq!((state.dims.width, state.dims.height), (96, 64)),
+            ActiveViewer::Image(state) => {
+                assert_eq!((state.dims.width, state.dims.height), (96, 64))
+            }
             other => panic!("not a still: {}", describe(&other)),
         }
     }
@@ -1746,7 +1752,9 @@ mod tests {
     fn avif_opens_as_a_still_picture() {
         let dir = tempfile::tempdir().unwrap();
         match opened(&assets("test.avif", "a.avif", dir.path())) {
-            ActiveViewer::Image(state) => assert_eq!((state.dims.width, state.dims.height), (70, 46)),
+            ActiveViewer::Image(state) => {
+                assert_eq!((state.dims.width, state.dims.height), (70, 46))
+            }
             other => panic!("not a still: {}", describe(&other)),
         }
     }
@@ -1773,7 +1781,11 @@ mod tests {
 
         let mut jpeg = Vec::new();
         ::image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
-            .encode_image(&::image::RgbImage::from_pixel(24, 16, ::image::Rgb([9, 9, 9])))
+            .encode_image(&::image::RgbImage::from_pixel(
+                24,
+                16,
+                ::image::Rgb([9, 9, 9]),
+            ))
             .unwrap();
         let mut dng = b"II*\0\x08\0\0\0\x02\0".to_vec();
         for (tag, value) in [(0x0201u16, 38u32), (0x0202, jpeg.len() as u32)] {
@@ -1787,7 +1799,9 @@ mod tests {
         let p = dir.path().join("a.dng");
         std::fs::write(&p, dng).unwrap();
         match opened(&p) {
-            ActiveViewer::Image(state) => assert_eq!((state.dims.width, state.dims.height), (24, 16)),
+            ActiveViewer::Image(state) => {
+                assert_eq!((state.dims.width, state.dims.height), (24, 16))
+            }
             other => panic!("not a still: {}", describe(&other)),
         }
     }

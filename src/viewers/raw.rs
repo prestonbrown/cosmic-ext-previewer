@@ -389,7 +389,14 @@ fn cr3_previews(src: &Src) -> Vec<Jpeg> {
     out
 }
 
-fn cr3_boxes(src: &Src, start: u64, end: u64, depth: usize, count: &mut usize, out: &mut Vec<Jpeg>) {
+fn cr3_boxes(
+    src: &Src,
+    start: u64,
+    end: u64,
+    depth: usize,
+    count: &mut usize,
+    out: &mut Vec<Jpeg>,
+) {
     let mut pos = start;
     while pos + 8 <= end && *count < MAX_BOXES {
         *count += 1;
@@ -668,7 +675,10 @@ mod tests {
             out.extend_from_slice(&next.to_be_bytes());
             out
         };
-        f.extend(be_ifd(&[(0x0112, 3, 1, 1), (0x014a, 4, 1, sub_at as u32)], 0));
+        f.extend(be_ifd(
+            &[(0x0112, 3, 1, 1), (0x014a, 4, 1, sub_at as u32)],
+            0,
+        ));
         f.extend(be_ifd(
             &[
                 (0x0103, 3, 1, 7),
@@ -828,7 +838,10 @@ mod tests {
         let j = jpeg(64, 32);
         let at = 8 + 2 + 2 * 12 + 4;
         let mut f = b"II*\0\x08\0\0\0".to_vec();
-        f.extend(ifd(&[(0x0201, 4, 1, at as u32), (0x0202, 4, 1, j.len() as u32)], 0));
+        f.extend(ifd(
+            &[(0x0201, 4, 1, at as u32), (0x0202, 4, 1, j.len() as u32)],
+            0,
+        ));
         f.extend(&j);
         assert!(load(&write(&dir, "whole.cr2", &f)).is_ok());
         f.truncate(f.len() - 10);
@@ -846,10 +859,16 @@ mod tests {
         j[sof + 7..sof + 9].copy_from_slice(&60000u16.to_be_bytes());
         let at = 8 + 2 + 2 * 12 + 4;
         let mut f = b"II*\0\x08\0\0\0".to_vec();
-        f.extend(ifd(&[(0x0201, 4, 1, at as u32), (0x0202, 4, 1, j.len() as u32)], 0));
+        f.extend(ifd(
+            &[(0x0201, 4, 1, at as u32), (0x0202, 4, 1, j.len() as u32)],
+            0,
+        ));
         f.extend(&j);
         let e = load(&write(&dir, "big.cr2", &f)).unwrap_err();
-        assert!(e.contains("no embedded JPEG preview") || e.contains("too large"), "{e}");
+        assert!(
+            e.contains("no embedded JPEG preview") || e.contains("too large"),
+            "{e}"
+        );
     }
 
     #[test]
@@ -864,7 +883,10 @@ mod tests {
 
     #[test]
     fn claims_raw_by_extension_and_mime() {
-        assert!(is_raw("application/octet-stream", Path::new("/x/IMG_1.CR2")));
+        assert!(is_raw(
+            "application/octet-stream",
+            Path::new("/x/IMG_1.CR2")
+        ));
         assert!(is_raw("application/octet-stream", Path::new("/x/a.dng")));
         assert!(is_raw("image/x-fuji-raf", Path::new("/x/noext")));
         assert!(!is_raw("image/jpeg", Path::new("/x/a.jpg")));
