@@ -7,4 +7,4 @@ Icon=image-x-generic
 Terminal=false
 Categories=Utility;Graphics;Viewer;
 StartupWMClass=cosmic-previewer
-MimeType=image/png;image/jpeg;image/gif;image/bmp;image/webp;image/tiff;image/heic;image/heif;model/stl;application/vnd.ms-pki.stl;model/gltf+json;model/gltf-binary;model/3mf;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;model/step;application/step;application/pdf;font/sfnt;font/ttf;font/otf;font/collection;application/font-sfnt;application/x-font-ttf;text/plain;video/mp4;video/webm;video/x-matroska;video/ogg;audio/mpeg;audio/ogg;audio/flac;audio/x-wav;audio/x-flac;audio/mp4;
+MimeType=image/png;image/jpeg;image/gif;image/bmp;image/webp;image/tiff;image/heic;image/heif;model/stl;application/vnd.ms-pki.stl;model/gltf+json;model/gltf-binary;model/3mf;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;model/step;application/step;model/obj;model/x.ply;text/x.gcode;application/x-bgcode;application/pdf;font/sfnt;font/ttf;font/otf;font/collection;application/font-sfnt;application/x-font-ttf;text/plain;video/mp4;video/webm;video/x-matroska;video/ogg;audio/mpeg;audio/ogg;audio/flac;audio/x-wav;audio/x-flac;audio/mp4;

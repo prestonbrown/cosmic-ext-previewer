@@ -4,6 +4,8 @@
 //! renderer draws. Adding a format means adding a `MeshLoader` to `LOADERS`.
 
 use super::gltf_loader::GltfLoader;
+use super::obj_loader::ObjLoader;
+use super::ply_loader::PlyLoader;
 use super::threemf_loader::ThreeMfLoader;
 use super::parse::Mesh;
 #[cfg(feature = "step-occt")]
@@ -80,6 +82,8 @@ static LOADERS: &[&dyn MeshLoader] = &[
     &StlLoader,
     &GltfLoader,
     &ThreeMfLoader,
+    &ObjLoader,
+    &PlyLoader,
     #[cfg(feature = "step-occt")]
     &StepLoader,
 ];
