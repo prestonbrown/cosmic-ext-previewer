@@ -43,7 +43,7 @@ trap cleanup EXIT
 NUM=""
 for n in $(seq 64 160); do
   [[ -e /tmp/.X11-unix/X$n ]] && continue
-  Xvfb ":$n" -nolisten tcp -screen 0 900x700x24 >"$WORK/xvfb.log" 2>&1 &
+  Xvfb ":$n" -nolisten tcp -noreset -screen 0 900x700x24 >"$WORK/xvfb.log" 2>&1 &
   XVFB=$!
   for _ in $(seq 1 100); do
     [[ -e /tmp/.X11-unix/X$n ]] && { NUM=$n; break; }
