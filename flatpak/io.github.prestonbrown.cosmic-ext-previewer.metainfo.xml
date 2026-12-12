@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <component type="desktop-application">
-  <id>io.github.prestonbrown.CosmicExtPreviewer</id>
+  <id>io.github.prestonbrown.cosmic-ext-previewer</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
 
@@ -40,7 +40,7 @@
     </p>
   </description>
 
-  <launchable type="desktop-id">io.github.prestonbrown.CosmicExtPreviewer.desktop</launchable>
+  <launchable type="desktop-id">io.github.prestonbrown.cosmic-ext-previewer.desktop</launchable>
 
   <url type="homepage">https://github.com/prestonbrown/cosmic-ext-previewer</url>
   <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-previewer/issues</url>
@@ -70,7 +70,7 @@
 
   <provides>
     <binary>cosmic-ext-previewer</binary>
-    <dbus type="user">io.github.prestonbrown.CosmicExtPreviewer</dbus>
+    <dbus type="user">io.github.prestonbrown.cosmic-ext-previewer</dbus>
     <mediatype>image/png</mediatype>
     <mediatype>image/jpeg</mediatype>
     <mediatype>image/gif</mediatype>

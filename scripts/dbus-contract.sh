@@ -35,9 +35,9 @@
 
 set -euo pipefail
 
-BUS_NAME=io.github.prestonbrown.CosmicExtPreviewer
-INTERFACE=io.github.prestonbrown.CosmicExtPreviewer1
-OBJECT_PATH=/io/github/prestonbrown/CosmicExtPreviewer
+BUS_NAME=io.github.prestonbrown.cosmic-ext-previewer
+INTERFACE=io.github.prestonbrown.cosmic_ext_previewer1
+OBJECT_PATH=/io/github/prestonbrown/cosmic_ext_previewer
 # Exact match rule cosmic-files installs for the Closed signal
 # (interface + path + member; deliberately no sender filter, so the
 # subscription works before the service is ever activated).

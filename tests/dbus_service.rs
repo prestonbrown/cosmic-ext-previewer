@@ -19,9 +19,9 @@ use zbus::match_rule::MatchRule;
 use zbus::message::Type;
 use zbus::{Proxy, connection};
 
-const BUS_NAME: &str = "io.github.prestonbrown.CosmicExtPreviewer";
-const INTERFACE_NAME: &str = "io.github.prestonbrown.CosmicExtPreviewer1";
-const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicExtPreviewer";
+const BUS_NAME: &str = "io.github.prestonbrown.cosmic-ext-previewer";
+const INTERFACE_NAME: &str = "io.github.prestonbrown.cosmic_ext_previewer1";
+const OBJECT_PATH: &str = "/io/github/prestonbrown/cosmic_ext_previewer";
 
 /// The provisioned resource; a missing one fails the test with the reason.
 fn required<T>(what: &str, provisioned: Result<T, String>) -> T {

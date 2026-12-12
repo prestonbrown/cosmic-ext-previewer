@@ -12,8 +12,8 @@ BIG=${BIG_STEP:?set BIG_STEP to a STEP file that takes several seconds to load}
 SMALL=$(cd "$(dirname "$0")/.." && pwd)/tests/fixtures/mesh/box.step
 NUM=""; for n in $(seq 64 160); do [[ -e /tmp/.X11-unix/X$n ]] && continue; Xvfb ":$n" -nolisten tcp -screen 0 900x700x24 >/dev/null 2>&1 & XV=$!; sleep 1; [[ -e /tmp/.X11-unix/X$n ]] && { NUM=$n; break; }; done
 env -u WAYLAND_DISPLAY DISPLAY=":$NUM" "$BIN" --dbus-service >/dev/null 2>&1 & SVC=$!
-for _ in $(seq 50); do gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner io.github.prestonbrown.CosmicExtPreviewer 2>/dev/null | grep -Fq '(true,)' && break; sleep 0.1; done
-show() { gdbus call --session --timeout 3 --dest io.github.prestonbrown.CosmicExtPreviewer --object-path /io/github/prestonbrown/CosmicExtPreviewer --method io.github.prestonbrown.CosmicExtPreviewer1.ShowFile "\"file://$1\"" '""' >/dev/null; }
+for _ in $(seq 50); do gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner io.github.prestonbrown.cosmic-ext-previewer 2>/dev/null | grep -Fq '(true,)' && break; sleep 0.1; done
+show() { gdbus call --session --timeout 3 --dest io.github.prestonbrown.cosmic-ext-previewer --object-path /io/github/prestonbrown/cosmic_ext_previewer --method io.github.prestonbrown.cosmic_ext_previewer1.ShowFile "\"file://$1\"" '""' >/dev/null; }
 helpers() { ls -l /proc/*/exe 2>/dev/null | grep -c memfd; }
 echo "helpers before: $(helpers)"
 show "$BIG"; sleep 4

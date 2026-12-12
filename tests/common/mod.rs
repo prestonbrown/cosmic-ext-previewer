@@ -44,15 +44,44 @@ impl Xvfb {
             let _ = tx.send(line);
         });
         match rx.recv_timeout(Duration::from_secs(10)) {
-            Ok(line) if !line.trim().is_empty() => Ok(Xvfb {
-                child,
-                display: format!(":{}", line.trim()),
-            }),
+            Ok(line) if !line.trim().is_empty() => {
+                let xvfb = Xvfb {
+                    child,
+                    display: format!(":{}", line.trim()),
+                };
+                xvfb.wait_until_it_answers()?;
+                Ok(xvfb)
+            }
             other => {
                 let _ = child.kill();
                 let _ = child.wait();
                 Err(format!("Xvfb did not report a display ({other:?})"))
             }
+        }
+    }
+}
+
+impl Xvfb {
+    /// Polls with `xdpyinfo` until the server answers a client (5 s cap): a
+    /// client started right after `-displayfd` reports can still fail to
+    /// open the display on a loaded machine.
+    fn wait_until_it_answers(&self) -> Result<(), String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let ok = Command::new("xdpyinfo")
+                .args(["-display", &self.display])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|e| format!("xdpyinfo is required for the GUI tests: {e}"))?
+                .success();
+            if ok {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(format!("Xvfb {} never answered xdpyinfo", self.display));
+            }
+            std::thread::sleep(Duration::from_millis(50));
         }
     }
 }

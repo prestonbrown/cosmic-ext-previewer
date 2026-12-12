@@ -1,4 +1,4 @@
-id: io.github.prestonbrown.CosmicExtPreviewer
+id: io.github.prestonbrown.cosmic-ext-previewer
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 base: com.system76.Cosmic.BaseApp

@@ -2221,7 +2221,7 @@ mod tests {
         #[cfg(target_os = "linux")]
         assert_eq!(
             settings.platform_specific.application_id,
-            "io.github.prestonbrown.CosmicExtPreviewer"
+            "io.github.prestonbrown.cosmic-ext-previewer"
         );
     }
 }

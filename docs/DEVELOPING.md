@@ -132,7 +132,7 @@ any failure (unreadable file, over a limit, over the time limit) it exits non-ze
 nothing, so the file manager records a failure and does not retry. `<input>` is a path or a
 `file://` URI.
 
-The `.deb` installs `/usr/share/thumbnailers/io.github.prestonbrown.CosmicExtPreviewer.thumbnailer`
+The `.deb` installs `/usr/share/thumbnailers/io.github.prestonbrown.cosmic-ext-previewer.thumbnailer`
 (freedesktop thumbnailer spec), which COSMIC Files and Nautilus read, so these show as
 thumbnails in the grid and the details pane:
 
@@ -203,7 +203,7 @@ sudo apt install ../cosmic-ext-previewer_0.1.0_amd64.deb
 
 ### Flatpak
 
-The manifest is `flatpak/io.github.prestonbrown.CosmicExtPreviewer.yml`: the freedesktop 25.08
+The manifest is `flatpak/io.github.prestonbrown.cosmic-ext-previewer.yml`: the freedesktop 25.08
 runtime with the COSMIC base app and the rust-stable SDK extension, like the apps in
 pop-os/cosmic-flatpak. libheif and GStreamer come from the runtime; OpenCASCADE is built from the
 occt-sys crate and the pinned pdfium archive is a module source, so the build is offline.
@@ -211,9 +211,9 @@ occt-sys crate and the pinned pdfium archive is a module source, so the build is
 ```
 flatpak install --user flathub org.flatpak.Builder
 flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean \
-  --repo=flatpak/repo flatpak/build-dir flatpak/io.github.prestonbrown.CosmicExtPreviewer.yml
+  --repo=flatpak/repo flatpak/build-dir flatpak/io.github.prestonbrown.cosmic-ext-previewer.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak/repo cosmic-ext-previewer-0.1.0-x86_64.flatpak io.github.prestonbrown.CosmicExtPreviewer
+  flatpak/repo cosmic-ext-previewer-0.1.0-x86_64.flatpak io.github.prestonbrown.cosmic-ext-previewer
 ```
 
 - After changing `Cargo.lock`, regenerate `flatpak/cargo-sources.json` with
@@ -249,15 +249,15 @@ LINUXDEPLOY=/path/to/linuxdeploy-x86_64.AppImage appimage/build-appimage.sh dist
 ## D-Bus interface
 
 The `.deb` ships a D-Bus session-service activation file
-(`/usr/share/dbus-1/services/io.github.prestonbrown.CosmicExtPreviewer.service`), so
+(`/usr/share/dbus-1/services/io.github.prestonbrown.cosmic-ext-previewer.service`), so
 the session bus starts the previewer on demand — no process runs until the
 first call.
 
 | What | Name |
 |------|------|
-| Bus name | `io.github.prestonbrown.CosmicExtPreviewer` |
-| Interface | `io.github.prestonbrown.CosmicExtPreviewer1` |
-| Object path | `/io/github/prestonbrown/CosmicExtPreviewer` |
+| Bus name | `io.github.prestonbrown.cosmic-ext-previewer` |
+| Interface | `io.github.prestonbrown.cosmic_ext_previewer1` |
+| Object path | `/io/github/prestonbrown/cosmic_ext_previewer` |
 | Service entry | `cosmic-ext-previewer --dbus-service` |
 
 `--dbus-service` is a mode flag (parsed before any positional path): the
@@ -283,9 +283,9 @@ Signals (emitted by the service):
 Quick try with gdbus:
 
 ```
-gdbus call --session --dest io.github.prestonbrown.CosmicExtPreviewer \
-  --object-path /io/github/prestonbrown/CosmicExtPreviewer \
-  --method io.github.prestonbrown.CosmicExtPreviewer1.ShowFile '"file:///path/to/pic.png"' '""'
+gdbus call --session --dest io.github.prestonbrown.cosmic-ext-previewer \
+  --object-path /io/github/prestonbrown/cosmic_ext_previewer \
+  --method io.github.prestonbrown.cosmic_ext_previewer1.ShowFile '"file:///path/to/pic.png"' '""'
 ```
 
 ### Contract harness
@@ -307,9 +307,9 @@ anything else is a contract failure with a nonzero exit.
 has no API for its selection, so the mode borrows the clipboard. All of it lives in
 `src/quick_preview/`.
 
-1. **Toggle.** Call `Close` on `io.github.prestonbrown.CosmicExtPreviewer.QuickPreview`
-   (interface `io.github.prestonbrown.CosmicExtPreviewer.QuickPreview1`, path
-   `/io/github/prestonbrown/CosmicExtPreviewer/QuickPreview`). If a quick preview window owns the
+1. **Toggle.** Call `Close` on `io.github.prestonbrown.cosmic-ext-previewer.QuickPreview`
+   (interface `io.github.prestonbrown.cosmic_ext_previewer.QuickPreview1`, path
+   `/io/github/prestonbrown/cosmic_ext_previewer/QuickPreview`). If a quick preview window owns the
    name, it closes and this process exits.
 2. **Focus check.** If the activated toplevel is not `com.system76.CosmicFiles`, exit 0
    having touched nothing. This waits for cosmic-comp's next refresh, which it runs at

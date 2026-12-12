@@ -12,27 +12,83 @@ It also teaches your file manager new tricks. Install the package and COSMIC™ 
 
 COSMIC Files shows a generic icon for most of the files a maker, designer or developer deals with every day. If you print, model or ship fonts, you know the routine: open a slicer, a CAD tool or a font manager just to see what a file is. cosmic-ext-previewer answers "what is this?" in about a second, then gets out of the way.
 
+## Not just for COSMIC
+
+It's built for the COSMIC™ desktop, but most of it works anywhere:
+
+- **The previewer** runs on any Linux desktop, Wayland or X11: GNOME, KDE Plasma, Xfce, Sway and others.
+- **Open With** lists it in any file manager that reads standard desktop files.
+- **Thumbnails** (`.deb` only) also appear in GNOME Files, Nemo, Caja, and Thunar with Tumbler. KDE Dolphin uses its own thumbnail system, so not there.
+- **Only Alt+Space quick preview** needs COSMIC™ Files.
+
 ## What it shows
 
-| Kind | Formats | What you get |
-|------|---------|--------------|
-| 3D models | STL, 3MF, STEP, glTF / GLB, OBJ, PLY | Smooth-shaded, anti-aliased, upright model you can rotate and zoom. Sliced `.gcode.3mf` files show their plate picture. |
-| G-code | `.gcode`, `.gco`, `.bgcode` | The preview picture your slicer saved in the file, with the slicer, print time, filament and layer height underneath. Files with no picture show their first lines. |
-| Video and audio | Anything your GStreamer plugins play (MP4, WebM, MKV, MP3, Ogg, FLAC…) | Playback with play/pause and seeking; album art and tags for audio |
-| Fonts | TTF, OTF, TTC, WOFF, WOFF2 | A specimen drawn in the font itself |
-| Documents | PDF | Page turning and zoom |
-| Images | PNG, JPEG, WebP, GIF, HEIC / HEIF, AVIF, JPEG XL, BMP, TIFF and more | Zoom and fit |
-| Animated images | GIF, animated WebP, APNG | Plays in a loop with the file's own frame timing |
-| Vector images | SVG, SVGZ | Drawn at the window's size and redrawn sharp when you zoom; nothing outside the file is loaded |
-| Camera RAW | CR2, CR3, NEF, NRW, ARW, SR2, ORF, RW2, RAF, DNG, PEF, SRW | The full-size JPEG preview the camera embedded, turned upright by its orientation; the sensor data is not developed |
-| Markdown | `.md`, `.markdown` | Rendered headings, emphasis, lists, quotes, code blocks and tables. Links are shown but never followed, images show as their alt text. `m` switches to the source. |
-| Source and config | Rust, C/C++, Python, JavaScript, Go, Java, shell, TOML, YAML, JSON, and 200+ more, by extension or first line | Syntax colors that follow the light or dark theme. Only the first 64 kB / 2000 lines are colored, the rest stays plain. |
-| Tables | CSV, TSV (comma, tab, semicolon or pipe separated) | Bold header, aligned columns, numbers right-aligned. Shows 200 rows and 40 columns, then says how many more; wide tables scroll sideways. |
-| Archives | ZIP, TAR, TAR.GZ / TGZ, TAR.BZ2, TAR.XZ, TAR.ZST, 7Z | Name, size and modified date per entry plus a total, first 1000 entries. Read from the headers only, nothing is extracted. |
-| Text | Logs, notes, anything else text | Scrollable text |
-| Everything else | — | A card with name, type, size and modified date |
+Every format below opens in the previewer. **Thumbnail** means the package also draws file-manager thumbnails for it; formats marked "system" get thumbnails from your desktop's own thumbnailers.
 
-Thumbnails in the file manager: STL, 3MF, STEP, glTF / GLB, OBJ, PLY, G-code, WOFF2, HEIC, AVIF, JPEG XL and camera RAW.
+### 3D models and 3D printing
+
+| Format | Extensions | Preview | Thumbnail |
+|--------|------------|---------|-----------|
+| STL | `.stl` (binary and ASCII) | Shaded model you can rotate and zoom; `w` for wireframe | ✓ |
+| 3MF | `.3mf`, `.gcode.3mf` | The model; sliced files without a mesh show their plate picture | ✓ |
+| STEP | `.step`, `.stp` | Tessellated by OpenCASCADE, upright and smooth-shaded | ✓ |
+| glTF | `.gltf`, `.glb` | Geometry (no textures or animation) | ✓ |
+| OBJ | `.obj` | Geometry (no materials or textures) | ✓ |
+| PLY | `.ply` (ASCII and binary) | Geometry | ✓ |
+| G-code | `.gcode`, `.gco`, `.bgcode` | The picture your slicer embedded, plus slicer, print time, filament and layer height. No picture: the first lines as text | ✓ |
+
+### Images
+
+| Format | Extensions | Preview | Thumbnail |
+|--------|------------|---------|-----------|
+| Common images | `.png`, `.jpg` / `.jpeg`, `.webp`, `.gif`, `.bmp`, `.tif` / `.tiff`, `.ico`, `.tga` | Zoom and fit | system |
+| Animated images | `.gif`, animated `.webp`, APNG `.png` | Plays with the file's own timing | system |
+| HEIC / HEIF, AVIF | `.heic`, `.heif`, `.avif` | Zoom and fit | ✓ |
+| JPEG XL | `.jxl` | Zoom and fit | ✓ |
+| SVG | `.svg`, `.svgz` | Redrawn sharp at every zoom; nothing outside the file is loaded | system |
+| Camera RAW | `.cr2`, `.cr3`, `.nef`, `.nrw`, `.arw`, `.sr2`, `.srf`, `.orf`, `.rw2`, `.raf`, `.dng`, `.pef`, `.srw` | The full-size JPEG the camera embedded, turned upright; the sensor data isn't developed | ✓ |
+| HDR and Netpbm | `.hdr`, `.pbm` / `.pgm` / `.ppm` | Zoom and fit | system |
+
+### Documents and text
+
+| Format | Extensions | Preview | Thumbnail |
+|--------|------------|---------|-----------|
+| PDF | `.pdf` | Page turning (`,` / `.`) and zoom | system |
+| Markdown | `.md`, `.markdown` | Rendered headings, lists, quotes, code and tables; links shown, never followed; `m` shows the source | — |
+| Source code and config | Rust, C/C++, Python, JavaScript, Go, Java, shell, TOML, YAML, JSON and 200+ more | Syntax colours that follow the light or dark theme | — |
+| Tables | `.csv`, `.tsv` (comma, tab, semicolon or pipe) | Aligned columns, bold header; first 200 rows and 40 columns | — |
+| Plain text | logs, notes, any other text | Scrollable text | — |
+
+### Video, audio and fonts
+
+| Format | Extensions | Preview | Thumbnail |
+|--------|------------|---------|-----------|
+| Video | Whatever your GStreamer plugins play: `.mp4`, `.webm`, `.mkv`, `.mov`, `.avi`… | Playback with seeking (`p`, `Left` / `Right`) | system |
+| Audio | `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`… | Playback, album art and tags | system |
+| Fonts | `.ttf`, `.otf`, `.ttc`, `.woff`, `.woff2` | A specimen set in the font itself | ✓ (WOFF2; others: system) |
+
+### Archives
+
+| Format | Extensions | Preview | Thumbnail |
+|--------|------------|---------|-----------|
+| ZIP | `.zip` | Name, size and date of each entry plus a total, first 1000 entries. Nothing is extracted | — |
+| 7-Zip | `.7z` | Same | — |
+| Tar | `.tar`, `.tar.gz` / `.tgz`, `.tar.bz2` / `.tbz2`, `.tar.xz` / `.txz`, `.tar.zst` / `.tzst` | Same | — |
+
+### Everything else
+
+Any other file shows a card with its name, type, size and modified date.
+
+### Not supported yet
+
+- **Office documents** (Word, Excel, PowerPoint, LibreOffice): coming in the next release.
+- **More archives:** RAR, password-protected archives, and a bare `.gz` / `.xz` / `.bz2` file that isn't a tar.
+- **More 3D:** textures and materials, Blender `.blend`, FBX, DXF / DWG drawings, and a drawn G-code toolpath.
+- **Books:** EPUB, MOBI and comics (CBZ / CBR).
+- **More images:** OpenEXR and DDS.
+- **Developing RAW photos:** only the embedded preview is shown.
+
+Missing something you use? [Open an issue](https://github.com/prestonbrown/cosmic-ext-previewer/issues) with a sample file.
 
 ![Thumbnails of STL and STEP parts drawn by cosmic-ext-previewer](docs/images/thumbnails.png)
 
@@ -54,7 +110,7 @@ Download `cosmic-ext-previewer-*-x86_64.flatpak` from the [latest release](https
 
 ```
 flatpak install --user ./cosmic-ext-previewer-*-x86_64.flatpak
-flatpak run io.github.prestonbrown.CosmicExtPreviewer <file>
+flatpak run io.github.prestonbrown.cosmic-ext-previewer <file>
 ```
 
 The Flatpak is a viewer only: no thumbnails in the file manager, which only the `.deb` can install. It reads your files read-only.
