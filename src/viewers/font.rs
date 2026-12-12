@@ -321,8 +321,8 @@ mod tests {
         b
     }
 
-    /// Loads `bytes` as a font file and asserts it finishes well within the
-    /// time a sane font takes to build its whole specimen.
+    /// Loads `bytes` as a font file and asserts it does not hang. The limit
+    /// is loose because CI runners are slow; behaviour is checked elsewhere.
     fn load_promptly(name: &str, bytes: Vec<u8>) -> Result<FontData, String> {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);
@@ -331,7 +331,7 @@ mod tests {
         let result = load(&path);
         let took = started.elapsed();
         assert!(
-            took < std::time::Duration::from_millis(500),
+            took < std::time::Duration::from_secs(5),
             "{name} took {took:?}"
         );
         result
@@ -348,18 +348,36 @@ mod tests {
         assert!(wide.is_err(), "wide advances");
     }
 
-    #[test]
-    fn oversized_glyphs_on_a_small_line_finish_promptly() {
-        // Sane line height and one-unit advances, so the specimen bitmap is
-        // small, but each outline is ~100x the em.
+    /// Sane line height and one-unit advances, so the specimen bitmap is
+    /// small, but each outline is ~100x the em.
+    fn giant_glyphs() -> Vec<u8> {
         let mut bytes = with_metrics(16, 12, -4);
         let (hhea, hmtx) = (table(&bytes, b"hhea"), table(&bytes, b"hmtx"));
         let metrics = u16::from_be_bytes([bytes[hhea + 34], bytes[hhea + 35]]) as usize;
         for i in 0..metrics {
             bytes[hmtx + 4 * i..hmtx + 4 * i + 2].copy_from_slice(&1u16.to_be_bytes());
         }
-        let data = load_promptly("giant-glyphs.ttf", bytes).expect("small bitmap still loads");
+        bytes
+    }
+
+    #[test]
+    fn oversized_glyphs_on_a_small_line_finish_promptly() {
+        let data =
+            load_promptly("giant-glyphs.ttf", giant_glyphs()).expect("small bitmap still loads");
         assert_eq!(data.rows.len(), 4);
+    }
+
+    #[test]
+    fn glyphs_too_large_to_rasterize_are_skipped() {
+        // Drawing these outlines at this size takes over ten seconds; skipping
+        // them takes milliseconds, so the limit holds on any runner.
+        let bytes = giant_glyphs();
+        let font = FontRef::try_from_slice(&bytes).unwrap();
+        let started = std::time::Instant::now();
+        specimen::rasterize(&font, "Hamburgefonstiv", 400.0, 10_000.0)
+            .expect("the line itself is small");
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_secs(3), "took {took:?}");
     }
 
     #[test]

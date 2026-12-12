@@ -39,12 +39,13 @@ pub async fn close_existing(conn: &zbus::Connection) -> zbus::Result<bool> {
     {
         Ok(_) => Ok(true),
         // Nobody owns the name (no service file exists, so the bus never
-        // tries to start one).
+        // tries to start one), or its owner exited before replying.
         Err(zbus::Error::MethodError(name, _, _))
             if matches!(
                 name.as_str(),
                 "org.freedesktop.DBus.Error.ServiceUnknown"
                     | "org.freedesktop.DBus.Error.NameHasNoOwner"
+                    | "org.freedesktop.DBus.Error.NoReply"
             ) =>
         {
             Ok(false)
