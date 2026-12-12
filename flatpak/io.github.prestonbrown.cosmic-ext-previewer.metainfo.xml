@@ -14,9 +14,10 @@
 
   <description>
     <p>
-      A quick file previewer for the COSMIC™ desktop. Open a file and see it
-      right away, then close it with Space or Esc and get back to work.
-      Up and Down step through the other files in the same folder.
+      A quick file previewer, made for the COSMIC™ desktop and useful on any
+      Linux desktop. Open a file and see it right away, then close it with
+      Space or Esc and get back to work. Up and Down step through the other
+      files in the same folder.
     </p>
     <p>What it shows:</p>
     <ul>
@@ -34,9 +35,13 @@
       stopped when you move on.
     </p>
     <p>
+      The viewer runs on GNOME, KDE Plasma, Xfce, COSMIC™ and other desktops,
+      Wayland or X11, and appears under Open With in any file manager.
+    </p>
+    <p>
       This build is a viewer only and reads your files read-only.
-      Thumbnails in the file manager need the .deb package from the project
-      page.
+      File-manager thumbnails and the COSMIC™ Files Alt+Space quick preview
+      need the .deb package from the project page.
     </p>
   </description>
 
@@ -54,7 +59,7 @@
   <screenshots>
     <screenshot type="default">
       <caption>3D models, a web font and a video</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-previewer/main/docs/images/viewers.png</image>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-previewer/v0.2.0/docs/images/viewers.png</image>
     </screenshot>
   </screenshots>
 
