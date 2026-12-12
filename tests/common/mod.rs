@@ -87,7 +87,19 @@ impl Xvfb {
 }
 
 impl Drop for Xvfb {
+    /// SIGTERM first, so Xvfb removes its lock file and socket; a killed
+    /// server leaves both behind for the next test to trip over.
     fn drop(&mut self) {
+        let _ = Command::new("kill")
+            .args(["-TERM", &self.child.id().to_string()])
+            .status();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -166,8 +178,19 @@ impl Gui {
 
     fn assert_running(&mut self, when: &str) {
         if let Ok(Some(status)) = self.app.try_wait() {
+            let answers = Command::new("xdpyinfo")
+                .args(["-display", &self.xvfb.display])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            let server = match self.xvfb.child.try_wait() {
+                Ok(None) => "running",
+                _ => "exited",
+            };
             panic!(
-                "previewer exited ({status}) {when}:\n{}",
+                "previewer exited ({status}) {when} on {} (Xvfb {server}, answers xdpyinfo: {answers}):\n{}",
+                self.xvfb.display,
                 std::fs::read_to_string(&self.stderr).unwrap_or_default()
             );
         }
