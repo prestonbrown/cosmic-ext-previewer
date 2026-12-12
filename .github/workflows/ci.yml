@@ -10,6 +10,10 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # mold links the test binaries and the app; the repository does not commit
+  # this because a machine without mold could not link (docs/DEVELOPING.md).
+  CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+  RUSTFLAGS: -C link-arg=-fuse-ld=mold
 
 jobs:
   test:
@@ -21,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake curl g++ git just make pkg-config libclang-dev \
+            clang cmake curl g++ git just make mold pkg-config libclang-dev \
             libfontconfig-dev libgstreamer-plugins-base1.0-dev libgstreamer1.0-dev \
             libheif-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
@@ -33,13 +37,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build
-        run: cargo build --release --all-targets
-
       - name: Clippy
         run: cargo clippy --release --all-targets
 
       - name: Test
         run: >
           env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET
-          dbus-run-session -- cargo test --release
+          dbus-run-session -- cargo test --profile test-fast

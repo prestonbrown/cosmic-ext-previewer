@@ -8,6 +8,30 @@ Build options, packaging, the thumbnailer and the D-Bus interface. For what the 
 cargo build --release
 ```
 
+## Tests
+
+```
+just test                 # same as: cargo test --profile test-fast
+just test -- <filter>     # one test, or a module such as gui_text
+```
+
+- `test-fast` is release optimisation (the tests have time limits and render real pages) with incremental compilation, so rebuilding after a one-line edit takes seconds.
+- The GUI tests start their own Xvfb and `dbus-daemon`; they need `xvfb`, `xdotool`, `imagemagick` and `x11-utils`. Run them outside a Wayland session, or unset the Wayland variables: `env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET dbus-run-session -- just test`.
+- The integration tests are one binary, `tests/it/main.rs`, with one module per former test file. A new file goes in `tests/it/` and gets a `mod` line in `main.rs`; `cargo test --profile test-fast --test it gui_text::` runs one module.
+- Each test owns its processes, displays and temp files, so tests share no state. Do not add `std::env::set_var` or process-wide statics to a test; start a child process with `.env(...)` instead.
+
+### Faster linking (optional)
+
+Linking is a small share of a rebuild once the integration tests are one binary. If `mold` and `clang` are installed, put this in `~/.cargo/config.toml` to use them for every project:
+
+```
+[target.x86_64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+```
+
+The repository does not commit it: `just vendor` replaces the project's `.cargo/` for the `.deb` build, and a build machine without mold would fail to link. CI sets the same two things through environment variables.
+
 ### Viewer features
 
 `pdf`, `heic` and `media` are enabled by **default**. Build with
