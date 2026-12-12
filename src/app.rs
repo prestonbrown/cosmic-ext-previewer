@@ -659,6 +659,7 @@ impl Application for App {
         } else {
             let title = window_title(path.as_deref());
             let id = app.core.main_window_id().unwrap_or(window::Id::RESERVED);
+            app.set_header_title(title.clone());
             app.set_window_title(title, id)
         };
         let task = app.viewer_load_task();
@@ -1261,8 +1262,10 @@ impl App {
         let Some(id) = self.window_id() else {
             return Task::none();
         };
+        let title = file_name_or(path, crate::BIN_NAME);
+        self.set_header_title(title.clone());
         let title_task = Task::batch([
-            self.set_window_title(file_name_or(path, crate::BIN_NAME), id),
+            self.set_window_title(title, id),
             cosmic::iced::widget::scrollable::snap_to(
                 content_scroll_id(),
                 cosmic::iced::widget::scrollable::RelativeOffset {

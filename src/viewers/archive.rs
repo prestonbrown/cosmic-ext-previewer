@@ -66,14 +66,22 @@ pub fn more_line(l: &Listing) -> Option<String> {
     (hidden > 0).then(|| format!("…and {hidden} more"))
 }
 
+/// Width of the size column, in logical pixels.
+const SIZE_COLUMN: f32 = 70.0;
+/// Width of the date column ("2026-12-12 15:07").
+const DATE_COLUMN: f32 = 120.0;
+
 /// The listing as a widget: a total line, then one row per entry with name,
-/// size and modified date.
+/// size and modified date. Each entry takes one line: the name fills the
+/// width the size and date columns leave and is ellipsized in the middle, so
+/// both the start of the path and the file name stay visible.
 pub fn view<'a, M: 'a>(
     l: &'a Listing,
     scroll_id: cosmic::iced::widget::Id,
 ) -> cosmic::Element<'a, M> {
     use cosmic::iced::Length;
     use cosmic::iced::alignment::Horizontal;
+    use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
     use cosmic::widget;
     let spacing = cosmic::theme::spacing();
     let mut list = widget::column::with_capacity(l.entries.len() + 4).spacing(spacing.space_xxxs);
@@ -91,14 +99,22 @@ pub fn view<'a, M: 'a>(
         list = list.push(
             widget::row::with_capacity(3)
                 .spacing(spacing.space_m)
-                .push(widget::text(e.name.as_str()).width(Length::Fill))
+                .push(
+                    widget::text(e.name.as_str())
+                        .width(Length::Fill)
+                        .wrapping(Wrapping::None)
+                        .ellipsize(Ellipsize::Middle(EllipsizeHeightLimit::Lines(1))),
+                )
                 .push(
                     widget::text(size)
-                        .width(Length::Fixed(90.0))
+                        .width(Length::Fixed(SIZE_COLUMN))
+                        .wrapping(Wrapping::None)
                         .align_x(Horizontal::Right),
                 )
                 .push(
-                    widget::text(e.modified.as_deref().unwrap_or("")).width(Length::Fixed(130.0)),
+                    widget::text(e.modified.as_deref().unwrap_or(""))
+                        .width(Length::Fixed(DATE_COLUMN))
+                        .wrapping(Wrapping::None),
                 ),
         );
     }

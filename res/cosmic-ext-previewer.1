@@ -4,6 +4,11 @@ cosmic-ext-previewer \- quick file previewer for the COSMIC(TM) desktop
 .SH SYNOPSIS
 .B cosmic-ext-previewer
 .I FILE
+.br
+.B cosmic-ext-previewer \-\-install\-shortcut
+.RI [ KEY ]
+.br
+.B cosmic-ext-previewer \-\-remove\-shortcut
 .SH DESCRIPTION
 Previews a single file: images (PNG, JPEG, GIF, BMP, WebP, TIFF, HEIC),
 PDFs, video and audio (GStreamer), STL meshes (drag-rotate, scroll-zoom),
@@ -11,6 +16,24 @@ font specimens, and text files.
 .PP
 The pdfium PDF engine is embedded in the executable; HEIC decode uses the
 system libheif.
+.SH OPTIONS
+.TP
+.BR \-\-install\-shortcut " [" \fIKEY\fR ]
+Bind KEY to quick preview of the file selected in COSMIC Files.
+KEY is modifiers joined with + and a key, such as
+.B Super+Shift+Space
+or
+.BR Ctrl+Alt+Space .
+The default is
+.BR Alt+Space .
+A key already bound in the system or custom shortcuts is refused, and the
+message names what holds it. A key with no Super, Ctrl or Alt is refused.
+.TP
+.B \-\-remove\-shortcut
+Remove the quick preview shortcut, whatever key it uses.
+.TP
+.B \-\-help
+Print the usage.
 .SH KEYS
 .TP
 .B Esc / Space
