@@ -1380,7 +1380,14 @@ impl Application for App {
                 loaded,
                 loading,
                 ..
-            } => self.view_pdf(*pages, *page, *scale, *fit, *dims, loaded, *loading),
+            } => self.view_pdf(
+                *pages,
+                *page,
+                ((*scale - 1.0).abs() <= f32::EPSILON).then_some(*fit),
+                *dims,
+                loaded,
+                *loading,
+            ),
             #[cfg(feature = "pdf")]
             ActiveViewer::PdfLoading(..) => self.view_image_loading(),
             #[cfg(feature = "media")]
@@ -1545,8 +1552,8 @@ impl App {
         &self,
         pages: u32,
         page: u32,
-        scale: f32,
-        fit: pdf::Fit,
+        // The fit at scale 1.0; `None` while zoomed.
+        fitted: Option<pdf::Fit>,
         dims: image::Dimensions,
         loaded: &Option<cosmic::widget::image::Handle>,
         loading: bool,
@@ -1554,7 +1561,7 @@ impl App {
         let page_area: Element<'_, Message> = match loaded {
             // Width fit: the page spans the window and scrolls down; Contain
             // keeps its shape as it scales to that width.
-            Some(handle) if (scale - 1.0).abs() <= f32::EPSILON && fit == pdf::Fit::Width => {
+            Some(handle) if fitted == Some(pdf::Fit::Width) => {
                 widget::scrollable(
                     widget::image(handle)
                         .width(Length::Fill)
@@ -1565,10 +1572,10 @@ impl App {
                 .height(Length::Fill)
                 .into()
             }
-            // Scale 1.0 is fit mode: Contain scales the page to the window
+            // Page fit: Contain scales the page to the window
             // in both directions — small pages upscale like the image
             // viewer's Zoom::Fit.
-            Some(handle) if (scale - 1.0).abs() <= f32::EPSILON => widget::container(
+            Some(handle) if fitted == Some(pdf::Fit::Page) => widget::container(
                 widget::image(handle).content_fit(cosmic::iced::ContentFit::Contain),
             )
             .center(Length::Fill)
