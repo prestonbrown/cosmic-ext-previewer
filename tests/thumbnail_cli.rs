@@ -3,13 +3,13 @@
 //! The `--thumbnail` mode as a file manager runs it: a child process that
 //! writes one PNG or fails without leaving a file.
 
-use cosmic_previewer::thumbnail::{self, Kind};
+use cosmic_ext_previewer::thumbnail::{self, Kind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_cosmic-previewer");
-const KEYFILE: &str = include_str!("../res/io.github.prestonbrown.CosmicPreviewer.thumbnailer");
+const BIN: &str = env!("CARGO_BIN_EXE_cosmic-ext-previewer");
+const KEYFILE: &str = include_str!("../res/io.github.prestonbrown.CosmicExtPreviewer.thumbnailer");
 
 fn repo(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
@@ -60,7 +60,7 @@ fn thumbnail_cmd(input: &Path, output: &Path, size: u32) -> Command {
 
 fn run(cmd: &mut Command) -> (Output, Duration) {
     let start = Instant::now();
-    let out = cmd.output().expect("spawn cosmic-previewer");
+    let out = cmd.output().expect("spawn cosmic-ext-previewer");
     (out, start.elapsed())
 }
 
@@ -182,7 +182,7 @@ fn a_raw_thumbnail_is_its_preview_scaled_and_upright() {
 
 #[test]
 fn raw_jxl_and_avif_types_dispatch_to_their_renderers() {
-    for mime in cosmic_previewer::viewers::raw::MIME_TYPES {
+    for mime in cosmic_ext_previewer::viewers::raw::MIME_TYPES {
         assert_eq!(thumbnail::kind_for_mime(mime), Some(Kind::Raw), "{mime}");
         assert!(keyfile_mimes().contains(mime), "{mime} not in the keyfile");
     }
@@ -435,7 +435,7 @@ fn the_exec_line_runs_as_a_file_manager_expands_it() {
 fn the_step_mime_type_stays_a_text_plain_subclass() {
     // Without the parent, installing the package would take .step files away
     // from every text editor's Open With list.
-    let xml = include_str!("../res/io.github.prestonbrown.CosmicPreviewer.xml");
+    let xml = include_str!("../res/io.github.prestonbrown.CosmicExtPreviewer.xml");
     let start = xml
         .find(r#"<mime-type type="model/step">"#)
         .expect("model/step defined");

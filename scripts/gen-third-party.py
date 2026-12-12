@@ -69,7 +69,7 @@ def main():
     texts = {}
     rows = []
     for p in pkgs:
-        if p["name"] == "cosmic-previewer":
+        if p["name"] == "cosmic-ext-previewer":
             continue
         files = license_files(p["manifest_path"])
         digests = []

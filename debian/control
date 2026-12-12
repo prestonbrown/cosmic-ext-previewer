@@ -1,4 +1,4 @@
-Source: cosmic-previewer
+Source: cosmic-ext-previewer
 Section: graphics
 Priority: optional
 Maintainer: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
@@ -17,19 +17,23 @@ Build-Depends:
     pkg-config,
     rust-all,
 Standards-Version: 4.6.2
-Homepage: https://github.com/prestonbrown/cosmic-previewer
-Vcs-Browser: https://github.com/prestonbrown/cosmic-previewer
-Vcs-Git: https://github.com/prestonbrown/cosmic-previewer.git
+Homepage: https://github.com/prestonbrown/cosmic-ext-previewer
+Vcs-Browser: https://github.com/prestonbrown/cosmic-ext-previewer
+Vcs-Git: https://github.com/prestonbrown/cosmic-ext-previewer.git
 Rules-Requires-Root: no
 
-Package: cosmic-previewer
+Package: cosmic-ext-previewer
 Architecture: amd64 arm64
 Depends: ${misc:Depends}, ${shlibs:Depends}, libheif1 (>= 1.17),
  gstreamer1.0-plugins-base, gstreamer1.0-plugins-good,
  libwayland-client0, libxkbcommon0, libxkbcommon-x11-0
-Description: File previewer for the COSMIC desktop
- Quick Look-style standalone previewer for images (including HEIC), PDFs,
- video and audio, STL, glTF, 3MF and STEP 3D models, fonts, and text files.
+Conflicts: cosmic-previewer
+Replaces: cosmic-previewer
+Description: Quick file previewer for the COSMIC(TM) desktop
+ Standalone previewer for images (including HEIC, AVIF, JPEG XL, SVG and
+ camera RAW), PDFs, video and audio, STL, OBJ, PLY, glTF, 3MF and STEP 3D
+ models, G-code, fonts, Markdown, source code, CSV tables, archive listings
+ and text files.
  .
  Also installs a freedesktop thumbnailer so file managers show thumbnails of
- 3D models, WOFF2 fonts and HEIC images.
+ 3D models, G-code, WOFF2 fonts and HEIC, AVIF, JPEG XL and camera RAW images.

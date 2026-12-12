@@ -2,9 +2,9 @@
 
 //! D-Bus service side of the previewer delegation protocol.
 //!
-//! In `--dbus-service` mode the binary owns `io.github.prestonbrown.CosmicPreviewer`
-//! on the session bus and serves `io.github.prestonbrown.CosmicPreviewer1` at
-//! `/io/github/prestonbrown/CosmicPreviewer`. `ShowFile`/`Close` method calls are
+//! In `--dbus-service` mode the binary owns `io.github.prestonbrown.CosmicExtPreviewer`
+//! on the session bus and serves `io.github.prestonbrown.CosmicExtPreviewer1` at
+//! `/io/github/prestonbrown/CosmicExtPreviewer`. `ShowFile`/`Close` method calls are
 //! converted into [`Cmd`]s and stepped through the pure [`step`] state
 //! machine; resulting `Closed`/`NextRequested`/`PrevRequested` signals are
 //! emitted by `app::update` via the [`SignalEmitter`] delivered on connect.
@@ -17,7 +17,7 @@ use zbus::{connection, interface};
 
 pub const BUS_NAME: &str = crate::APP_ID;
 pub const INTERFACE_NAME: &str = concat!(crate::app_id!(), "1");
-pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer";
+pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicExtPreviewer";
 
 /// Commands entering the session state machine: method calls from the bus
 /// plus window events routed from `app::update`.
@@ -127,7 +127,7 @@ pub struct PreviewerInterface {
     tx: mpsc::Sender<Message>,
 }
 
-#[interface(name = "io.github.prestonbrown.CosmicPreviewer1")]
+#[interface(name = "io.github.prestonbrown.CosmicExtPreviewer1")]
 impl PreviewerInterface {
     /// Open, replace, or toggle-close. `uri` is the file:// URI of the
     /// selection; `parent_handle` is reserved for window parenting.
@@ -193,7 +193,7 @@ pub fn subscription() -> cosmic::iced::Subscription<Message> {
                         }
                     }
                     Err(e) => {
-                        eprintln!("cosmic-previewer: dbus service failed to start: {e}");
+                        eprintln!("cosmic-ext-previewer: dbus service failed to start: {e}");
                         std::process::exit(1);
                     }
                 }

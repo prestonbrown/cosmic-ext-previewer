@@ -1,3 +1,3 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    cosmic_previewer::main()
+    cosmic_ext_previewer::main()
 }

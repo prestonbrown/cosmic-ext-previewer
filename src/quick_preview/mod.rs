@@ -67,7 +67,7 @@ pub fn run() -> Option<PathBuf> {
     let mut desktop = match wayland::WaylandDesktop::connect(true) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("cosmic-previewer: {e}");
+            eprintln!("cosmic-ext-previewer: {e}");
             return None;
         }
     };
@@ -98,12 +98,12 @@ pub fn hold_clipboard() -> Result<(), String> {
     wayland::hold_clipboard(types)
 }
 
-/// `COSMIC_PREVIEWER_TRACE=1`: timestamped quick preview steps on stderr.
+/// `COSMIC_EXT_PREVIEWER_TRACE=1`: timestamped quick preview steps on stderr.
 pub fn trace(msg: &str) {
     use std::sync::OnceLock;
     static START: OnceLock<std::time::Instant> = OnceLock::new();
     let start = *START.get_or_init(std::time::Instant::now);
-    if std::env::var_os("COSMIC_PREVIEWER_TRACE").is_some() {
+    if std::env::var_os("COSMIC_EXT_PREVIEWER_TRACE").is_some() {
         let now = jiff::Zoned::now().strftime("%H:%M:%S%.3f");
         eprintln!(
             "[{now} +{:.1}ms] quick_preview: {msg}",

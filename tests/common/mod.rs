@@ -90,11 +90,11 @@ impl Gui {
     pub fn open(file: &Path) -> Gui {
         let xvfb = Xvfb::start().unwrap_or_else(|e| panic!("Xvfb is required: {e}"));
         let stderr = std::env::temp_dir().join(format!(
-            "cosmic-previewer-gui-{}-{}.log",
+            "cosmic-ext-previewer-gui-{}-{}.log",
             std::process::id(),
             xvfb.display.trim_start_matches(':')
         ));
-        let app = Command::new(env!("CARGO_BIN_EXE_cosmic-previewer"))
+        let app = Command::new(env!("CARGO_BIN_EXE_cosmic-ext-previewer"))
             .arg(file)
             .env("DISPLAY", &xvfb.display)
             .env_remove("WAYLAND_DISPLAY")
@@ -103,7 +103,7 @@ impl Gui {
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&stderr).unwrap())
             .spawn()
-            .expect("spawn cosmic-previewer");
+            .expect("spawn cosmic-ext-previewer");
         let mut gui = Gui {
             app,
             window: String::new(),
@@ -285,7 +285,7 @@ impl Gui {
             }
             if Instant::now() >= deadline {
                 let shot = std::env::temp_dir().join(format!(
-                    "cosmic-previewer-gui-timeout-{}-{}.png",
+                    "cosmic-ext-previewer-gui-timeout-{}-{}.png",
                     std::process::id(),
                     self.xvfb.display.trim_start_matches(':')
                 ));

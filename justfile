@@ -1,5 +1,5 @@
-name := 'cosmic-previewer'
-export APPID := 'io.github.prestonbrown.CosmicPreviewer'
+name := 'cosmic-ext-previewer'
+export APPID := 'io.github.prestonbrown.CosmicExtPreviewer'
 
 rootdir := ''
 prefix := '/usr'

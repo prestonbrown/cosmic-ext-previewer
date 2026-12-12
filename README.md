@@ -1,16 +1,16 @@
-# cosmic-previewer
+# cosmic-ext-previewer
 
-**Quick Look for the COSMIC desktop.** Open a file and see it right away: 3D models you can spin, video and audio that play, fonts set in their own type, PDFs, photos and plain text. One small native app, no browser engine, built with libcosmic so it looks and feels like the rest of your desktop.
+**Quick Preview for the COSMIC™ desktop.** Open a file and see it right away: 3D models you can spin, G-code with its print picture, video and audio that play, fonts set in their own type, PDFs, photos, SVG, camera RAW, Markdown, code, tables and archive contents. One small native app, no browser engine, built with libcosmic so it looks and feels like the rest of your desktop.
 
-![STEP, STL and 3MF models, a WOFF2 font, a video and a 3MF plate in cosmic-previewer](docs/images/viewers.png)
+![STEP, STL and 3MF models, a WOFF2 font, a video and a 3MF plate in cosmic-ext-previewer](docs/images/viewers.png)
 
-It also teaches your file manager new tricks. Install the package and COSMIC Files shows real thumbnails for 3D models, G-code, web fonts and HEIC photos, in the grid and in the details pane.
+It also teaches your file manager new tricks. Install the package and COSMIC™ Files shows real thumbnails for 3D models, G-code, web fonts, HEIC, AVIF, JPEG XL and camera RAW photos, in the grid and in the details pane.
 
 ![COSMIC Files showing an STL thumbnail in the file list and a large preview in the details pane](docs/images/cosmic-files.png)
 
 ## Why
 
-COSMIC Files shows a generic icon for most of the files a maker, designer or developer deals with every day. If you print, model or ship fonts, you know the routine: open a slicer, a CAD tool or a font manager just to see what a file is. cosmic-previewer answers "what is this?" in about a second, then gets out of the way.
+COSMIC Files shows a generic icon for most of the files a maker, designer or developer deals with every day. If you print, model or ship fonts, you know the routine: open a slicer, a CAD tool or a font manager just to see what a file is. cosmic-ext-previewer answers "what is this?" in about a second, then gets out of the way.
 
 ## What it shows
 
@@ -34,38 +34,38 @@ COSMIC Files shows a generic icon for most of the files a maker, designer or dev
 
 Thumbnails in the file manager: STL, 3MF, STEP, glTF / GLB, OBJ, PLY, G-code, WOFF2, HEIC, AVIF, JPEG XL and camera RAW.
 
-![Thumbnails of STL and STEP parts drawn by cosmic-previewer](docs/images/thumbnails.png)
+![Thumbnails of STL and STEP parts drawn by cosmic-ext-previewer](docs/images/thumbnails.png)
 
 ## Install
 
 ### Debian, Ubuntu, Pop!_OS (24.04 or newer)
 
-Download the `.deb` from the [latest release](https://github.com/prestonbrown/cosmic-previewer/releases/latest), then:
+Download the `.deb` from the [latest release](https://github.com/prestonbrown/cosmic-ext-previewer/releases/latest), then:
 
 ```
-sudo apt install ./cosmic-previewer_*_amd64.deb
+sudo apt install ./cosmic-ext-previewer_*_amd64.deb
 ```
 
 Close and reopen COSMIC Files to pick up the new thumbnails. If a folder still shows placeholders for files it tried before, clear `~/.cache/thumbnails/fail` and reopen it.
 
 ### Flatpak (any distribution)
 
-Download `cosmic-previewer-*-x86_64.flatpak` from the [latest release](https://github.com/prestonbrown/cosmic-previewer/releases/latest), then:
+Download `cosmic-ext-previewer-*-x86_64.flatpak` from the [latest release](https://github.com/prestonbrown/cosmic-ext-previewer/releases/latest), then:
 
 ```
-flatpak install --user ./cosmic-previewer-*-x86_64.flatpak
-flatpak run io.github.prestonbrown.CosmicPreviewer <file>
+flatpak install --user ./cosmic-ext-previewer-*-x86_64.flatpak
+flatpak run io.github.prestonbrown.CosmicExtPreviewer <file>
 ```
 
 The Flatpak is a viewer only: no thumbnails in the file manager, which only the `.deb` can install. It reads your files read-only.
 
 ### AppImage (any distribution with glibc 2.39 or newer)
 
-Download `cosmic-previewer-*-x86_64.AppImage` from the [latest release](https://github.com/prestonbrown/cosmic-previewer/releases/latest), then:
+Download `cosmic-ext-previewer-*-x86_64.AppImage` from the [latest release](https://github.com/prestonbrown/cosmic-ext-previewer/releases/latest), then:
 
 ```
-chmod +x cosmic-previewer-*-x86_64.AppImage
-./cosmic-previewer-*-x86_64.AppImage <file>
+chmod +x cosmic-ext-previewer-*-x86_64.AppImage
+./cosmic-ext-previewer-*-x86_64.AppImage <file>
 ```
 
 The AppImage is a viewer only: no thumbnails in the file manager and no Open With entry unless you add one yourself.
@@ -74,15 +74,15 @@ The AppImage is a viewer only: no thumbnails in the file manager and no Open Wit
 
 ```
 cargo build --release
-./target/release/cosmic-previewer <file>
+./target/release/cosmic-ext-previewer <file>
 ```
 
 A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features step-occt` to include it (the first build compiles OpenCASCADE, about 15 minutes). The `.deb` includes it. Build options and dependencies are in [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Use
 
-- **From COSMIC Files:** right-click a file → Open With → Cosmic Previewer.
-- **From a terminal:** `cosmic-previewer <file>`.
+- **From COSMIC Files:** right-click a file → Open With → Previewer.
+- **From a terminal:** `cosmic-ext-previewer <file>`.
 
 | Key | Action |
 |-----|--------|
@@ -100,19 +100,21 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 | `p` | Play / pause |
 | `Left` / `Right` | Seek back / forward 5 s |
 
-## Quick preview with Alt+Space in COSMIC™ Files
+## Quick preview with Alt+Space in COSMIC™ Files (experimental)
+
+New in 0.2 and not yet tested on many desktops: reports welcome.
 
 Select a file in COSMIC™ Files and press **Alt+Space**: the preview opens. Press Alt+Space again, or Space or Esc in the preview, to close it. `Up` / `Down` step through the folder as usual.
 
 Turn it on once, as your own user (the package does not change your settings):
 
 ```
-cosmic-previewer --install-shortcut
+cosmic-ext-previewer --install-shortcut
 ```
 
-`cosmic-previewer --remove-shortcut` turns it off again.
+`cosmic-ext-previewer --remove-shortcut` turns it off again.
 
-Or add it by hand: **Settings → Input Devices → Keyboard → Keyboard shortcuts → Custom shortcuts → Add shortcut**, command `cosmic-previewer --quick-preview`, key Alt+Space. Any other key works too.
+Or add it by hand: **Settings → Input Devices → Keyboard → Keyboard shortcuts → Custom shortcuts → Add shortcut**, command `cosmic-ext-previewer --quick-preview`, key Alt+Space. Any other key works too.
 
 Good to know:
 - COSMIC™ Files has no way to tell other apps what is selected, so quick preview copies the selection (Ctrl+C) and reads it from the clipboard.
@@ -123,7 +125,7 @@ Good to know:
 
 ## Built to be safe with strange files
 
-A previewer opens whatever you point it at, including files from the internet. cosmic-previewer is written in Rust and treats every file as hostile:
+A previewer opens whatever you point it at, including files from the internet. cosmic-ext-previewer is written in Rust and treats every file as hostile:
 - Size, triangle, memory and time limits on every loader.
 - STEP files are converted in a separate helper process that is killed when you move on or it runs too long.
 - Archives inside 3MF and WOFF2 files are checked against zip bombs and decompression bombs.
@@ -132,7 +134,7 @@ A previewer opens whatever you point it at, including files from the internet. c
 
 ## Status
 
-Version 0.1: in daily use on Pop!_OS 24.04 with COSMIC, amd64. Bug reports with a sample file are very welcome.
+Version 0.2: in daily use on Pop!_OS 24.04 with the COSMIC™ desktop, amd64. Alt+Space quick preview is new and experimental. Bug reports with a sample file are very welcome.
 
 Not yet:
 - Panning a model, and zooming toward the pointer.

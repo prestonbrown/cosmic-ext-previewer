@@ -3,11 +3,11 @@
 //! `--thumbnail` for G-code, OBJ and PLY, run as a file manager runs it.
 
 use base64::Engine;
-use cosmic_previewer::thumbnail::{self, Kind};
+use cosmic_ext_previewer::thumbnail::{self, Kind};
 use std::path::Path;
 use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_cosmic-previewer");
+const BIN: &str = env!("CARGO_BIN_EXE_cosmic-ext-previewer");
 
 fn thumbnail(input: &Path, out: &Path, size: u32) -> std::process::Output {
     Command::new(BIN)

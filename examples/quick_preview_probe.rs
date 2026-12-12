@@ -5,7 +5,7 @@
 //!
 //! usage: cargo run --example quick_preview_probe
 
-use cosmic_previewer::quick_preview::{Desktop, FILES_APP_ID, wayland::WaylandDesktop};
+use cosmic_ext_previewer::quick_preview::{Desktop, FILES_APP_ID, wayland::WaylandDesktop};
 use std::time::Instant;
 
 fn main() {

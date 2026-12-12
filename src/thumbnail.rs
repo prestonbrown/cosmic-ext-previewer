@@ -19,7 +19,7 @@ pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 /// tessellate.
 pub const STEP_TIME_LIMIT: Duration = Duration::from_secs(8);
 /// Overrides both limits, in milliseconds. Meant for tests.
-pub const TIME_LIMIT_ENV: &str = "COSMIC_PREVIEWER_THUMBNAIL_TIMEOUT_MS";
+pub const TIME_LIMIT_ENV: &str = "COSMIC_EXT_PREVIEWER_THUMBNAIL_TIMEOUT_MS";
 /// How long a cancelled job may take to stop (a STEP helper is killed within
 /// 200 ms) before the process gives up on it and exits.
 const CANCEL_GRACE: Duration = Duration::from_millis(1500);
@@ -388,7 +388,7 @@ pub fn run(input: &str, output: &Path, size: u32) -> i32 {
     match thumbnail(&path, output, size, time_limit(&path)) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("cosmic-previewer: thumbnail of {}: {e}", path.display());
+            eprintln!("cosmic-ext-previewer: thumbnail of {}: {e}", path.display());
             1
         }
     }

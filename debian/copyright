@@ -1,10 +1,10 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: cosmic-previewer
+Upstream-Name: cosmic-ext-previewer
 Upstream-Contact: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
-Source: https://github.com/prestonbrown/cosmic-previewer
+Source: https://github.com/prestonbrown/cosmic-ext-previewer
 Comment: Third-party components built into the binary, and the licenses of the
  Rust crates linked into it, are described in THIRD-PARTY.md and
- THIRD-PARTY-LICENSES.md (installed under /usr/share/doc/cosmic-previewer/).
+ THIRD-PARTY-LICENSES.md (installed under /usr/share/doc/cosmic-ext-previewer/).
 
 Files: *
 Copyright: 2026 Preston Brown <7024735+prestonbrown@users.noreply.github.com>

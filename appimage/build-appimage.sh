@@ -16,8 +16,8 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$(realpath -m "${1:?usage: $0 <out-dir>}")
 ARCH=$(uname -m)
-APPID=io.github.prestonbrown.CosmicPreviewer
-NAME=cosmic-previewer
+APPID=io.github.prestonbrown.CosmicExtPreviewer
+NAME=cosmic-ext-previewer
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO/Cargo.toml" | head -1)
 BIN=${BIN:-$REPO/target/release/$NAME}
 LINUXDEPLOY=${LINUXDEPLOY:-linuxdeploy-$ARCH.AppImage}

@@ -1136,22 +1136,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "cosmic-freedesktop-icons"
-version = "0.4.0"
-source = "git+https://github.com/pop-os/freedesktop-icons#ab4c57b8e416c6af9297cb04d101889896fd9a92"
-dependencies = [
- "bstr",
- "btoi",
- "memchr",
- "memmap2",
- "thiserror 2.0.20",
- "tracing",
- "xdg",
-]
-
-[[package]]
-name = "cosmic-previewer"
-version = "0.1.0"
+name = "cosmic-ext-previewer"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -1192,6 +1178,20 @@ dependencies = [
  "woofwoof",
  "zbus",
  "zip",
+]
+
+[[package]]
+name = "cosmic-freedesktop-icons"
+version = "0.4.0"
+source = "git+https://github.com/pop-os/freedesktop-icons#ab4c57b8e416c6af9297cb04d101889896fd9a92"
+dependencies = [
+ "bstr",
+ "btoi",
+ "memchr",
+ "memmap2",
+ "thiserror 2.0.20",
+ "tracing",
+ "xdg",
 ]
 
 [[package]]

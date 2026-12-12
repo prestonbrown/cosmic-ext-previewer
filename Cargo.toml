@@ -1,10 +1,10 @@
 [package]
-name = "cosmic-previewer"
-version = "0.1.0"
+name = "cosmic-ext-previewer"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
-homepage = "https://github.com/prestonbrown/cosmic-previewer"
-repository = "https://github.com/prestonbrown/cosmic-previewer"
+homepage = "https://github.com/prestonbrown/cosmic-ext-previewer"
+repository = "https://github.com/prestonbrown/cosmic-ext-previewer"
 
 [features]
 default = ["pdf", "heic", "media"]
@@ -49,7 +49,7 @@ resvg = "0.45"
 # Pure-Rust JPEG XL decoder.
 jxl-oxide = { version = "0.12", default-features = false, features = ["image", "moxcms", "rayon"] }
 
-# Alt+Space quick look in COSMIC Files (`--quicklook`): focused-app check,
+# Alt+Space quick preview in COSMIC Files (`--quick-preview`): focused-app check,
 # clipboard read/restore and Ctrl+C injection over Wayland, plus the
 # shortcut-file editor.
 wayland-client = "0.31"

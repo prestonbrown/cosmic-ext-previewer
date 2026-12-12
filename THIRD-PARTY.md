@@ -1,6 +1,6 @@
 # Third-party components and licenses
 
-cosmic-previewer itself is GPL-3.0-only (`LICENSE`). This file lists what else is built
+cosmic-ext-previewer itself is GPL-3.0-only (`LICENSE`). This file lists what else is built
 into or shipped with it. The Rust crates are listed one by one, with their license texts,
 in `THIRD-PARTY-LICENSES.md` (regenerate with `scripts/gen-third-party.py`).
 
@@ -96,4 +96,4 @@ this is how it is met:
   source or by pointing `OCCT_INCLUDE_DIR` and `OCCT_LIB_DIR` at their own build
   (see `vendor/tridi-step/build.rs`), and the program uses the rebuilt helper.
 - **Notices.** This section, the LGPL text, and the exception are distributed with the
-  program (`/usr/share/doc/cosmic-previewer/` in the `.deb`).
+  program (`/usr/share/doc/cosmic-ext-previewer/` in the `.deb`).

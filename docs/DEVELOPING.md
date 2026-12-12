@@ -1,4 +1,4 @@
-# Developing cosmic-previewer
+# Developing cosmic-ext-previewer
 
 Build options, packaging, the thumbnailer and the D-Bus interface. For what the app does and how to install it, see the [README](../README.md).
 
@@ -20,7 +20,7 @@ cargo build --release --no-default-features
 
 | Feature | Adds | Library |
 |---------|------|---------|
-| `pdf` | PDF viewer (page turn + zoom; zoomed pages grow past the window and scroll) | **Bundled**: a pinned [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) build (Apache-2.0/BSD) is downloaded at build time, embedded in the executable, and extracted to `~/.cache/cosmic-previewer/` at runtime — no system libpdfium needed |
+| `pdf` | PDF viewer (page turn + zoom; zoomed pages grow past the window and scroll) | **Bundled**: a pinned [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) build (Apache-2.0/BSD) is downloaded at build time, embedded in the executable, and extracted to `~/.cache/cosmic-ext-previewer/` at runtime — no system libpdfium needed |
 | `step-occt` (**off by default**) | STEP (`.step`, `.stp`) 3D geometry, assembly placements applied | OpenCASCADE, run in a killable helper process (crate `tridi-step`). Uses a system OpenCASCADE ≥ 7.6 if found, otherwise compiles OpenCASCADE 7.8 from source on the first build (about 15 minutes; needs `cmake` and a C++ compiler; Linux only) |
 | `heic` | HEIC/HEIF image decode | System `libheif` ≥ 1.17 (e.g. `libheif-dev` on Debian/Ubuntu, `libheif` on Arch) |
 | `media` | Video and audio playback: frames scaled to fit, album art or a tag card for audio, play/pause and ±5 s seek, position / duration | System GStreamer ≥ 1.20 (`libgstreamer1.0-dev` and `libgstreamer-plugins-base1.0-dev` to build; `gstreamer1.0-plugins-base` plus `-good` at runtime, `-bad`/`-libav` for more codecs) |
@@ -126,13 +126,13 @@ in `text.rs`. Viewers are registered before `TextViewer` so `.md` and `.csv` win
 
 ## Thumbnails in the file manager
 
-`cosmic-previewer --thumbnail <input> <output.png> <size>` draws one still image with no
+`cosmic-ext-previewer --thumbnail <input> <output.png> <size>` draws one still image with no
 window, no D-Bus and no GPU, writes a PNG of at most `size` x `size` pixels, and exits 0. On
 any failure (unreadable file, over a limit, over the time limit) it exits non-zero and writes
 nothing, so the file manager records a failure and does not retry. `<input>` is a path or a
 `file://` URI.
 
-The `.deb` installs `/usr/share/thumbnailers/io.github.prestonbrown.CosmicPreviewer.thumbnailer`
+The `.deb` installs `/usr/share/thumbnailers/io.github.prestonbrown.CosmicExtPreviewer.thumbnailer`
 (freedesktop thumbnailer spec), which COSMIC Files and Nautilus read, so these show as
 thumbnails in the grid and the details pane:
 
@@ -168,13 +168,13 @@ Notes:
   plugins the host has decide what plays. A file the host cannot decode (or
   a missing plugin) shows the info card with the reason in a "No preview" row.
   Slim builds (`--no-default-features`) show video and audio as an info card.
-- On a host with no audio server, set `COSMIC_PREVIEWER_AUDIO_SINK=fakesink`
+- On a host with no audio server, set `COSMIC_EXT_PREVIEWER_AUDIO_SINK=fakesink`
   (any GStreamer sink element name works) so playback still runs, silently.
 
 - The first `pdf`-enabled build downloads the ~4 MB pdfium archive (cached
   under `target/`; checksum-verified against the pinned release) and needs
   `curl` or `wget` plus `tar`. For offline builds, point
-  `COSMIC_PREVIEWER_PDFIUM_BLOB` at a local `libpdfium.so` / `pdfium.dll` /
+  `COSMIC_EXT_PREVIEWER_PDFIUM_BLOB` at a local `libpdfium.so` / `pdfium.dll` /
   `libpdfium.dylib` and rebuild.
 - Targets without a prebuilt pdfium artifact warn at build time and fall
   back to binding a system libpdfium at runtime, if present.
@@ -185,7 +185,7 @@ A Debian-native packaging lives in `debian/`; build and install a `.deb` locally
 
 ```
 just package
-sudo apt install ../cosmic-previewer_0.1.0_amd64.deb
+sudo apt install ../cosmic-ext-previewer_0.1.0_amd64.deb
 ```
 
 - The package is self-contained for PDFs: the pdfium library is embedded in
@@ -195,15 +195,15 @@ sudo apt install ../cosmic-previewer_0.1.0_amd64.deb
   play out of the box.
 - The first package build needs network access (cargo vendor for the git
   dependencies plus the pdfium blob download); both are cached afterwards.
-  For fully offline builds set `COSMIC_PREVIEWER_PDFIUM_BLOB` — see
+  For fully offline builds set `COSMIC_EXT_PREVIEWER_PDFIUM_BLOB` — see
   `debian/README.source`.
 - Installing registers the `.desktop` file's MIME associations (adds
-  "Cosmic Previewer" to Open With menus for those formats) but does not
+  "Previewer" to Open With menus for those formats) but does not
   change any default application associations.
 
 ### Flatpak
 
-The manifest is `flatpak/io.github.prestonbrown.CosmicPreviewer.yml`: the freedesktop 25.08
+The manifest is `flatpak/io.github.prestonbrown.CosmicExtPreviewer.yml`: the freedesktop 25.08
 runtime with the COSMIC base app and the rust-stable SDK extension, like the apps in
 pop-os/cosmic-flatpak. libheif and GStreamer come from the runtime; OpenCASCADE is built from the
 occt-sys crate and the pinned pdfium archive is a module source, so the build is offline.
@@ -211,9 +211,9 @@ occt-sys crate and the pinned pdfium archive is a module source, so the build is
 ```
 flatpak install --user flathub org.flatpak.Builder
 flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean \
-  --repo=flatpak/repo flatpak/build-dir flatpak/io.github.prestonbrown.CosmicPreviewer.yml
+  --repo=flatpak/repo flatpak/build-dir flatpak/io.github.prestonbrown.CosmicExtPreviewer.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak/repo cosmic-previewer-0.1.0-x86_64.flatpak io.github.prestonbrown.CosmicPreviewer
+  flatpak/repo cosmic-ext-previewer-0.1.0-x86_64.flatpak io.github.prestonbrown.CosmicExtPreviewer
 ```
 
 - After changing `Cargo.lock`, regenerate `flatpak/cargo-sources.json` with
@@ -249,21 +249,21 @@ LINUXDEPLOY=/path/to/linuxdeploy-x86_64.AppImage appimage/build-appimage.sh dist
 ## D-Bus interface
 
 The `.deb` ships a D-Bus session-service activation file
-(`/usr/share/dbus-1/services/io.github.prestonbrown.CosmicPreviewer.service`), so
+(`/usr/share/dbus-1/services/io.github.prestonbrown.CosmicExtPreviewer.service`), so
 the session bus starts the previewer on demand — no process runs until the
 first call.
 
 | What | Name |
 |------|------|
-| Bus name | `io.github.prestonbrown.CosmicPreviewer` |
-| Interface | `io.github.prestonbrown.CosmicPreviewer1` |
-| Object path | `/io/github/prestonbrown/CosmicPreviewer` |
-| Service entry | `cosmic-previewer --dbus-service` |
+| Bus name | `io.github.prestonbrown.CosmicExtPreviewer` |
+| Interface | `io.github.prestonbrown.CosmicExtPreviewer1` |
+| Object path | `/io/github/prestonbrown/CosmicExtPreviewer` |
+| Service entry | `cosmic-ext-previewer --dbus-service` |
 
 `--dbus-service` is a mode flag (parsed before any positional path): the
 binary owns the bus name and shows no window until the first `ShowFile`.
 Closing the window in service mode emits `Closed` and exits 0; the bus
-re-activates the service on the next call. Running `cosmic-previewer <file>`
+re-activates the service on the next call. Running `cosmic-ext-previewer <file>`
 directly bypasses D-Bus entirely (standalone mode, same viewers/keys).
 
 Methods (all on the interface above):
@@ -283,9 +283,9 @@ Signals (emitted by the service):
 Quick try with gdbus:
 
 ```
-gdbus call --session --dest io.github.prestonbrown.CosmicPreviewer \
-  --object-path /io/github/prestonbrown/CosmicPreviewer \
-  --method io.github.prestonbrown.CosmicPreviewer1.ShowFile '"file:///path/to/pic.png"' '""'
+gdbus call --session --dest io.github.prestonbrown.CosmicExtPreviewer \
+  --object-path /io/github/prestonbrown/CosmicExtPreviewer \
+  --method io.github.prestonbrown.CosmicExtPreviewer1.ShowFile '"file:///path/to/pic.png"' '""'
 ```
 
 ### Contract harness
@@ -303,13 +303,13 @@ anything else is a contract failure with a nonzero exit.
 
 ## Quick preview (Alt+Space in COSMIC Files)
 
-`cosmic-previewer --quick-preview` previews the file selected in COSMIC Files. COSMIC Files
+`cosmic-ext-previewer --quick-preview` previews the file selected in COSMIC Files. COSMIC Files
 has no API for its selection, so the mode borrows the clipboard. All of it lives in
 `src/quick_preview/`.
 
-1. **Toggle.** Call `Close` on `io.github.prestonbrown.CosmicPreviewer.QuickPreview`
-   (interface `io.github.prestonbrown.CosmicPreviewer.QuickPreview1`, path
-   `/io/github/prestonbrown/CosmicPreviewer/QuickPreview`). If a quick preview window owns the
+1. **Toggle.** Call `Close` on `io.github.prestonbrown.CosmicExtPreviewer.QuickPreview`
+   (interface `io.github.prestonbrown.CosmicExtPreviewer.QuickPreview1`, path
+   `/io/github/prestonbrown/CosmicExtPreviewer/QuickPreview`). If a quick preview window owns the
    name, it closes and this process exits.
 2. **Focus check.** If the activated toplevel is not `com.system76.CosmicFiles`, exit 0
    having touched nothing. This waits for cosmic-comp's next refresh, which it runs at
@@ -318,7 +318,7 @@ has no API for its selection, so the mode borrows the clipboard. All of it lives
 4. **Ctrl+C** through a virtual keyboard with a two-key keymap.
 5. **Read the copy.** Wait up to 1 s for the new selection, read `text/uri-list` (else
    `text/plain`), take the first path. A path that does not exist opens nothing.
-6. **Restore.** Hand the saved types to a detached `cosmic-previewer --hold-clipboard`,
+6. **Restore.** Hand the saved types to a detached `cosmic-ext-previewer --hold-clipboard`,
    which owns the clipboard until something else is copied. An empty clipboard, a
    password-manager secret (`x-kde-passwordManagerHint`) or over 32 MB is cleared instead.
    If Files never answered Ctrl+C, nothing changed and nothing is restored.
@@ -353,7 +353,7 @@ Shortcut install:
 Trace a run with timestamps:
 
 ```
-COSMIC_PREVIEWER_TRACE=1 cosmic-previewer --quick-preview
+COSMIC_EXT_PREVIEWER_TRACE=1 cosmic-ext-previewer --quick-preview
 ```
 
 `cargo run --example quick_preview_probe` prints what quick preview sees (focused app_id, every
@@ -363,7 +363,7 @@ toplevel, the clipboard's types) without touching anything.
 
 Needs a real COSMIC session; cosmic-comp can't run nested.
 
-1. `cargo build --release`, then `./target/release/cosmic-previewer --install-shortcut`.
+1. `cargo build --release`, then `./target/release/cosmic-ext-previewer --install-shortcut`.
 2. Copy some text in another app. In COSMIC Files select a file (one with a space in its
    name too), press Alt+Space: the preview opens.
 3. Press Alt+Space again: it closes. Open it again and close with Space, then Esc.
@@ -371,4 +371,4 @@ Needs a real COSMIC session; cosmic-comp can't run nested.
    nothing new either.
 5. Select several files: the first one opens. Select nothing: nothing opens.
 6. Press Alt+Space in a terminal: nothing happens (no `^C`).
-7. `./target/release/cosmic-previewer --remove-shortcut`.
+7. `./target/release/cosmic-ext-previewer --remove-shortcut`.

@@ -1071,7 +1071,7 @@ impl Application for App {
                 if let Cmd::ShowFile { parent_handle, .. } = &cmd {
                     // parent_handle is reserved for window parenting (v1:
                     // informational only).
-                    eprintln!("cosmic-previewer: ShowFile parent={parent_handle}");
+                    eprintln!("cosmic-ext-previewer: ShowFile parent={parent_handle}");
                 }
                 match dbus::step(&mut self.dbus_showing, cmd) {
                     Out::OpenOrReplace(uri) => self.dbus_open(&uri),
@@ -1291,7 +1291,7 @@ impl App {
     /// run the normal open flow.
     fn dbus_open(&mut self, uri: &str) -> Task<Message> {
         let Some(path) = dbus::uri_to_path(uri) else {
-            eprintln!("cosmic-previewer: ignoring non-file uri {uri:?}");
+            eprintln!("cosmic-ext-previewer: ignoring non-file uri {uri:?}");
             return Task::none();
         };
         // Headless-safe: window creation failures surface as events, not
@@ -2048,8 +2048,8 @@ mod tests {
             window_title(Some(Path::new("/tmp/pics/colorful.png"))),
             "colorful.png"
         );
-        assert_eq!(window_title(None), "cosmic-previewer");
-        assert_eq!(window_title(Some(Path::new("/"))), "cosmic-previewer");
+        assert_eq!(window_title(None), "cosmic-ext-previewer");
+        assert_eq!(window_title(Some(Path::new("/"))), "cosmic-ext-previewer");
     }
 
     /// The service window must mirror the standalone window: same size,
@@ -2221,7 +2221,7 @@ mod tests {
         #[cfg(target_os = "linux")]
         assert_eq!(
             settings.platform_specific.application_id,
-            "io.github.prestonbrown.CosmicPreviewer"
+            "io.github.prestonbrown.CosmicExtPreviewer"
         );
     }
 }

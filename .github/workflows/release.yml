@@ -9,8 +9,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  APP_ID: io.github.prestonbrown.CosmicPreviewer
-  APP_NAME: cosmic-previewer
+  APP_ID: io.github.prestonbrown.CosmicExtPreviewer
+  APP_NAME: cosmic-ext-previewer
 
 jobs:
   deb:

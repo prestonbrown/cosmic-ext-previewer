@@ -11,7 +11,7 @@
 //!
 //! usage: cargo run --release --example mesh_bench -- <files...>
 
-use cosmic_previewer::viewers::mesh::{Camera, State, loader, normals, parse, raster};
+use cosmic_ext_previewer::viewers::mesh::{Camera, State, loader, normals, parse, raster};
 use std::path::Path;
 use std::time::Instant;
 
@@ -29,7 +29,7 @@ fn main() {
             Ok(mesh) => {
                 let load = t.elapsed();
                 let norm = mesh.normalized();
-                let home = cosmic_previewer::viewers::mesh::fit_camera(&norm);
+                let home = cosmic_ext_previewer::viewers::mesh::fit_camera(&norm);
                 let mut cam = home;
                 // MESH_VIEW="yaw,pitch,dist" overrides the default view.
                 if let Ok(v) = std::env::var("MESH_VIEW") {
@@ -52,7 +52,7 @@ fn main() {
                 // Pixels that change when the triangle order is reversed: z-fighting
                 // between coincident faces shows up here, a correct depth test
                 // gives zero.
-                let flipped = cosmic_previewer::viewers::mesh::Mesh {
+                let flipped = cosmic_ext_previewer::viewers::mesh::Mesh {
                     tris: norm.tris.iter().rev().copied().collect(),
                 };
                 let (_, _, other) = raster::render_mesh(&flipped, &cam, (900.0, 700.0), false);

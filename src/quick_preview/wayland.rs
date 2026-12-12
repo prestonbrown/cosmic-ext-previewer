@@ -456,7 +456,7 @@ impl Desktop for WaylandDesktop {
     }
 }
 
-/// Start `cosmic-previewer --hold-clipboard` in its own process group (so
+/// Start `cosmic-ext-previewer --hold-clipboard` in its own process group (so
 /// it outlives the preview) and hand it the saved types on stdin.
 fn spawn_holder(types: &[clipboard::Held]) -> Result<(), String> {
     use std::io::Write;

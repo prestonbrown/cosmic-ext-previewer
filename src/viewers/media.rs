@@ -19,7 +19,7 @@ pub const SEEK_STEP_SECS: i64 = 5;
 
 /// Environment variable naming a GStreamer element (e.g. `fakesink`) to use
 /// instead of the default audio sink, for hosts without an audio server.
-pub const AUDIO_SINK_ENV: &str = "COSMIC_PREVIEWER_AUDIO_SINK";
+pub const AUDIO_SINK_ENV: &str = "COSMIC_EXT_PREVIEWER_AUDIO_SINK";
 
 pub struct MediaViewer;
 

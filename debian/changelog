@@ -1,4 +1,14 @@
-cosmic-previewer (0.1.0) unstable; urgency=medium
+cosmic-ext-previewer (0.2.0) unstable; urgency=medium
+
+  * Renamed from cosmic-previewer, following the COSMIC trademark policy.
+  * Alt+Space quick preview in COSMIC Files (experimental).
+  * G-code, OBJ, PLY, SVG, camera RAW, animated WebP and APNG, AVIF,
+    JPEG XL, Markdown, syntax highlighting, CSV tables and archive listings.
+  * Flatpak and AppImage builds.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sat, 12 Dec 2026 13:10:00 -0500
+
+cosmic-ext-previewer (0.1.0) unstable; urgency=medium
 
   * Initial release.
 

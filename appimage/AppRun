@@ -3,7 +3,7 @@
 # Entry point of the AppImage: points GStreamer and libheif at the plugins
 # bundled in the AppDir, never the host's, then runs the previewer.
 HERE=$(dirname "$(readlink -f "$0")")
-NAME=cosmic-previewer
+NAME=cosmic-ext-previewer
 
 export GST_PLUGIN_SYSTEM_PATH_1_0="$HERE/usr/lib/gstreamer-1.0"
 unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0

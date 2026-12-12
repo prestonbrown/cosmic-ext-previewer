@@ -3,7 +3,7 @@
 #[macro_export]
 macro_rules! app_id {
     () => {
-        "io.github.prestonbrown.CosmicPreviewer"
+        "io.github.prestonbrown.CosmicExtPreviewer"
     };
 }
 
@@ -11,7 +11,7 @@ macro_rules! app_id {
 #[macro_export]
 macro_rules! bin_name {
     () => {
-        "cosmic-previewer"
+        "cosmic-ext-previewer"
     };
 }
 
@@ -115,7 +115,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = match parse_args(std::env::args()) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("cosmic-previewer: {e}");
+            eprintln!("cosmic-ext-previewer: {e}");
             std::process::exit(1);
         }
     };
@@ -134,7 +134,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         Args::HoldClipboard => match quick_preview::hold_clipboard() {
             Ok(()) => std::process::exit(0),
             Err(e) => {
-                eprintln!("cosmic-previewer: {e}");
+                eprintln!("cosmic-ext-previewer: {e}");
                 std::process::exit(1);
             }
         },
@@ -191,7 +191,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn edit_shortcut(install: bool) -> i32 {
     use quick_preview::shortcut;
     let Some(path) = shortcut::custom_path() else {
-        eprintln!("cosmic-previewer: no home directory");
+        eprintln!("cosmic-ext-previewer: no home directory");
         return 1;
     };
     let result = if install {
@@ -199,7 +199,7 @@ fn edit_shortcut(install: bool) -> i32 {
         let command = match exe {
             Ok(exe) => shortcut::quick_preview_command(&exe),
             Err(e) => {
-                eprintln!("cosmic-previewer: cannot find this executable: {e}");
+                eprintln!("cosmic-ext-previewer: cannot find this executable: {e}");
                 return 1;
             }
         };
@@ -212,7 +212,7 @@ fn edit_shortcut(install: bool) -> i32 {
     };
     match (install, result) {
         (_, Err(e)) => {
-            eprintln!("cosmic-previewer: {e}");
+            eprintln!("cosmic-ext-previewer: {e}");
             return 1;
         }
         (true, Ok(true)) => {
@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn parse_args_takes_first_path() {
-        let args = ["cosmic-previewer".into(), "/tmp/a.txt".into()];
+        let args = ["cosmic-ext-previewer".into(), "/tmp/a.txt".into()];
         assert_eq!(
             parse_args(args).unwrap(),
             Args::Standalone(PathBuf::from("/tmp/a.txt"))
@@ -241,13 +241,13 @@ mod tests {
 
     #[test]
     fn parse_args_rejects_unknown_flag() {
-        let args = ["cosmic-previewer".into(), "--bogus".into()];
+        let args = ["cosmic-ext-previewer".into(), "--bogus".into()];
         assert!(parse_args(args).unwrap_err().contains("--bogus"));
     }
 
     #[test]
     fn parse_args_no_file() {
-        let args = ["cosmic-previewer".into()];
+        let args = ["cosmic-ext-previewer".into()];
         assert_eq!(parse_args(args).unwrap_err(), "no file given");
     }
 
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn parse_args_dbus_service_flag() {
-        let args = ["cosmic-previewer".into(), "--dbus-service".into()];
+        let args = ["cosmic-ext-previewer".into(), "--dbus-service".into()];
         assert_eq!(parse_args(args).unwrap(), Args::Service);
     }
 
@@ -275,7 +275,7 @@ mod tests {
             ("--remove-shortcut", Args::RemoveShortcut),
             ("--hold-clipboard", Args::HoldClipboard),
         ] {
-            let args = ["cosmic-previewer".to_string(), flag.to_string()];
+            let args = ["cosmic-ext-previewer".to_string(), flag.to_string()];
             assert_eq!(parse_args(args).unwrap(), want, "{flag}");
         }
     }
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn parse_args_thumbnail_mode() {
         let args = [
-            "cosmic-previewer",
+            "cosmic-ext-previewer",
             "--thumbnail",
             "/a/b.stl",
             "/tmp/o.png",

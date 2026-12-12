@@ -1,4 +1,4 @@
-id: io.github.prestonbrown.CosmicPreviewer
+id: io.github.prestonbrown.CosmicExtPreviewer
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 base: com.system76.Cosmic.BaseApp
@@ -6,7 +6,7 @@ base-version: stable
 sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-command: cosmic-previewer
+command: cosmic-ext-previewer
 
 finish-args:
   - --share=ipc
@@ -23,22 +23,22 @@ finish-args:
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:
-    CARGO_HOME: /run/build/cosmic-previewer/cargo
+    CARGO_HOME: /run/build/cosmic-ext-previewer/cargo
     CARGO_NET_OFFLINE: 'true'
     # OpenCASCADE from the occt-sys crate, linked statically into the STEP helper.
     TRIDI_OCCT: bundled
 
 modules:
-  - name: cosmic-previewer
+  - name: cosmic-ext-previewer
     buildsystem: simple
     build-options:
       env:
-        COSMIC_PREVIEWER_PDFIUM_BLOB: /run/build/cosmic-previewer/pdfium/lib/libpdfium.so
+        COSMIC_EXT_PREVIEWER_PDFIUM_BLOB: /run/build/cosmic-ext-previewer/pdfium/lib/libpdfium.so
     # FLATPAK_ID is the app ID above; NAME is the binary and the res/ file stem.
     build-commands:
       - cargo build --release --offline --locked --features step-occt
       - |
-        NAME=cosmic-previewer
+        NAME=cosmic-ext-previewer
         install -Dm0755 target/release/$NAME /app/bin/$NAME
         install -Dm0644 res/$FLATPAK_ID.desktop /app/share/applications/$FLATPAK_ID.desktop
         install -Dm0644 res/$FLATPAK_ID.xml /app/share/mime/packages/$FLATPAK_ID.xml

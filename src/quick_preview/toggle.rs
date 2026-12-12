@@ -10,14 +10,14 @@ use zbus::interface;
 pub const BUS_NAME: &str = concat!(crate::app_id!(), ".QuickPreview");
 pub const INTERFACE_NAME: &str = concat!(crate::app_id!(), ".QuickPreview1");
 /// [`crate::APP_ID`] as a path (a test keeps the two in step).
-pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer/QuickPreview";
+pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicExtPreviewer/QuickPreview";
 
 pub struct QuickPreviewInterface {
     tx: mpsc::Sender<()>,
 }
 
 // zbus needs a literal here; a test checks it matches INTERFACE_NAME.
-#[interface(name = "io.github.prestonbrown.CosmicPreviewer.QuickPreview1")]
+#[interface(name = "io.github.prestonbrown.CosmicExtPreviewer.QuickPreview1")]
 impl QuickPreviewInterface {
     /// Close the quick preview window.
     async fn close(&self) {
@@ -96,9 +96,9 @@ pub fn subscription() -> cosmic::iced::Subscription<crate::app::Message> {
                         Ok(false) => {
                             let _ = output.send(Message::Close).await;
                         }
-                        Err(e) => eprintln!("cosmic-previewer: quick preview toggle: {e}"),
+                        Err(e) => eprintln!("cosmic-ext-previewer: quick preview toggle: {e}"),
                     },
-                    Err(e) => eprintln!("cosmic-previewer: quick preview toggle: {e}"),
+                    Err(e) => eprintln!("cosmic-ext-previewer: quick preview toggle: {e}"),
                 }
                 // Keep the connection, and with it the name, until the app exits.
                 let _conn = conn;

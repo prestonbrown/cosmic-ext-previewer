@@ -19,9 +19,9 @@ use zbus::match_rule::MatchRule;
 use zbus::message::Type;
 use zbus::{Proxy, connection};
 
-const BUS_NAME: &str = "io.github.prestonbrown.CosmicPreviewer";
-const INTERFACE_NAME: &str = "io.github.prestonbrown.CosmicPreviewer1";
-const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer";
+const BUS_NAME: &str = "io.github.prestonbrown.CosmicExtPreviewer";
+const INTERFACE_NAME: &str = "io.github.prestonbrown.CosmicExtPreviewer1";
+const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicExtPreviewer";
 
 /// The provisioned resource; a missing one fails the test with the reason.
 fn required<T>(what: &str, provisioned: Result<T, String>) -> T {
@@ -71,7 +71,7 @@ impl Service {
     fn spawn(display: &str, bus: &PrivateBus) -> Service {
         // Scrub the caller's session so the daemon can only see the private
         // bus and the private Xvfb display.
-        let child = Command::new(env!("CARGO_BIN_EXE_cosmic-previewer"))
+        let child = Command::new(env!("CARGO_BIN_EXE_cosmic-ext-previewer"))
             .arg("--dbus-service")
             .env("DISPLAY", display)
             .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
@@ -81,7 +81,7 @@ impl Service {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .expect("spawn cosmic-previewer --dbus-service");
+            .expect("spawn cosmic-ext-previewer --dbus-service");
         Service(child)
     }
 
