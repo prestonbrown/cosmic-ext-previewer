@@ -53,15 +53,14 @@ install -m0644 "$MULTIARCH/libheif/plugins/libheif-libde265.so" \
 install -Dm0644 "$REPO/res/$APPID.xml" "$APPDIR/usr/share/mime/packages/$APPID.xml"
 install -Dm0644 "$REPO/flatpak/$APPID.metainfo.xml" "$APPDIR/usr/share/metainfo/$APPID.appdata.xml"
 install -Dm0644 -t "$APPDIR/usr/share/licenses/$NAME" "$REPO/LICENSE" "$REPO/THIRD-PARTY.md"
-sed "s|^Icon=.*|Icon=$APPID|" "$REPO/res/$APPID.desktop" >"$WORK/$APPID.desktop"
 
 "$LINUXDEPLOY" --appdir "$APPDIR" \
   --executable "$APPDIR/usr/bin/$NAME" \
   --deploy-deps-only "$APPDIR/usr/lib/gstreamer-1.0" \
   --deploy-deps-only "$APPDIR/usr/lib/gstreamer1.0/gstreamer-1.0" \
   --deploy-deps-only "$APPDIR/usr/lib/libheif/plugins" \
-  --desktop-file "$WORK/$APPID.desktop" \
-  --icon-file "$REPO/appimage/$APPID.svg" \
+  --desktop-file "$REPO/res/$APPID.desktop" \
+  --icon-file "$REPO/res/$APPID.svg" \
   --custom-apprun "$REPO/appimage/AppRun"
 
 mkdir -p "$OUT"
