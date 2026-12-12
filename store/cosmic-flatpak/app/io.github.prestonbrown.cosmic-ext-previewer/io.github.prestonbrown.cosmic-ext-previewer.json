@@ -1,6 +1,6 @@
 {
   "x-note": "Candidate for pop-os/cosmic-flatpak only. This manifest was written with AI help, which cosmic-flatpak permits for an author's own app manifest and Flathub does not. Delete this key before submitting.",
-  "id": "io.github.prestonbrown.CosmicExtPreviewer",
+  "id": "io.github.prestonbrown.cosmic-ext-previewer",
   "runtime": "org.freedesktop.Platform",
   "runtime-version": "25.08",
   "base": "com.system76.Cosmic.BaseApp",

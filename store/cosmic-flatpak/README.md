@@ -4,7 +4,7 @@
 checklist allows that for the author's own app source and manifest. Flathub does not allow
 AI-generated or AI-assisted content in manifests, so don't submit this one there.
 
-- `app/io.github.prestonbrown.CosmicExtPreviewer/` uses the repo's layout: `<id>/<id>.json` plus
+- `app/io.github.prestonbrown.cosmic-ext-previewer/` uses the repo's layout: `<id>/<id>.json` plus
   `cargo-sources.json`.
 - The source is the git repo, pinned by tag and commit, as about half of the existing entries do.
   `COMMIT_OF_v0.2.0` is a placeholder: put in the commit hash of the v0.2.0 tag.
