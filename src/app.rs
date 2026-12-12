@@ -211,20 +211,34 @@ fn pdf_viewer(
     result: Result<(u32, u32, u32, Vec<u8>), String>,
 ) -> ActiveViewer {
     match result {
-        Ok((pages, w, h, rgba)) => ActiveViewer::Pdf {
-            path,
-            pages,
-            page: 0,
-            scale: 1.0,
-            fit,
-            dims: image::Dimensions {
-                width: w,
-                height: h,
-            },
-            loaded: Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba)),
-            loading: false,
-        },
+        Ok((pages, w, h, rgba)) => {
+            let (w, h, rgba) = shown_page(fit, 1.0, w, h, rgba);
+            ActiveViewer::Pdf {
+                path,
+                pages,
+                page: 0,
+                scale: 1.0,
+                fit,
+                dims: image::Dimensions {
+                    width: w,
+                    height: h,
+                },
+                loaded: Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba)),
+                loading: false,
+            }
+        }
         Err(reason) => ActiveViewer::Info(info::load_failed(&path, reason)),
+    }
+}
+
+/// The pixels to show for a rendered page: a width fit at scale 1.0 drops
+/// the blank side margins so the text fills the window.
+#[cfg(feature = "pdf")]
+fn shown_page(fit: pdf::Fit, scale: f32, w: u32, h: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
+    if fit == pdf::Fit::Width && (scale - 1.0).abs() <= f32::EPSILON {
+        pdf::trim_side_margins(w, h, rgba)
+    } else {
+        (w, h, rgba)
     }
 }
 
@@ -1115,6 +1129,7 @@ impl Application for App {
                             ..
                         } = &mut self.active
                         {
+                            let (w, h, rgba) = shown_page(*fit, *scale, w, h, rgba);
                             *loaded = Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba));
                             *dims = image::Dimensions {
                                 width: w,
@@ -1191,8 +1206,12 @@ impl Application for App {
                             *loading = true;
                             return pdf_render_async(p, pg, 1.0);
                         }
+                        // Re-rendered: the width fit shows the page with
+                        // its side margins trimmed.
                         *fit = fit.toggled();
-                        return scroll_pdf_to_top();
+                        *loading = true;
+                        let (p, pg) = (path.clone(), *page);
+                        return Task::batch([pdf_render_async(p, pg, 1.0), scroll_pdf_to_top()]);
                     }
                     Task::none()
                 }

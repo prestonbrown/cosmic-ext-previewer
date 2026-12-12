@@ -179,9 +179,91 @@ pub fn render_page(path: &Path, page: u32, scale: f32) -> Result<(u32, u32, Vec<
     Ok((rgba.width(), rgba.height(), rgba.into_raw()))
 }
 
+/// Columns kept on each side of the ink when trimming page margins.
+pub const MARGIN_KEEP_PX: u32 = 8;
+
+/// `rgba` (a `w`×`h` page) with its blank left and right margins cut down to
+/// `MARGIN_KEEP_PX`, so a width fit spends the window on the text. A blank
+/// page comes back unchanged.
+pub fn trim_side_margins(w: u32, h: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
+    let (wu, hu) = (w as usize, h as usize);
+    if rgba.len() != wu * hu * 4 {
+        return (w, h, rgba);
+    }
+    let blank_column = |x: usize| {
+        (0..hu).all(|y| {
+            let i = (y * wu + x) * 4;
+            rgba[i..i + 3].iter().all(|&c| c >= 0xF0)
+        })
+    };
+    let Some(first) = (0..wu).find(|&x| !blank_column(x)) else {
+        return (w, h, rgba);
+    };
+    let last = (0..wu).rev().find(|&x| !blank_column(x)).unwrap_or(first);
+    let keep = MARGIN_KEEP_PX as usize;
+    let (left, right) = (first.saturating_sub(keep), (last + 1 + keep).min(wu));
+    if left == 0 && right == wu {
+        return (w, h, rgba);
+    }
+    let new_w = right - left;
+    let mut out = Vec::with_capacity(new_w * hu * 4);
+    for y in 0..hu {
+        out.extend_from_slice(&rgba[(y * wu + left) * 4..(y * wu + right) * 4]);
+    }
+    (new_w as u32, h, out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `w`×`h` white page with black pixels in columns `ink`.
+    fn page(w: u32, h: u32, ink: std::ops::Range<u32>) -> Vec<u8> {
+        let mut px = vec![0xFF; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in ink.clone() {
+                let i = ((y * w + x) * 4) as usize;
+                px[i..i + 3].fill(0);
+            }
+        }
+        px
+    }
+
+    #[test]
+    fn trimming_keeps_the_ink_and_a_little_margin() {
+        let (w, h, px) = trim_side_margins(100, 4, page(100, 4, 30..60));
+        assert_eq!((w, h), (30 + 2 * MARGIN_KEEP_PX, 4));
+        assert_eq!(px.len(), (w * h * 4) as usize);
+        // The ink starts MARGIN_KEEP_PX in on every row.
+        for y in 0..h {
+            let row = &px[(y * w * 4) as usize..((y + 1) * w * 4) as usize];
+            let first_ink = row.chunks(4).position(|p| p[0] == 0).unwrap();
+            assert_eq!(first_ink as u32, MARGIN_KEEP_PX);
+        }
+    }
+
+    #[test]
+    fn trimming_stops_at_the_page_edge() {
+        let (w, _, _) = trim_side_margins(100, 2, page(100, 2, 2..97));
+        assert_eq!(w, 100);
+        let (w, _, _) = trim_side_margins(100, 2, page(100, 2, 0..50));
+        assert_eq!(w, 50 + MARGIN_KEEP_PX);
+    }
+
+    #[test]
+    fn a_blank_page_is_not_trimmed() {
+        let (w, h, px) = trim_side_margins(40, 3, page(40, 3, 0..0));
+        assert_eq!((w, h, px.len()), (40, 3, 40 * 3 * 4));
+    }
+
+    #[test]
+    fn light_grey_counts_as_margin_and_darker_as_ink() {
+        let mut px = page(20, 1, 0..0);
+        px[5 * 4..5 * 4 + 3].fill(0xF0);
+        px[12 * 4..12 * 4 + 3].fill(0xEF);
+        let (w, _, _) = trim_side_margins(20, 1, px);
+        assert_eq!(w, (12 + 1 + MARGIN_KEEP_PX).min(20) - (12 - MARGIN_KEEP_PX));
+    }
 
     /// Builds a minimal valid one-page PDF, computing the xref table's byte
     /// offsets from the objects as they are written (robust against edits).
