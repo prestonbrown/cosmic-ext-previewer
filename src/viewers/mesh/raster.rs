@@ -331,10 +331,9 @@ mod tests {
         let start = std::time::Instant::now();
         let (w, h, buf) = render_mesh(&mesh, &cam, (900.0, 700.0), false);
         let took = start.elapsed();
-        assert!(
-            took < std::time::Duration::from_millis(300),
-            "took {took:?}"
-        );
+        // Loose enough for a loaded CI runner; drawing at full size takes
+        // far longer, and the size check below catches that exactly.
+        assert!(took < std::time::Duration::from_secs(3), "took {took:?}");
         // Smaller, with the window's shape, so the view scales it back up.
         assert!(w < 900 && h < 700, "{w}x{h}");
         assert!(
