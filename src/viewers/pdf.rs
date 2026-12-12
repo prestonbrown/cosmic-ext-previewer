@@ -9,6 +9,25 @@ pub struct PdfViewer;
 pub const MIN_SCALE: f32 = 0.5;
 pub const MAX_SCALE: f32 = 4.0;
 
+/// How a page at scale 1.0 fills the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    /// The whole page in view.
+    Page,
+    /// The page as wide as the window, scrolling down its length.
+    Width,
+}
+
+impl Fit {
+    /// The other fit, for the `f` key.
+    pub fn toggled(self) -> Fit {
+        match self {
+            Fit::Page => Fit::Width,
+            Fit::Width => Fit::Page,
+        }
+    }
+}
+
 /// The pdfium shared library embedded at compile time by build.rs (pinned
 /// bblanchon/pdfium-binaries build). Compiled out on targets without a
 /// prebuilt artifact; those fall back to binding a system libpdfium.

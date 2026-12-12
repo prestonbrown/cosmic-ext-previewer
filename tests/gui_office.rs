@@ -137,6 +137,37 @@ fn a_converted_document_turns_pages() {
     assert_eq!(diff_fraction(&first, &gui.capture()), 0.0, "back on page 1");
 }
 
+/// The first pure-white column on the window's middle row: the page's left
+/// edge.
+fn page_left_edge(img: &image::RgbaImage) -> u32 {
+    let y = img.height() / 2;
+    (0..img.width())
+        .find(|&x| img.get_pixel(x, y).0 == [255, 255, 255, 255])
+        .expect("a page on the middle row")
+}
+
+#[test]
+fn a_converted_document_opens_as_wide_as_the_window_and_f_shows_the_whole_page() {
+    let Some(soffice) = libreoffice() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let file = dir.path().join("one.docx");
+    std::fs::write(&file, docx(1)).unwrap();
+    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_EXT_PREVIEWER_SOFFICE", &soffice)];
+    let mut gui = Gui::open_with_env(&file, &env);
+    wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
+    gui.settle();
+    let wide = gui.capture();
+    let wide_edge = page_left_edge(&wide);
+    assert!(wide_edge < 16, "fit to width: the page starts at the window's edge, not at x {wide_edge}");
+    gui.key("f");
+    let whole = gui.capture();
+    let edge = page_left_edge(&whole);
+    assert!(edge > wide_edge + 20, "whole-page fit: the page is narrower, not at x {edge}");
+    gui.key("f");
+    assert_eq!(diff_fraction(&wide, &gui.capture()), 0.0, "f again: back to width fit");
+}
+
 /// Opens a DOCX with a cold LibreOffice profile and waits until LibreOffice
 /// is running for it.
 fn open_while_converting(dir: &Path, cache: &Path, soffice: &Path) -> Gui {

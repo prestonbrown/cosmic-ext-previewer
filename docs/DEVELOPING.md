@@ -52,8 +52,8 @@ to 100 million cells). Each sheet keeps its first 200 rows and 40 columns and co
 the rest; a workbook shows up to 32 sheets. Every zip entry a parser reads whole is
 inflated against a 64 MiB cap first (256 MiB per package), the file is capped at
 200 MB, and the built-in readers stop after 10 s. The table widget
-(`src/viewers/table.rs`) takes plain `Vec<Vec<String>>` rows, so other tabular
-viewers can use it.
+(`src/viewers/table.rs`) takes plain `Vec<Vec<String>>` rows; the CSV viewer and
+tables inside documents use it too, with the same header and numeric-column rules.
 
 Word-processor documents and presentations (`.docx`, `.doc`, `.odt`, `.rtf`, `.pptx`,
 `.ppt`, `.odp`) go to LibreOffice when `soffice` or `libreoffice` is on `PATH`
@@ -67,7 +67,9 @@ cached in `~/.cache/cosmic-ext-previewer/office/`, keyed by path, modification t
 size, and the oldest are evicted past 256 MiB. The built-in preview shows while
 LibreOffice works, and stays, with a note, when it fails. Without LibreOffice: DOCX
 shows its text (headings, lists, tables), PPTX its embedded thumbnail or each slide's
-text, ODT and ODP their embedded thumbnail, DOC, PPT and RTF the info card.
+text, ODT and ODP their embedded thumbnail, DOC, PPT and RTF the info card. Converted text
+documents open in the PDF viewer fitted to the window's width (`pdf::Fit::Width`);
+presentations open whole-slide; `f` switches between the two.
 
 glTF (`.gltf`, `.glb`) is always built in: geometry only (all scenes and node
 transforms flattened into one gray-shaded mesh; materials and textures are

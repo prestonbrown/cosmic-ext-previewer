@@ -453,3 +453,13 @@ fn an_ods_cell_repeated_across_columns_fills_each_column() {
     let (_d, p) = write("rep.ods", &ods(body));
     assert_eq!(sheets(&p, ODS).sheets[0].rows, vec![vec!["x", "x", "x", "2"]]);
 }
+
+#[test]
+fn text_documents_open_fit_to_width_and_slides_whole() {
+    for kind in [Kind::Docx, Kind::Doc, Kind::Odt, Kind::Rtf] {
+        assert!(kind.reads_fit_to_width(), "{kind:?}");
+    }
+    for kind in [Kind::Pptx, Kind::Ppt, Kind::Odp] {
+        assert!(!kind.reads_fit_to_width(), "{kind:?}");
+    }
+}

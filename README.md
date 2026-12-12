@@ -155,7 +155,7 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 | `Up` / `Down` | Previous / next file in the folder |
 | `PgUp` / `PgDn` | Jump five files back / ahead |
 | `+` / `-` | Zoom in / out |
-| `f` | Fit image to window |
+| `f` | Fit image to window; on a page, switch between whole page and full width |
 | Drag | Rotate a model |
 | Scroll | Zoom a model |
 | `w` | Wireframe on / off |

@@ -129,6 +129,8 @@ pub enum ActiveViewer {
         pages: u32,
         page: u32,
         scale: f32,
+        /// How a scale-1.0 render fills the window.
+        fit: pdf::Fit,
         /// Pixel dims of the current render (base page size · scale); the
         /// zoom layout displays it 1:1 via `Length::Fixed`.
         dims: image::Dimensions,
@@ -203,13 +205,18 @@ fn image_viewer(path: &Path, decoded: Result<Decoded, String>) -> ActiveViewer {
 
 /// The viewer for a PDF's first render; a failure becomes the info card.
 #[cfg(feature = "pdf")]
-fn pdf_viewer(path: PathBuf, result: Result<(u32, u32, u32, Vec<u8>), String>) -> ActiveViewer {
+fn pdf_viewer(
+    path: PathBuf,
+    fit: pdf::Fit,
+    result: Result<(u32, u32, u32, Vec<u8>), String>,
+) -> ActiveViewer {
     match result {
         Ok((pages, w, h, rgba)) => ActiveViewer::Pdf {
             path,
             pages,
             page: 0,
             scale: 1.0,
+            fit,
             dims: image::Dimensions {
                 width: w,
                 height: h,
@@ -449,6 +456,15 @@ fn pdf_parse_async(path: PathBuf, load: load::CancelToken) -> Task<Message> {
         });
         Message::PdfParsed(path, load, parsed)
     })
+}
+
+/// Scrolls a page shown fit to width back to its top.
+#[cfg(feature = "pdf")]
+fn scroll_pdf_to_top() -> Task<Message> {
+    cosmic::iced::widget::scrollable::snap_to(
+        pdf_scroll_id(),
+        cosmic::iced::widget::scrollable::RelativeOffset { x: None, y: Some(0.0) },
+    )
 }
 
 /// Re-render after a page turn or zoom change; tagged with path, page, and
@@ -983,7 +999,12 @@ impl Application for App {
                 {
                     match result {
                         Ok((pdf, pages, w, h, rgba)) => {
-                            self.active = pdf_viewer(pdf, Ok((pages, w, h, rgba)));
+                            let fit = if state.kind.reads_fit_to_width() {
+                                pdf::Fit::Width
+                            } else {
+                                pdf::Fit::Page
+                            };
+                            self.active = pdf_viewer(pdf, fit, Ok((pages, w, h, rgba)));
                         }
                         Err(reason) => {
                             state.conversion_failed(reason);
@@ -1017,7 +1038,7 @@ impl Application for App {
                 if !awaits(&self.active, self.path.as_deref(), &path, &load) {
                     return Task::none();
                 }
-                self.active = pdf_viewer(path, result);
+                self.active = pdf_viewer(path, pdf::Fit::Page, result);
                 Task::none()
             }
             #[cfg(feature = "pdf")]
@@ -1087,6 +1108,7 @@ impl Application for App {
                         if let ActiveViewer::Pdf {
                             loaded,
                             scale,
+                            fit,
                             dims,
                             loading,
                             ..
@@ -1098,6 +1120,9 @@ impl Application for App {
                                 height: h,
                             };
                             *loading = false;
+                            if (*scale - 1.0).abs() <= f32::EPSILON && *fit == pdf::Fit::Width {
+                                return scroll_pdf_to_top();
+                            }
                             // A fresh scrollable anchors at the top-left
                             // (or keeps a stale offset from the previous
                             // render); recentre so zoom steps keep the page
@@ -1147,6 +1172,26 @@ impl Application for App {
                     }
                     if matches!(self.active, ActiveViewer::Svg(_)) {
                         return self.update(Message::SvgFit);
+                    }
+                    #[cfg(feature = "pdf")]
+                    if let ActiveViewer::Pdf {
+                        path,
+                        page,
+                        scale,
+                        fit,
+                        loading,
+                        ..
+                    } = &mut self.active
+                    {
+                        // Zoomed: back to the current fit. Fitted: the other fit.
+                        if (*scale - 1.0).abs() > f32::EPSILON {
+                            let (p, pg) = (path.clone(), *page);
+                            *scale = 1.0;
+                            *loading = true;
+                            return pdf_render_async(p, pg, 1.0);
+                        }
+                        *fit = fit.toggled();
+                        return scroll_pdf_to_top();
                     }
                     Task::none()
                 }
@@ -1330,11 +1375,12 @@ impl Application for App {
                 pages,
                 page,
                 scale,
+                fit,
                 dims,
                 loaded,
                 loading,
                 ..
-            } => self.view_pdf(*pages, *page, *scale, *dims, loaded, *loading),
+            } => self.view_pdf(*pages, *page, *scale, *fit, *dims, loaded, *loading),
             #[cfg(feature = "pdf")]
             ActiveViewer::PdfLoading(..) => self.view_image_loading(),
             #[cfg(feature = "media")]
@@ -1500,11 +1546,25 @@ impl App {
         pages: u32,
         page: u32,
         scale: f32,
+        fit: pdf::Fit,
         dims: image::Dimensions,
         loaded: &Option<cosmic::widget::image::Handle>,
         loading: bool,
     ) -> Element<'_, Message> {
         let page_area: Element<'_, Message> = match loaded {
+            // Width fit: the page spans the window and scrolls down; Contain
+            // keeps its shape as it scales to that width.
+            Some(handle) if (scale - 1.0).abs() <= f32::EPSILON && fit == pdf::Fit::Width => {
+                widget::scrollable(
+                    widget::image(handle)
+                        .width(Length::Fill)
+                        .content_fit(cosmic::iced::ContentFit::Contain),
+                )
+                .id(pdf_scroll_id())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into()
+            }
             // Scale 1.0 is fit mode: Contain scales the page to the window
             // in both directions — small pages upscale like the image
             // viewer's Zoom::Fit.
@@ -2218,7 +2278,7 @@ mod tests {
         #[cfg(feature = "pdf")]
         {
             let pdf = dir.path().join("broken.pdf");
-            let shown = pdf_viewer(pdf, Err("no pages".to_string()));
+            let shown = pdf_viewer(pdf, pdf::Fit::Page, Err("no pages".to_string()));
             assert_eq!(failure_reason(&shown), Some("no pages"));
         }
     }
