@@ -12,6 +12,15 @@ It also teaches your file manager new tricks. Install the package and COSMIC™ 
 
 COSMIC Files shows a generic icon for most of the files a maker, designer or developer deals with every day. If you print, model or ship fonts, you know the routine: open a slicer, a CAD tool or a font manager just to see what a file is. cosmic-ext-previewer answers "what is this?" in about a second, then gets out of the way.
 
+## Not just for COSMIC
+
+It's built for the COSMIC™ desktop, but most of it works anywhere:
+
+- **The previewer** runs on any Linux desktop, Wayland or X11: GNOME, KDE Plasma, Xfce, Sway and others.
+- **Open With** lists it in any file manager that reads standard desktop files.
+- **Thumbnails** (`.deb` only) also appear in GNOME Files, Nemo, Caja, and Thunar with Tumbler. KDE Dolphin uses its own thumbnail system, so not there.
+- **Only Alt+Space quick preview** needs COSMIC™ Files.
+
 ## What it shows
 
 Every format below opens in the previewer. **Thumbnail** means the package also draws file-manager thumbnails for it; formats marked "system" get thumbnails from your desktop's own thumbnailers.
@@ -101,7 +110,7 @@ Download `cosmic-ext-previewer-*-x86_64.flatpak` from the [latest release](https
 
 ```
 flatpak install --user ./cosmic-ext-previewer-*-x86_64.flatpak
-flatpak run io.github.prestonbrown.CosmicExtPreviewer <file>
+flatpak run io.github.prestonbrown.cosmic-ext-previewer <file>
 ```
 
 The Flatpak is a viewer only: no thumbnails in the file manager, which only the `.deb` can install. It reads your files read-only.

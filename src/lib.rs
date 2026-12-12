@@ -3,7 +3,16 @@
 #[macro_export]
 macro_rules! app_id {
     () => {
-        "io.github.prestonbrown.CosmicExtPreviewer"
+        "io.github.prestonbrown.cosmic-ext-previewer"
+    };
+}
+
+/// [`APP_ID`] with `-` as `_`: D-Bus interface names and object paths allow
+/// no dashes (bus names do). A test keeps it in step with the app ID.
+#[macro_export]
+macro_rules! dbus_id {
+    () => {
+        "io.github.prestonbrown.cosmic_ext_previewer"
     };
 }
 
@@ -17,6 +26,7 @@ macro_rules! bin_name {
 
 pub const APP_ID: &str = app_id!();
 pub const BIN_NAME: &str = bin_name!();
+pub const DBUS_ID: &str = dbus_id!();
 
 pub mod app;
 pub mod dbus;

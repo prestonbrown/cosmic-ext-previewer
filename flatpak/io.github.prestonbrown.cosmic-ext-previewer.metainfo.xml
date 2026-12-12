@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <component type="desktop-application">
-  <id>io.github.prestonbrown.CosmicExtPreviewer</id>
+  <id>io.github.prestonbrown.cosmic-ext-previewer</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>Previewer</name>
@@ -20,7 +20,7 @@
       package, which installs a system thumbnailer.
     </p>
   </description>
-  <launchable type="desktop-id">io.github.prestonbrown.CosmicExtPreviewer.desktop</launchable>
+  <launchable type="desktop-id">io.github.prestonbrown.cosmic-ext-previewer.desktop</launchable>
   <url type="homepage">https://github.com/prestonbrown/cosmic-ext-previewer</url>
   <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-previewer/issues</url>
   <screenshots>

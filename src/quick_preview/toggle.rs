@@ -8,16 +8,16 @@ use tokio::sync::mpsc;
 use zbus::interface;
 
 pub const BUS_NAME: &str = concat!(crate::app_id!(), ".QuickPreview");
-pub const INTERFACE_NAME: &str = concat!(crate::app_id!(), ".QuickPreview1");
-/// [`crate::APP_ID`] as a path (a test keeps the two in step).
-pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicExtPreviewer/QuickPreview";
+pub const INTERFACE_NAME: &str = concat!(crate::dbus_id!(), ".QuickPreview1");
+/// [`crate::DBUS_ID`] as a path (a test keeps the two in step).
+pub const OBJECT_PATH: &str = "/io/github/prestonbrown/cosmic_ext_previewer/QuickPreview";
 
 pub struct QuickPreviewInterface {
     tx: mpsc::Sender<()>,
 }
 
 // zbus needs a literal here; a test checks it matches INTERFACE_NAME.
-#[interface(name = "io.github.prestonbrown.CosmicExtPreviewer.QuickPreview1")]
+#[interface(name = "io.github.prestonbrown.cosmic_ext_previewer.QuickPreview1")]
 impl QuickPreviewInterface {
     /// Close the quick preview window.
     async fn close(&self) {
@@ -125,7 +125,8 @@ mod tests {
     fn names_follow_the_app_id() {
         use zbus::object_server::Interface;
         assert_eq!(QuickPreviewInterface::name().as_str(), INTERFACE_NAME);
-        let path = format!("/{}/QuickPreview", crate::APP_ID.replace('.', "/"));
+        assert_eq!(crate::DBUS_ID, crate::APP_ID.replace('-', "_"));
+        let path = format!("/{}/QuickPreview", crate::DBUS_ID.replace('.', "/"));
         assert_eq!(OBJECT_PATH, path);
     }
 
