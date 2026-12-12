@@ -100,9 +100,32 @@
     <mediatype>audio/mpeg</mediatype>
     <mediatype>audio/ogg</mediatype>
     <mediatype>audio/flac</mediatype>
+    <mediatype>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</mediatype>
+    <mediatype>application/vnd.ms-excel.sheet.macroenabled.12</mediatype>
+    <mediatype>application/vnd.ms-excel</mediatype>
+    <mediatype>application/vnd.oasis.opendocument.spreadsheet</mediatype>
+    <mediatype>application/vnd.openxmlformats-officedocument.wordprocessingml.document</mediatype>
+    <mediatype>application/msword</mediatype>
+    <mediatype>application/vnd.oasis.opendocument.text</mediatype>
+    <mediatype>application/rtf</mediatype>
+    <mediatype>text/rtf</mediatype>
+    <mediatype>application/vnd.openxmlformats-officedocument.presentationml.presentation</mediatype>
+    <mediatype>application/vnd.ms-powerpoint</mediatype>
+    <mediatype>application/vnd.oasis.opendocument.presentation</mediatype>
   </provides>
 
   <releases>
+    <release version="0.2.1" date="2026-12-12">
+      <description>
+        <ul>
+          <li>Office documents: spreadsheets as tables; Word, Writer and PowerPoint files as pages when LibreOffice is installed</li>
+          <li>Documents open fitted to the window's width, with the side margins trimmed</li>
+          <li>The file name shows in the window's title bar</li>
+          <li>Archive listings keep each entry on one line</li>
+          <li>Pick your own quick-preview key with --install-shortcut</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-12">
       <description>
         <p>Renamed from cosmic-previewer to cosmic-ext-previewer.</p>

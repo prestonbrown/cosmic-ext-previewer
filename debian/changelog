@@ -1,3 +1,16 @@
+cosmic-ext-previewer (0.2.1) unstable; urgency=medium
+
+  * Office documents: spreadsheets as tables (XLSX, XLS, ODS); DOCX, DOC,
+    ODT, RTF, PPTX, PPT and ODP as pages through LibreOffice when it is
+    installed, with built-in fallbacks and thumbnails.
+  * Documents open fitted to the window's width with side margins trimmed;
+    f switches to whole-page view.
+  * The file name shows in the standalone window's title bar.
+  * Archive listings show each entry on one line.
+  * --install-shortcut takes a key and refuses keys already in use.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sat, 12 Dec 2026 17:45:00 -0500
+
 cosmic-ext-previewer (0.2.0) unstable; urgency=medium
 
   * Renamed from cosmic-previewer, following the COSMIC trademark policy.
