@@ -7,6 +7,7 @@
 
 use crate::viewers::load::CancelToken;
 use crate::viewers::mesh::{self, loader, raster, threemf_loader};
+use crate::viewers::office;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -47,6 +48,13 @@ pub const MIME_TYPES: &[&str] = &[
     "image/heic",
     "image/heif-sequence",
     "image/heic-sequence",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-excel.sheet.macroEnabled.12",
 ];
 
 /// What a thumbnail is drawn from.
@@ -55,6 +63,7 @@ pub enum Kind {
     Mesh,
     Woff2,
     Heif,
+    Office(office::Kind),
 }
 
 /// The renderer for a listed MIME type.
@@ -65,6 +74,9 @@ pub fn kind_for_mime(mime: &str) -> Option<Kind> {
             Some(Kind::Heif)
         }
         m if loader::claimed_by(m, Path::new("")).is_some() => Some(Kind::Mesh),
+        m => office::Kind::from_mime(m)
+            .filter(|k| office::thumb::handles(*k))
+            .map(Kind::Office),
         _ => None,
     }
 }
@@ -92,6 +104,8 @@ fn kind_for_file(path: &Path) -> Kind {
         Kind::Woff2
     } else if heif_brand || ext == "heic" || ext == "heif" {
         Kind::Heif
+    } else if let Some(kind) = office::Kind::from_extension(&ext) {
+        Kind::Office(kind)
     } else {
         Kind::Mesh
     }
@@ -143,6 +157,14 @@ pub fn render(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, Str
         Kind::Mesh => render_mesh(path, size, cancel),
         Kind::Woff2 => render_font(path, size),
         Kind::Heif => render_heif(path, size),
+        Kind::Office(kind) => {
+            let img = office::thumb::render(path, kind, size, cancel, TIME_LIMIT)?;
+            Ok(Thumb {
+                width: img.width(),
+                height: img.height(),
+                rgba: img.into_raw(),
+            })
+        }
     }
 }
 

@@ -45,6 +45,30 @@ component and build transforms and the production extension's external model fil
 applied (colors, materials and slicer metadata are ignored). A package with no mesh
 shows "no mesh in this 3MF".
 
+Office files are always built in. Spreadsheets (`.xlsx`, `.xlsm`, `.xls`, `.ods`)
+show as tables: XLSX and XLS read with `calamine`, ODS with a streaming reader in
+`src/viewers/office/sheet.rs` (calamine expands repeated ODS rows and columns into up
+to 100 million cells). Each sheet keeps its first 200 rows and 40 columns and counts
+the rest; a workbook shows up to 32 sheets. Every zip entry a parser reads whole is
+inflated against a 64 MiB cap first (256 MiB per package), the file is capped at
+200 MB, and the built-in readers stop after 10 s. The table widget
+(`src/viewers/table.rs`) takes plain `Vec<Vec<String>>` rows, so other tabular
+viewers can use it.
+
+Word-processor documents and presentations (`.docx`, `.doc`, `.odt`, `.rtf`, `.pptx`,
+`.ppt`, `.odp`) go to LibreOffice when `soffice` or `libreoffice` is on `PATH`
+(`COSMIC_PREVIEWER_SOFFICE` overrides the search; an empty value means "not
+installed"). The previewer runs the `soffice.bin` beside the launcher directly,
+headless, in its own process group, with a profile of its own under
+`~/.cache/cosmic-previewer/office/profiles/` (macros, active content and link updates
+off). The process group is killed when the view goes away (another file, the window
+closed) or after 30 s; the child also dies with the previewer. The PDF it writes is
+cached in `~/.cache/cosmic-previewer/office/`, keyed by path, modification time and
+size, and the oldest are evicted past 256 MiB. The built-in preview shows while
+LibreOffice works, and stays, with a note, when it fails. Without LibreOffice: DOCX
+shows its text (headings, lists, tables), PPTX its embedded thumbnail or each slide's
+text, ODT and ODP their embedded thumbnail, DOC, PPT and RTF the info card.
+
 glTF (`.gltf`, `.glb`) is always built in: geometry only (all scenes and node
 transforms flattened into one gray-shaded mesh; materials and textures are
 ignored). External `.bin` buffers must sit next to the `.gltf`.
@@ -66,6 +90,7 @@ thumbnails in the grid and the details pane:
 | STL, STEP, glTF/GLB, 3MF | The mesh in the viewer's three-quarter view on its dark background |
 | WOFF2 | "Aa" in the font on a light page |
 | HEIC / HEIF | The image, scaled to fit (no installed thumbnailer covers it) |
+| ODT, ODS, ODP, DOCX, XLSX, XLSM, PPTX | The picture the file carries of itself (`Thumbnails/thumbnail.png`, `docProps/thumbnail.jpeg`); a spreadsheet without one draws its first rows as a grid. LibreOffice is never started for a thumbnail |
 
 Video, audio, PDF, SVG, plain images and TTF/OTF/WOFF are left to the thumbnailers that already
 handle them. The mode gives up after 5 s (STEP: 8 s, the OpenCASCADE helper is killed) and

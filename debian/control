@@ -27,9 +27,13 @@ Architecture: amd64 arm64
 Depends: ${misc:Depends}, ${shlibs:Depends}, libheif1 (>= 1.17),
  gstreamer1.0-plugins-base, gstreamer1.0-plugins-good,
  libwayland-client0, libxkbcommon0, libxkbcommon-x11-0
+Suggests: libreoffice-writer, libreoffice-impress
 Description: File previewer for the COSMIC desktop
  Quick Look-style standalone previewer for images (including HEIC), PDFs,
  video and audio, STL, glTF, 3MF and STEP 3D models, fonts, and text files.
  .
+ Spreadsheets show as tables. With LibreOffice installed, word-processor
+ documents and presentations show as their real pages.
+ .
  Also installs a freedesktop thumbnailer so file managers show thumbnails of
- 3D models, WOFF2 fonts and HEIC images.
+ 3D models, WOFF2 fonts, HEIC images and office documents.

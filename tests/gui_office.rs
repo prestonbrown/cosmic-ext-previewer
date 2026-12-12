@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Office viewer, driven on a private Xvfb display (see `common::Gui`).
+//! The LibreOffice tests use the installed LibreOffice and are skipped only
+//! when it is not installed.
+
+mod common;
+
+use common::{Gui, diff_fraction};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for (name, data) in entries {
+        w.start_file(*name, opts).unwrap();
+        w.write_all(data).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+fn xlsx_two_sheets() -> Vec<u8> {
+    let sheet = |word: &str| {
+        let rows: String = (1..=30)
+            .map(|r| format!(r#"<row r="{r}"><c r="A{r}" t="inlineStr"><is><t>{word} {r}</t></is></c><c r="B{r}"><v>{}</v></c></row>"#, r * 7))
+            .collect();
+        format!(r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{rows}</sheetData></worksheet>"#)
+    };
+    let (one, two) = (sheet("alpha"), sheet("WWWWWWWWWWWWWWWWWWWWWWWW"));
+    zip_of(&[
+        ("[Content_Types].xml", br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#),
+        ("_rels/.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#),
+        ("xl/workbook.xml", br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="One" sheetId="1" r:id="rId1"/><sheet name="Two" sheetId="2" r:id="rId2"/></sheets></workbook>"#),
+        ("xl/_rels/workbook.xml.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>"#),
+        ("xl/worksheets/sheet1.xml", one.as_bytes()),
+        ("xl/worksheets/sheet2.xml", two.as_bytes()),
+    ])
+}
+
+#[test]
+fn period_and_comma_switch_sheets() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("book.xlsx");
+    std::fs::write(&file, xlsx_two_sheets()).unwrap();
+    let mut gui = Gui::open(&file);
+    let first = gui.capture();
+    gui.key("period");
+    let second = gui.capture();
+    assert!(diff_fraction(&first, &second) > 0.01, "the second sheet is shown");
+    gui.key("period");
+    assert_eq!(diff_fraction(&second, &gui.capture()), 0.0, "there is no third sheet");
+    gui.key("comma");
+    assert_eq!(diff_fraction(&first, &gui.capture()), 0.0, "back on the first sheet");
+}
+
+/// A DOCX of `pages` pages, one line each.
+fn docx(pages: usize) -> Vec<u8> {
+    let ct = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#;
+    let rels = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+    let body: Vec<String> = (1..=pages)
+        .map(|p| format!(r#"<w:p><w:r><w:t>Page {p} {}</w:t></w:r></w:p>"#, "text ".repeat(p * 40)))
+        .collect();
+    let doc = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}</w:body></w:document>"#,
+        body.join(r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#)
+    );
+    zip_of(&[
+        ("[Content_Types].xml", ct.as_bytes()),
+        ("_rels/.rels", rels.as_bytes()),
+        ("word/document.xml", doc.as_bytes()),
+    ])
+}
+
+/// The installed LibreOffice, or `None` after saying the test is skipped.
+fn libreoffice() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let found = ["soffice", "libreoffice"].iter().find_map(|name| {
+        std::env::split_paths(&path)
+            .map(|d| d.join(name))
+            .find(|p| p.is_file())
+    });
+    if found.is_none() {
+        println!("skipped: soffice not installed");
+    }
+    found
+}
+
+/// LibreOffice processes whose command line names `marker` (the test's
+/// private cache directory, which holds their profile).
+fn libreoffice_running(marker: &Path) -> usize {
+    let marker = marker.to_string_lossy().into_owned();
+    std::fs::read_dir("/proc")
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            let stat = std::fs::read_to_string(e.path().join("stat")).unwrap_or_default();
+            let zombie = stat.rsplit_once(')').is_some_and(|(_, r)| r.trim_start().starts_with('Z'));
+            let cmd = std::fs::read(e.path().join("cmdline")).unwrap_or_default();
+            !zombie && String::from_utf8_lossy(&cmd).contains(&marker)
+        })
+        .count()
+}
+
+fn wait_until(what: &str, limit: Duration, mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < limit, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Share of the window that is pure white: a rendered page.
+fn white_share(img: &image::RgbaImage) -> f64 {
+    let white = img.pixels().filter(|p| p.0 == [255, 255, 255, 255]).count();
+    white as f64 / (img.width() * img.height()) as f64
+}
+
+#[test]
+fn a_converted_document_turns_pages() {
+    let Some(soffice) = libreoffice() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let file = dir.path().join("two.docx");
+    std::fs::write(&file, docx(2)).unwrap();
+    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_PREVIEWER_SOFFICE", &soffice)];
+    let mut gui = Gui::open_with_env(&file, &env);
+    wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
+    gui.settle();
+    let first = gui.capture();
+    gui.key("period");
+    let second = gui.capture();
+    assert!(diff_fraction(&first, &second) > 0.0005, "page 2 is shown");
+    gui.key("comma");
+    assert_eq!(diff_fraction(&first, &gui.capture()), 0.0, "back on page 1");
+}
+
+/// Opens a DOCX with a cold LibreOffice profile and waits until LibreOffice
+/// is running for it.
+fn open_while_converting(dir: &Path, cache: &Path, soffice: &Path) -> Gui {
+    let file = dir.join("a.docx");
+    std::fs::write(&file, docx(3)).unwrap();
+    std::fs::write(dir.join("b.txt"), "next file").unwrap();
+    let gui = Gui::open_with_env(&file, &[("XDG_CACHE_HOME", cache), ("COSMIC_PREVIEWER_SOFFICE", soffice)]);
+    wait_until("LibreOffice to start", Duration::from_secs(10), || libreoffice_running(cache) > 0);
+    gui
+}
+
+#[test]
+fn moving_to_the_next_file_kills_libreoffice() {
+    let Some(soffice) = libreoffice() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let mut gui = open_while_converting(dir.path(), cache.path(), &soffice);
+    gui.key("Down");
+    assert_eq!(gui.title(), "b.txt");
+    wait_until("LibreOffice to be killed", Duration::from_millis(500), || {
+        libreoffice_running(cache.path()) == 0
+    });
+}
+
+#[test]
+fn closing_the_window_kills_libreoffice() {
+    let Some(soffice) = libreoffice() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let mut gui = open_while_converting(dir.path(), cache.path(), &soffice);
+    // Esc closes the window, so there is nothing left to settle on.
+    gui.key_no_settle("Escape");
+    wait_until("the previewer to exit", Duration::from_secs(5), || !gui.running());
+    wait_until("LibreOffice to be killed", Duration::from_millis(500), || {
+        libreoffice_running(cache.path()) == 0
+    });
+}
+

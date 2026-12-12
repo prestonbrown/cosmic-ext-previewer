@@ -44,6 +44,9 @@ gstreamer-app = { version = "0.23", optional = true }
 gstreamer-video = { version = "0.23", optional = true }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 roxmltree = "0.21.2"
+calamine = "0.40"
+libc = "0.2"
+quick-xml = "0.42"
 
 [build-dependencies]
 sha2 = "0.10"

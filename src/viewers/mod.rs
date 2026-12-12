@@ -6,8 +6,10 @@ pub mod load;
 #[cfg(feature = "media")]
 pub mod media;
 pub mod mesh;
+pub mod office;
 #[cfg(feature = "pdf")]
 pub mod pdf;
 pub mod specimen;
+pub mod table;
 pub mod text;
 pub mod webfont;
