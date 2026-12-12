@@ -77,7 +77,6 @@ pub fn kind_for_mime(mime: &str) -> Option<Kind> {
         m => office::Kind::from_mime(m)
             .filter(|k| office::thumb::handles(*k))
             .map(Kind::Office),
-        _ => None,
     }
 }
 

@@ -116,7 +116,7 @@ fn xlsx_whose_shared_strings_inflate_past_the_cap_is_refused() {
 
 #[test]
 fn malformed_spreadsheets_are_errors_not_panics() {
-    let broken = xlsx(&"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"".to_string(), "", "");
+    let broken = xlsx("<worksheet><sheetData><row r=\"1\"><c r=\"A1\"", "", "");
     let (_d, p) = write("broken.xlsx", &broken);
     assert!(load(&p, XLSX, &cancel()).is_err());
     let (_d2, junk) = write("junk.xls", b"\xd0\xcf\x11\xe0 not a real compound file");

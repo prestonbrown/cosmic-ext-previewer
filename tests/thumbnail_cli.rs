@@ -417,7 +417,7 @@ fn office_files_draw_their_embedded_picture_or_first_rows() {
     let docx = dir.path().join("plain.docx");
     std::fs::write(&docx, zip_of(&[("word/document.xml", b"<w:document/>")])).unwrap();
     let out = dir.path().join("docx.png");
-    let (o, took) = run(&mut thumbnail_cmd(&docx, &out, 128).env("COSMIC_PREVIEWER_SOFFICE", "/bin/false"));
+    let (o, took) = run(thumbnail_cmd(&docx, &out, 128).env("COSMIC_PREVIEWER_SOFFICE", "/bin/false"));
     assert!(!o.status.success());
     assert!(!out.exists());
     assert!(took < Duration::from_secs(3), "{took:?}");
