@@ -340,14 +340,17 @@ key swaps the seat to the virtual keyboard's keymap and the next physical key sw
 configured one back with a fresh xkb state.
 
 Shortcut install:
-- `--install-shortcut` adds `(modifiers: [Alt], key: "space", description: …): Spawn("<this executable> --quick-preview")`
+- `--install-shortcut [KEY]` (default `Alt+Space`; `Super+Shift+Space` form, any modifier order
+  and case) adds `(modifiers: [Alt], key: "space", description: …): Spawn("<this executable> --quick-preview")`
   to `$XDG_CONFIG_HOME/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`, the file
   Settings writes custom shortcuts to. `--remove-shortcut` takes it out.
 - Every other entry is kept as its raw RON text, so actions this code doesn't know
   survive. The write is atomic (temp file + rename); running it twice changes nothing.
-- It refuses when Alt+Space is already bound in `custom` or in the system `defaults`.
-- An existing quick preview entry keeps its key (the user may have moved it in Settings)
-  and only gets the current executable path.
+- It refuses when KEY is already bound in `custom` or in the system `defaults`, naming the
+  action and offering `Super+Shift+Space` / `Ctrl+Alt+Space` when free. A key with no
+  modifier or only Shift is refused: it would be taken from typing everywhere.
+- With no KEY, an existing quick preview entry keeps its key (the user may have moved it in
+  Settings) and only gets the current executable path. With a KEY it moves to that key.
 - The `.deb` never writes per-user config: users run `--install-shortcut` themselves.
 
 Trace a run with timestamps:

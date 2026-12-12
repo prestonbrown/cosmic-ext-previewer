@@ -168,7 +168,15 @@ Turn it on once, as your own user (the package does not change your settings):
 cosmic-ext-previewer --install-shortcut
 ```
 
-`cosmic-ext-previewer --remove-shortcut` turns it off again.
+`cosmic-ext-previewer --remove-shortcut` turns it off again, whatever key it uses.
+
+Alt+Space is the default, but it is a common launcher key:
+- KRunner, Albert, Ulauncher and Raycast-style launchers all use it.
+- Pick another key: `cosmic-ext-previewer --install-shortcut Super+Shift+Space`.
+- Use Super, Ctrl, Alt and Shift plus a key, such as `Ctrl+Alt+Space`.
+- A key already bound is refused, and the message names what holds it.
+- A key with no Super, Ctrl or Alt is refused: it would be taken from typing.
+- Any key you pick is global while installed, in every app.
 
 Or add it by hand: **Settings → Input Devices → Keyboard → Keyboard shortcuts → Custom shortcuts → Add shortcut**, command `cosmic-ext-previewer --quick-preview`, key Alt+Space. Any other key works too.
 
@@ -176,7 +184,7 @@ Good to know:
 - COSMIC™ Files has no way to tell other apps what is selected, so quick preview copies the selection (Ctrl+C) and reads it from the clipboard.
 - Your clipboard is put back right after. A password-manager secret, or more than 32 MB of copied data, is cleared instead.
 - After a quick preview, Num Lock, Caps Lock and the active keyboard layout may reset (a side effect of how the COSMIC™ desktop handles the simulated key press).
-- In other apps, Alt+Space does nothing while the shortcut is installed.
+- In other apps, the shortcut key does nothing while it is installed.
 - The COSMIC™ desktop only. On other desktops `--quick-preview` does nothing; use your file manager's own preview key.
 
 ## Built to be safe with strange files

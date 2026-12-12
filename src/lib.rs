@@ -54,14 +54,40 @@ pub enum Args {
     },
     /// `--quick-preview`: preview the file selected in COSMIC Files.
     QuickPreview,
-    /// `--install-shortcut`: bind Alt+Space to `--quick-preview`.
-    InstallShortcut,
+    /// `--install-shortcut [KEY]`: bind KEY (default Alt+Space) to
+    /// `--quick-preview`.
+    InstallShortcut(Option<String>),
     /// `--remove-shortcut`: drop that binding.
     RemoveShortcut,
     /// `--hold-clipboard`: serve the clipboard saved by `--quick-preview`
     /// (read from stdin) until something else is copied.
     HoldClipboard,
+    /// `--help`: print the usage.
+    Help,
 }
+
+/// What `--help` prints.
+pub const USAGE: &str = concat!(
+    "Usage: ",
+    bin_name!(),
+    " FILE\n",
+    "       ",
+    bin_name!(),
+    " --install-shortcut [KEY]\n",
+    "       ",
+    bin_name!(),
+    " --remove-shortcut\n",
+    "\n",
+    "  FILE                      preview a file\n",
+    "  --install-shortcut [KEY]  bind KEY to quick preview in COSMIC Files (default Alt+Space)\n",
+    "                            KEY is modifiers plus a key: Super+Shift+Space, Ctrl+Alt+Space\n",
+    "                            Refuses a key already bound, or one with no Super, Ctrl or Alt\n",
+    "  --remove-shortcut         remove the quick preview shortcut, whatever its key\n",
+    "  --quick-preview           preview the file selected in COSMIC Files\n",
+    "  --dbus-service            run as the preview service\n",
+    "  --thumbnail IN OUT SIZE   draw one thumbnail\n",
+    "  --help                    show this text\n",
+);
 
 pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let args: Vec<String> = args.into_iter().collect();
@@ -81,10 +107,14 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String
             size,
         });
     }
+    if let Some(i) = args.iter().skip(1).position(|a| a == "--install-shortcut") {
+        let key = args.get(i + 2).filter(|a| !a.starts_with("--"));
+        return Ok(Args::InstallShortcut(key.cloned()));
+    }
     for (flag, mode) in [
+        ("--help", Args::Help),
         ("--dbus-service", Args::Service),
         ("--quick-preview", Args::QuickPreview),
-        ("--install-shortcut", Args::InstallShortcut),
         ("--remove-shortcut", Args::RemoveShortcut),
         ("--hold-clipboard", Args::HoldClipboard),
     ] {
@@ -138,9 +168,12 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(thumbnail::run(input, output, *size));
     }
     let quick_preview_path = match &args {
-        Args::InstallShortcut | Args::RemoveShortcut => {
-            std::process::exit(edit_shortcut(args == Args::InstallShortcut))
+        Args::Help => {
+            print!("{USAGE}");
+            std::process::exit(0)
         }
+        Args::InstallShortcut(key) => std::process::exit(edit_shortcut(Some(key.as_deref()))),
+        Args::RemoveShortcut => std::process::exit(edit_shortcut(None)),
         Args::HoldClipboard => match quick_preview::hold_clipboard() {
             Ok(()) => std::process::exit(0),
             Err(e) => {
@@ -180,7 +213,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 quick_preview: true,
             },
         ),
-        Args::InstallShortcut | Args::RemoveShortcut | Args::HoldClipboard => {
+        Args::InstallShortcut(_) | Args::RemoveShortcut | Args::HoldClipboard | Args::Help => {
             unreachable!("handled before the window settings")
         }
         // Service mode: no window until the first ShowFile method call.
@@ -197,14 +230,23 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// `--install-shortcut` / `--remove-shortcut`; returns the exit code.
-fn edit_shortcut(install: bool) -> i32 {
+/// `--install-shortcut [KEY]` (`Some(key)`) / `--remove-shortcut` (`None`);
+/// returns the exit code.
+fn edit_shortcut(install: Option<Option<&str>>) -> i32 {
     use quick_preview::shortcut;
+    let key = match install.flatten().map(shortcut::Binding::parse).transpose() {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("cosmic-ext-previewer: {e}");
+            return 1;
+        }
+    };
+    let installing = install.is_some();
     let Some(path) = shortcut::custom_path() else {
         eprintln!("cosmic-ext-previewer: no home directory");
         return 1;
     };
-    let result = if install {
+    let result = if installing {
         let exe = std::env::current_exe().and_then(std::fs::canonicalize);
         let command = match exe {
             Ok(exe) => shortcut::quick_preview_command(&exe),
@@ -215,18 +257,19 @@ fn edit_shortcut(install: bool) -> i32 {
         };
         let defaults = shortcut::defaults_path().and_then(|p| std::fs::read_to_string(p).ok());
         shortcut::edit_file(&path, |custom| {
-            shortcut::install(custom, defaults.as_deref(), &command)
+            shortcut::install(custom, defaults.as_deref(), &command, key.as_ref())
         })
     } else {
         shortcut::edit_file(&path, shortcut::remove)
     };
-    match (install, result) {
+    match (installing, result) {
         (_, Err(e)) => {
             eprintln!("cosmic-ext-previewer: {e}");
             return 1;
         }
         (true, Ok(true)) => {
-            println!("Alt+Space now previews the selected file in COSMIC™ Files.")
+            let name = key.as_ref().map_or("Alt+Space".into(), |k| k.display());
+            println!("{name} now previews the selected file in COSMIC™ Files.")
         }
         (true, Ok(false)) => println!("The quick preview shortcut is already installed."),
         (false, Ok(true)) => println!("Removed the quick preview shortcut."),
@@ -281,7 +324,8 @@ mod tests {
     fn parse_args_quick_preview_modes() {
         for (flag, want) in [
             ("--quick-preview", Args::QuickPreview),
-            ("--install-shortcut", Args::InstallShortcut),
+            ("--install-shortcut", Args::InstallShortcut(None)),
+            ("--help", Args::Help),
             ("--remove-shortcut", Args::RemoveShortcut),
             ("--hold-clipboard", Args::HoldClipboard),
         ] {
@@ -324,5 +368,22 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn parse_args_install_shortcut_takes_an_optional_key() {
+        let parse = |a: &[&str]| parse_args(a.iter().map(|s| s.to_string())).unwrap();
+        assert_eq!(
+            parse(&["p", "--install-shortcut", "Super+Shift+Space"]),
+            Args::InstallShortcut(Some("Super+Shift+Space".into()))
+        );
+        assert_eq!(
+            parse(&["p", "--install-shortcut"]),
+            Args::InstallShortcut(None)
+        );
+        assert_eq!(
+            parse(&["p", "--install-shortcut", "--help"]),
+            Args::InstallShortcut(None)
+        );
     }
 }

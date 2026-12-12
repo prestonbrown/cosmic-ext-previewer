@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! `--install-shortcut` / `--remove-shortcut`: add or remove the Alt+Space
-//! binding in the user's COSMIC custom shortcuts.
+//! `--install-shortcut [KEY]` / `--remove-shortcut`: add or remove the quick
+//! preview binding (Alt+Space unless another key is given) in the user's COSMIC custom shortcuts.
 //!
 //! The file is a RON map `Binding → Action`, merged over the system
 //! `defaults` by cosmic-settings-daemon and edited in Settings (Keyboard →
@@ -21,8 +21,16 @@ pub enum Edit {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShortcutError {
-    /// Alt+Space is already bound to `action` in the `file` (custom or defaults).
-    Conflict { file: &'static str, action: String },
+    /// `key` is already bound to `action` in the `file` (custom or defaults).
+    /// `suggestions` are free keys worth trying instead.
+    Conflict {
+        key: String,
+        file: &'static str,
+        action: String,
+        suggestions: Vec<String>,
+    },
+    /// The requested key is not a usable binding.
+    BadKey(String),
     /// The custom shortcuts file is not a RON map.
     Parse(String),
 }
@@ -30,16 +38,193 @@ pub enum ShortcutError {
 impl std::fmt::Display for ShortcutError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Conflict { file, action } => write!(
-                f,
-                "Alt+Space is already bound to {action} in the {file} shortcuts; \
-                 add the shortcut by hand in Settings → Input Devices → Keyboard → \
-                 Keyboard shortcuts → Custom shortcuts \
-                 with another key"
-            ),
+            Self::Conflict {
+                key,
+                file,
+                action,
+                suggestions,
+            } => {
+                write!(
+                    f,
+                    "{key} is already bound to {action} in the {file} shortcuts."
+                )?;
+                if suggestions.is_empty() {
+                    write!(f, " Pick another key: --install-shortcut KEY")
+                } else {
+                    write!(f, " Try: --install-shortcut {}", suggestions.join(" or "))
+                }
+            }
+            Self::BadKey(e) => f.write_str(e),
             Self::Parse(e) => write!(f, "cannot read the custom shortcuts file: {e}"),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
+pub enum Modifier {
+    Super,
+    Ctrl,
+    Alt,
+    Shift,
+}
+
+impl Modifier {
+    fn parse(word: &str) -> Option<Self> {
+        match word.to_ascii_lowercase().as_str() {
+            "super" | "logo" | "meta" | "win" => Some(Self::Super),
+            "ctrl" | "control" => Some(Self::Ctrl),
+            "alt" => Some(Self::Alt),
+            "shift" => Some(Self::Shift),
+            _ => None,
+        }
+    }
+}
+
+/// Key names COSMIC accepts besides a single letter or digit, spelled the
+/// way the defaults file spells them.
+const NAMED_KEYS: &[&str] = &[
+    "space",
+    "Tab",
+    "Return",
+    "Escape",
+    "BackSpace",
+    "Delete",
+    "Insert",
+    "Home",
+    "End",
+    "Page_Up",
+    "Page_Down",
+    "Left",
+    "Right",
+    "Up",
+    "Down",
+    "Print",
+    "comma",
+    "period",
+    "slash",
+    "minus",
+    "equal",
+    "grave",
+    "semicolon",
+    "apostrophe",
+    "bracketleft",
+    "bracketright",
+    "backslash",
+];
+
+/// A modifier set plus a key; modifier order and key case do not matter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Binding {
+    modifiers: std::collections::BTreeSet<Modifier>,
+    /// Canonical spelling (`space`, `Tab`, `F4`, `q`).
+    key: String,
+}
+
+/// Free alternatives offered when the requested key is taken.
+const SUGGESTIONS: [&str; 2] = ["Super+Shift+Space", "Ctrl+Alt+Space"];
+
+impl Binding {
+    /// The default key: Alt+Space.
+    pub fn alt_space() -> Self {
+        Self::parse("Alt+Space").expect("the default key parses")
+    }
+
+    /// Parse `Super+Shift+Space`. Refuses a key typed alone or with Shift
+    /// alone: it would be taken from every text field.
+    pub fn parse(text: &str) -> Result<Self, ShortcutError> {
+        let bad = |why: String| ShortcutError::BadKey(why);
+        let words: Vec<&str> = text.split('+').map(str::trim).collect();
+        let (key, mods) = words.split_last().expect("split yields one word");
+        let mut modifiers = std::collections::BTreeSet::new();
+        for m in mods {
+            let m = Modifier::parse(m).ok_or_else(|| {
+                bad(format!(
+                    "unknown modifier {m:?} in {text:?}; use Super, Ctrl, Alt or Shift"
+                ))
+            })?;
+            modifiers.insert(m);
+        }
+        let key = canonical_key(key).ok_or_else(|| {
+            bad(format!(
+                "unknown key {key:?} in {text:?}; use a letter, a digit, F1-F24 or a name like Space or Tab"
+            ))
+        })?;
+        if modifiers.is_empty() || modifiers == [Modifier::Shift].into() {
+            return Err(bad(format!(
+                "{text:?} would be taken from typing in every app; add Super, Ctrl or Alt \
+                 (for example {})",
+                SUGGESTIONS[0]
+            )));
+        }
+        Ok(Self { modifiers, key })
+    }
+
+    /// Read a raw RON binding key such as `(modifiers: [Alt], key: "space")`.
+    /// Unreadable text and bindings without a key are `None`.
+    fn from_ron(raw: &str) -> Option<Self> {
+        #[derive(serde::Deserialize)]
+        struct Raw {
+            #[serde(default)]
+            modifiers: Vec<Modifier>,
+            /// `key: "space"`: a bare string, not `Some("space")`.
+            #[serde(default, deserialize_with = "bare_some")]
+            key: Option<String>,
+        }
+        fn bare_some<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+            <String as serde::Deserialize>::deserialize(d).map(Some)
+        }
+        let raw: Raw = ron::from_str(raw).ok()?;
+        let key = raw.key?;
+        Some(Self {
+            modifiers: raw.modifiers.into_iter().collect(),
+            key: canonical_key(&key).unwrap_or(key),
+        })
+    }
+
+    /// `Super+Shift+Space`, modifiers in a fixed order.
+    pub fn display(&self) -> String {
+        let mut out = String::new();
+        for m in &self.modifiers {
+            out.push_str(&format!("{m:?}+"));
+        }
+        let mut key = self.key.clone();
+        if let Some(c) = key.get_mut(..1) {
+            c.make_ascii_uppercase();
+        }
+        out + &key
+    }
+
+    fn ron(&self) -> String {
+        let mods: Vec<String> = self.modifiers.iter().map(|m| format!("{m:?}")).collect();
+        format!(
+            "(modifiers: [{}], key: {}, description: Some({}))",
+            mods.join(", "),
+            ron_string(&self.key),
+            ron_string(DESCRIPTION)
+        )
+    }
+}
+
+/// The canonical spelling of a key name, or `None` for an unusable one.
+fn canonical_key(name: &str) -> Option<String> {
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) if c.is_ascii_alphanumeric() => {
+            return Some(c.to_ascii_lowercase().to_string());
+        }
+        _ => {}
+    }
+    if let Some(n) = name
+        .strip_prefix(['f', 'F'])
+        .and_then(|n| n.parse::<u8>().ok())
+        .filter(|n| (1..=24).contains(n))
+    {
+        return Some(format!("F{n}"));
+    }
+    NAMED_KEYS
+        .iter()
+        .find(|k| k.eq_ignore_ascii_case(name))
+        .map(|k| k.to_string())
 }
 
 /// One `binding: action` pair, both as raw RON text.
@@ -84,31 +269,6 @@ fn entries(text: Option<&str>) -> Result<Vec<Entry>, ShortcutError> {
     Ok(list)
 }
 
-/// Whether a raw binding is Alt+Space (by key name, any case).
-fn is_alt_space(key: &str) -> bool {
-    #[derive(serde::Deserialize, PartialEq)]
-    enum Modifier {
-        Super,
-        Ctrl,
-        Alt,
-        Shift,
-    }
-    #[derive(serde::Deserialize)]
-    struct Binding {
-        #[serde(default)]
-        modifiers: Vec<Modifier>,
-        /// `key: "space"`: a bare string, not `Some("space")`.
-        #[serde(default, deserialize_with = "bare_some")]
-        key: Option<String>,
-    }
-    fn bare_some<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-        <String as serde::Deserialize>::deserialize(d).map(Some)
-    }
-    ron::from_str::<Binding>(key).is_ok_and(|b| {
-        b.modifiers == [Modifier::Alt] && b.key.is_some_and(|k| k.eq_ignore_ascii_case("space"))
-    })
-}
-
 /// The command of a raw `Spawn("…")` action.
 fn spawn_command(value: &str) -> Option<String> {
     #[derive(serde::Deserialize)]
@@ -141,18 +301,29 @@ fn render(list: &[Entry]) -> String {
     out
 }
 
-/// Add the Alt+Space → `command` binding to the `custom` file text (`None`:
-/// no file yet), refusing when `custom` or `defaults` binds Alt+Space to
-/// anything else. A quick preview binding already there keeps its key (the
-/// user may have moved it in Settings) and gets `command`.
+/// The first entry of `list` bound to `key`.
+fn bound<'a>(list: &'a [Entry], key: &Binding) -> Option<&'a Entry> {
+    list.iter()
+        .find(|e| Binding::from_ron(&e.key).as_ref() == Some(key))
+}
+
+/// Add the `key` (default Alt+Space) → `command` binding to the `custom`
+/// file text (`None`: no file yet), refusing when `custom` or `defaults`
+/// binds that key to anything else. Without an explicit `key`, a quick
+/// preview binding already there keeps its key (the user may have moved it
+/// in Settings) and gets `command`; with one, it moves to `key`.
 pub fn install(
     custom: Option<&str>,
     defaults: Option<&str>,
     command: &str,
+    key: Option<&Binding>,
 ) -> Result<Edit, ShortcutError> {
     let mut list = entries(custom)?;
     let value = spawn_value(command);
-    if list.iter().any(is_ours) {
+    let Some(key) = key else {
+        if !list.iter().any(is_ours) {
+            return add(list, defaults, &Binding::alt_space(), value);
+        }
         let mut changed = false;
         for e in list.iter_mut().filter(|e| is_ours(e)) {
             if e.value != value {
@@ -165,29 +336,47 @@ pub fn install(
         } else {
             Edit::Unchanged
         });
+    };
+    let ours: Vec<&Entry> = list.iter().filter(|e| is_ours(e)).collect();
+    if let [only] = ours[..] {
+        if only.value == value && Binding::from_ron(&only.key).as_ref() == Some(key) {
+            return Ok(Edit::Unchanged);
+        }
     }
-    if let Some(e) = list.iter().find(|e| is_alt_space(&e.key)) {
-        return Err(ShortcutError::Conflict {
-            file: "custom",
-            action: e.value.clone(),
-        });
-    }
+    list.retain(|e| !is_ours(e));
+    add(list, defaults, key, value)
+}
+
+/// Append `key → value` to `list` unless `list` or `defaults` binds `key`.
+fn add(
+    mut list: Vec<Entry>,
+    defaults: Option<&str>,
+    key: &Binding,
+    value: String,
+) -> Result<Edit, ShortcutError> {
     // An unreadable defaults file binds nothing COSMIC could use either.
-    if let Some(e) = entries(defaults)
-        .unwrap_or_default()
-        .into_iter()
-        .find(|e| is_alt_space(&e.key))
-    {
+    let defaults = entries(defaults).unwrap_or_default();
+    let taken = |k: &Binding| {
+        bound(&list, k)
+            .map(|e| ("custom", e))
+            .or_else(|| bound(&defaults, k).map(|e| ("defaults", e)))
+    };
+    if let Some((file, e)) = taken(key) {
+        let suggestions = SUGGESTIONS
+            .iter()
+            .filter_map(|s| Binding::parse(s).ok())
+            .filter(|s| s != key && taken(s).is_none())
+            .map(|s| s.display())
+            .collect();
         return Err(ShortcutError::Conflict {
-            file: "defaults",
-            action: e.value,
+            key: key.display(),
+            file,
+            action: e.value.clone(),
+            suggestions,
         });
     }
     list.push(Entry {
-        key: format!(
-            "(modifiers: [Alt], key: \"space\", description: Some({}))",
-            ron_string(DESCRIPTION)
-        ),
+        key: key.ron(),
         value,
     });
     Ok(Edit::Write(render(&list)))
@@ -401,19 +590,19 @@ mod tests {
 
     #[test]
     fn install_into_missing_file_writes_one_binding() {
-        let out = written(install(None, None, &cmd()).unwrap());
+        let out = written(install(None, None, &cmd(), None).unwrap());
         assert_eq!(spawn_for_alt_space(&out), vec![cmd()]);
     }
 
     #[test]
     fn install_into_empty_file_writes_one_binding() {
-        let out = written(install(Some("  \n"), None, &cmd()).unwrap());
+        let out = written(install(Some("  \n"), None, &cmd(), None).unwrap());
         assert_eq!(spawn_for_alt_space(&out), vec![cmd()]);
     }
 
     #[test]
     fn install_keeps_every_existing_entry_verbatim() {
-        let out = written(install(Some(OTHERS), None, &cmd()).unwrap());
+        let out = written(install(Some(OTHERS), None, &cmd(), None).unwrap());
         for entry in [
             r#"(modifiers: [Super], key: "t"): Spawn("ghostty")"#,
             r#"(modifiers: [Super, Shift], key: "q"): Disable"#,
@@ -426,8 +615,11 @@ mod tests {
 
     #[test]
     fn install_twice_is_unchanged() {
-        let once = written(install(Some(OTHERS), None, &cmd()).unwrap());
-        assert_eq!(install(Some(&once), None, &cmd()).unwrap(), Edit::Unchanged);
+        let once = written(install(Some(OTHERS), None, &cmd(), None).unwrap());
+        assert_eq!(
+            install(Some(&once), None, &cmd(), None).unwrap(),
+            Edit::Unchanged
+        );
     }
 
     #[test]
@@ -437,24 +629,25 @@ mod tests {
                 None,
                 None,
                 &format!("/home/u/target/release/{BIN_NAME} --quick-preview"),
+                None,
             )
             .unwrap(),
         );
-        let out = written(install(Some(&old), None, &cmd()).unwrap());
+        let out = written(install(Some(&old), None, &cmd(), None).unwrap());
         assert_eq!(spawn_for_alt_space(&out), vec![cmd()]);
     }
 
     #[test]
     fn install_refuses_alt_space_bound_in_custom() {
         let custom = r#"{ (modifiers: [Alt], key: "space"): Spawn("rofi -show run") }"#;
-        let err = install(Some(custom), None, &cmd()).unwrap_err();
+        let err = install(Some(custom), None, &cmd(), None).unwrap_err();
         assert!(
-            matches!(&err, ShortcutError::Conflict { file: "custom", action } if action.contains("rofi")),
+            matches!(&err, ShortcutError::Conflict { file: "custom", action, .. } if action.contains("rofi")),
             "{err:?}"
         );
         let custom = r#"{ (modifiers: [Alt], key: "Space"): Disable }"#;
         assert!(matches!(
-            install(Some(custom), None, &cmd()),
+            install(Some(custom), None, &cmd(), None),
             Err(ShortcutError::Conflict { file: "custom", .. })
         ));
     }
@@ -463,7 +656,7 @@ mod tests {
     fn install_refuses_alt_space_bound_in_defaults() {
         let defaults = r#"{ (modifiers: [Alt], key: "space"): System(Launcher) }"#;
         assert!(matches!(
-            install(None, Some(defaults), &cmd()),
+            install(None, Some(defaults), &cmd(), None),
             Err(ShortcutError::Conflict {
                 file: "defaults",
                 ..
@@ -478,20 +671,20 @@ mod tests {
             (modifiers: [Super], key: "space"): System(Launcher),
             (modifiers: [Alt], key: "Tab"): System(WindowSwitcher),
         }"#;
-        assert!(install(None, Some(defaults), &cmd()).is_ok());
+        assert!(install(None, Some(defaults), &cmd(), None).is_ok());
     }
 
     #[test]
     fn install_refuses_a_file_that_is_not_a_map() {
         assert!(matches!(
-            install(Some("{ (modifiers: [Alt], key: "), None, &cmd()),
+            install(Some("{ (modifiers: [Alt], key: "), None, &cmd(), None),
             Err(ShortcutError::Parse(_))
         ));
     }
 
     #[test]
     fn remove_drops_only_the_quick_preview_binding() {
-        let with = written(install(Some(OTHERS), None, &cmd()).unwrap());
+        let with = written(install(Some(OTHERS), None, &cmd(), None).unwrap());
         let out = written(remove(Some(&with)).unwrap());
         assert!(spawn_for_alt_space(&out).is_empty());
         assert!(out.contains(r#"(modifiers: [Super], key: "t"): Spawn("ghostty")"#));
@@ -528,5 +721,142 @@ mod tests {
         assert!(!ours("other-tool --quick-preview"));
         assert!(!ours("/opt/BIN/bin/other --quick-preview"));
         assert!(!ours("echo BIN --quick-preview"));
+    }
+
+    fn key(text: &str) -> Binding {
+        Binding::parse(text).unwrap()
+    }
+
+    fn install_key(
+        custom: Option<&str>,
+        defaults: Option<&str>,
+        k: &str,
+    ) -> Result<Edit, ShortcutError> {
+        install(custom, defaults, &cmd(), Some(&key(k)))
+    }
+
+    #[test]
+    fn parse_ignores_modifier_order_and_case() {
+        assert_eq!(key("shift+SUPER+space"), key("Super+Shift+Space"));
+        assert_eq!(key("Ctrl+Alt+Space").display(), "Ctrl+Alt+Space");
+        assert_eq!(key("super+shift+Q").display(), "Super+Shift+Q");
+        assert_eq!(key("Super+f4").display(), "Super+F4");
+        assert_eq!(key("Alt+tab").display(), "Alt+Tab");
+    }
+
+    #[test]
+    fn parse_refuses_bare_and_shift_only_keys() {
+        for bad in ["Space", "q", "Shift+Space", "Shift+a", "F5"] {
+            let e = Binding::parse(bad).unwrap_err().to_string();
+            assert!(e.contains("every app"), "{bad}: {e}");
+        }
+        assert!(Binding::parse("Shift+Ctrl+a").is_ok());
+    }
+
+    #[test]
+    fn parse_refuses_unknown_modifiers_and_keys() {
+        assert!(
+            Binding::parse("Hyper+Space")
+                .unwrap_err()
+                .to_string()
+                .contains("Hyper")
+        );
+        assert!(
+            Binding::parse("Alt+Banana")
+                .unwrap_err()
+                .to_string()
+                .contains("Banana")
+        );
+        assert!(Binding::parse("Alt+").is_err());
+        assert!(Binding::parse("").is_err());
+        assert!(Binding::parse("Alt+F25").is_err());
+    }
+
+    #[test]
+    fn install_with_a_key_writes_that_binding_cosmic_can_read() {
+        let out = written(install_key(Some(OTHERS), None, "Super+Shift+Space").unwrap());
+        let found: Vec<_> =
+            parse_pairs::<Box<ron::value::RawValue>, Box<ron::value::RawValue>>(&out)
+                .into_iter()
+                .filter_map(|(k, v)| {
+                    let b = Binding::from_ron(k.get_ron())?;
+                    let c = spawn_command(v.get_ron())?;
+                    Some((b, c))
+                })
+                .filter(|(_, c)| is_quick_preview_command(c))
+                .collect();
+        assert_eq!(found, vec![(key("Super+Shift+Space"), cmd())]);
+        assert!(
+            out.contains(r#"modifiers: [Super, Shift], key: "space""#),
+            "{out}"
+        );
+        assert!(out.contains(r#"SomethingNew(Thing(3), "a\"b")"#));
+    }
+
+    #[test]
+    fn install_with_a_key_moves_an_existing_quick_preview_binding() {
+        let alt = written(install(None, None, &cmd(), None).unwrap());
+        let out = written(install_key(Some(&alt), None, "Ctrl+Alt+Space").unwrap());
+        assert!(spawn_for_alt_space(&out).is_empty());
+        assert!(
+            out.contains(r#"modifiers: [Ctrl, Alt], key: "space""#),
+            "{out}"
+        );
+        assert_eq!(out.matches(&cmd()).count(), 1);
+        assert_eq!(
+            install_key(Some(&out), None, "Ctrl+Alt+Space").unwrap(),
+            Edit::Unchanged
+        );
+    }
+
+    #[test]
+    fn install_without_a_key_keeps_the_moved_binding() {
+        let moved = written(install_key(None, None, "Ctrl+Alt+Space").unwrap());
+        assert_eq!(
+            install(Some(&moved), None, &cmd(), None).unwrap(),
+            Edit::Unchanged
+        );
+    }
+
+    #[test]
+    fn install_refuses_a_taken_key_and_names_it_and_free_alternatives() {
+        let defaults = r#"{ (modifiers: [Super, Shift], key: "space"): Spawn("launcher") }"#;
+        let err = install_key(None, Some(defaults), "shift+super+SPACE").unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("Super+Shift+Space"), "{msg}");
+        assert!(
+            msg.contains("Spawn(\"launcher\")") && msg.contains("defaults"),
+            "{msg}"
+        );
+        assert!(
+            msg.contains("Ctrl+Alt+Space")
+                && !msg.contains("Try: --install-shortcut Super+Shift+Space"),
+            "{msg}"
+        );
+
+        let custom = r#"{ (modifiers: [Ctrl, Alt], key: "Space"): Disable }"#;
+        let err = install_key(Some(custom), Some(defaults), "Super+Shift+Space").unwrap_err();
+        let ShortcutError::Conflict { suggestions, .. } = err else {
+            panic!()
+        };
+        assert!(suggestions.is_empty());
+    }
+
+    #[test]
+    fn install_refuses_a_taken_custom_key() {
+        let custom = r#"{ (modifiers: [Super], key: "t"): Spawn("ghostty") }"#;
+        let err = install_key(Some(custom), None, "Super+T").unwrap_err();
+        assert!(
+            matches!(&err, ShortcutError::Conflict { file: "custom", action, .. } if action.contains("ghostty")),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn remove_drops_the_binding_whatever_its_key() {
+        let with = written(install_key(Some(OTHERS), None, "Ctrl+Alt+Space").unwrap());
+        let out = written(remove(Some(&with)).unwrap());
+        assert!(!out.contains("Ctrl+Alt") && !out.contains(&cmd()));
+        assert!(out.contains(r#"Spawn("ghostty")"#));
     }
 }
