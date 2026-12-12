@@ -576,9 +576,11 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(5), "never started");
             std::thread::sleep(Duration::from_millis(5));
         };
-        // Let the launcher start its own child.
-        std::thread::sleep(Duration::from_millis(150));
-        assert!(survivors(pgid, "").len() >= 2, "{:?}", survivors(pgid, ""));
+        // Wait for the launcher to start its own child.
+        while survivors(pgid, "").len() < 2 {
+            assert!(start.elapsed() < Duration::from_secs(5), "{:?}", survivors(pgid, ""));
+            std::thread::sleep(Duration::from_millis(5));
+        }
         (job, pgid, d)
     }
 
@@ -633,7 +635,7 @@ mod tests {
     #[test]
     fn a_conversion_past_the_limit_is_killed() {
         let tools = tempfile::tempdir().unwrap();
-        let c = converter(tools.path(), fake_soffice(tools.path(), HANGS), Duration::from_millis(400));
+        let c = converter(tools.path(), fake_soffice(tools.path(), HANGS), Duration::from_secs(2));
         let (job, pgid, _d) = start_hanging(c, CancelToken::default(), Killer::default());
         let err = job.join().unwrap().unwrap_err();
         assert!(err.contains("longer than"), "{err}");
