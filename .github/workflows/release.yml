@@ -120,14 +120,28 @@ jobs:
       - name: Install flatpak-builder
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak
+          sudo apt-get install -y --no-install-recommends flatpak dbus
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+
+      # The runtime, SDK and extensions the manifest names are installed with
+      # the host flatpak first: flatpak-builder inside its own sandbox cannot
+      # install them on a runner with no session bus.
+      - name: Install the runtime and SDK
+        run: |
+          base=$(sed -n 's/^base: *//p' "flatpak/$APP_ID.yml")
+          base_version=$(sed -n 's/^base-version: *//p' "flatpak/$APP_ID.yml")
+          runtime_version=$(sed -n "s/^runtime-version: *'*\([^']*\)'*/\1/p" "flatpak/$APP_ID.yml")
+          flatpak install --user -y --noninteractive flathub \
+            "org.freedesktop.Platform//$runtime_version" \
+            "org.freedesktop.Sdk//$runtime_version" \
+            "org.freedesktop.Sdk.Extension.rust-stable//$runtime_version" \
+            "$base//$base_version"
 
       - name: Build the bundle
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          flatpak run org.flatpak.Builder --user --install-deps-from=flathub \
+          dbus-run-session -- flatpak run org.flatpak.Builder --user \
             --force-clean --repo=flatpak/repo flatpak/build-dir \
             "flatpak/$APP_ID.yml"
           mkdir -p dist
