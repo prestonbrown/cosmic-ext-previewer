@@ -9,9 +9,7 @@
 //! Missing `dbus-daemon` or `Xvfb` fails the test: a suite that cannot run
 //! must not report success.
 
-mod common;
-
-use common::Xvfb;
+use crate::common::Xvfb;
 use futures_util::StreamExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;

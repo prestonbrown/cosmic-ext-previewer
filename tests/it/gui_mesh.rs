@@ -3,9 +3,7 @@
 //! Interactive STL viewer, driven on a private Xvfb display (see
 //! `common::Gui`).
 
-mod common;
-
-use common::{Gui, diff_fraction};
+use crate::common::{Gui, diff_fraction};
 use std::path::Path;
 
 /// A binary STL tetrahedron with three differently-facing sides.

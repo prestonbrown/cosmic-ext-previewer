@@ -3,9 +3,7 @@
 //! The header bar shows the file name, and follows it when the user steps
 //! to another file (see `common::Gui`).
 
-mod common;
-
-use common::Gui;
+use crate::common::Gui;
 use image::RgbaImage;
 
 /// Height in pixels of the header bar strip.
@@ -17,7 +15,7 @@ fn header(img: &RgbaImage) -> RgbaImage {
 
 /// Fraction of header pixels that differ between two captures.
 fn header_diff(a: &RgbaImage, b: &RgbaImage) -> f64 {
-    common::diff_fraction(&header(a), &header(b))
+    crate::common::diff_fraction(&header(a), &header(b))
 }
 
 fn same_text_two_names() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {

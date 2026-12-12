@@ -3,9 +3,7 @@
 //! Text viewer behavior, driven on a private Xvfb display (see
 //! `common::Gui`).
 
-mod common;
-
-use common::{Gui, diff_fraction};
+use crate::common::{Gui, diff_fraction};
 
 fn numbered(word: &str) -> String {
     (1..=400).map(|i| format!("{word} {i}\n")).collect()

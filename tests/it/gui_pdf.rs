@@ -2,11 +2,7 @@
 
 //! PDF viewer, driven on a private Xvfb display (see `common::Gui`).
 
-#![cfg(feature = "pdf")]
-
-mod common;
-
-use common::Gui;
+use crate::common::Gui;
 use std::path::Path;
 
 /// A PDF with one blank page per MediaBox size (points).

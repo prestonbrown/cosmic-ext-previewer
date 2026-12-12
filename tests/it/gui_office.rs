@@ -4,9 +4,7 @@
 //! The LibreOffice tests use the installed LibreOffice and are skipped only
 //! when it is not installed.
 
-mod common;
-
-use common::{Gui, diff_fraction};
+use crate::common::{Gui, diff_fraction};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

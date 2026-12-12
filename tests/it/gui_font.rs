@@ -3,9 +3,7 @@
 //! Font specimen viewer, driven on a private Xvfb display (see
 //! `common::Gui`).
 
-mod common;
-
-use common::{Gui, diff_fraction};
+use crate::common::{Gui, diff_fraction};
 use std::path::Path;
 
 /// Copies a committed font fixture into `dir` under `name`, renaming its

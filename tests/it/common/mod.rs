@@ -2,9 +2,6 @@
 
 //! Helpers shared by the integration tests.
 
-// Each test binary compiles this module and uses a different subset of it.
-#![allow(dead_code)]
-
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};

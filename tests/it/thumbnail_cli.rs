@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_cosmic-ext-previewer");
-const KEYFILE: &str = include_str!("../res/io.github.prestonbrown.cosmic-ext-previewer.thumbnailer");
+const KEYFILE: &str = include_str!("../../res/io.github.prestonbrown.cosmic-ext-previewer.thumbnailer");
 
 fn repo(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
@@ -435,7 +435,7 @@ fn the_exec_line_runs_as_a_file_manager_expands_it() {
 fn the_step_mime_type_stays_a_text_plain_subclass() {
     // Without the parent, installing the package would take .step files away
     // from every text editor's Open With list.
-    let xml = include_str!("../res/io.github.prestonbrown.cosmic-ext-previewer.xml");
+    let xml = include_str!("../../res/io.github.prestonbrown.cosmic-ext-previewer.xml");
     let start = xml
         .find(r#"<mime-type type="model/step">"#)
         .expect("model/step defined");

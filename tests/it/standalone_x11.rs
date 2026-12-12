@@ -7,9 +7,7 @@
 //! scrubbed, so nothing appears on a real desktop. Needs `Xvfb` and
 //! `xwininfo` (x11-utils); without them the test fails, it never skips.
 
-mod common;
-
-use common::Xvfb;
+use crate::common::Xvfb;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 

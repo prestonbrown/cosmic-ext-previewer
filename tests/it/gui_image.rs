@@ -2,9 +2,7 @@
 
 //! Image viewer, driven on a private Xvfb display (see `common::Gui`).
 
-mod common;
-
-use common::{Gui, coverage, diff_fraction};
+use crate::common::{Gui, coverage, diff_fraction};
 use std::path::Path;
 
 /// A `w`×`h` PNG with a vertical colour gradient (no flat areas, so stale

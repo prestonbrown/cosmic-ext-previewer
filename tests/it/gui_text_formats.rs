@@ -3,9 +3,7 @@
 //! Markdown, CSV and archive views, driven on a private Xvfb display (see
 //! `common::Gui`).
 
-mod common;
-
-use common::{Gui, diff_fraction};
+use crate::common::{Gui, diff_fraction};
 use std::io::Write;
 
 const MARKDOWN: &str = "# Heading\n\nSome **bold** text and a [link](https://example.invalid/).\n\n- one\n- two\n\n```\ncode block\n```\n";

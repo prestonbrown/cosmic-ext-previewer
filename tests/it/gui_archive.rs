@@ -3,9 +3,7 @@
 //! Archive listing layout, driven on a private Xvfb display (see
 //! `common::Gui`).
 
-mod common;
-
-use common::{Gui, diff_fraction};
+use crate::common::{Gui, diff_fraction};
 use std::path::{Path, PathBuf};
 
 /// A tar with fixed dates and sizes holding `names`, each with the same

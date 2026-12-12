@@ -16,7 +16,7 @@
 # No GUI session is required or touched: everything runs inside
 # `dbus-run-session` (fresh private bus) against a private Xvfb display,
 # the same provisioning as the reference integration test
-# tests/dbus_service.rs.
+# tests/it/dbus_service.rs.
 #
 # Assertions:
 #   1. bus name unowned before start, owned after an activation-free
@@ -97,7 +97,7 @@ fail() {
   exit 1
 }
 
-# --- private Xvfb display (same provisioning as tests/dbus_service.rs) ---
+# --- private Xvfb display (same provisioning as tests/it/dbus_service.rs) ---
 DISPLAY_NUM=""
 for n in $(seq 64 160); do
   if [[ -e /tmp/.X11-unix/X$n ]]; then continue; fi
