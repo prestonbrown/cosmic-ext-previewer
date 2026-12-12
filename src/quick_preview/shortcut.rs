@@ -338,10 +338,11 @@ pub fn install(
         });
     };
     let ours: Vec<&Entry> = list.iter().filter(|e| is_ours(e)).collect();
-    if let [only] = ours[..] {
-        if only.value == value && Binding::from_ron(&only.key).as_ref() == Some(key) {
-            return Ok(Edit::Unchanged);
-        }
+    if let [only] = ours[..]
+        && only.value == value
+        && Binding::from_ron(&only.key).as_ref() == Some(key)
+    {
+        return Ok(Edit::Unchanged);
     }
     list.retain(|e| !is_ours(e));
     add(list, defaults, key, value)
