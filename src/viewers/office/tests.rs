@@ -465,3 +465,10 @@ fn a_header_row_is_words_over_more_rows() {
     assert!(!sheet::has_header(&rows(&[&["2024", "2025"], &["1", "2"]])), "numbers");
     assert!(!sheet::has_header(&rows(&[&["Title", "", "", ""], &["a", "b", "c", "d"]])), "a title row");
 }
+
+#[test]
+fn an_ods_cell_repeated_across_columns_fills_each_column() {
+    let body = r#"<table:table table:name="R"><table:table-row><table:table-cell table:number-columns-repeated="3" office:value-type="string"><text:p>x</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="2"/></table:table-row></table:table>"#;
+    let (_d, p) = write("rep.ods", &ods(body));
+    assert_eq!(sheets(&p, ODS).sheets[0].rows, vec![vec!["x", "x", "x", "2"]]);
+}
