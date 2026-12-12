@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Entry point of the AppImage: points GStreamer and libheif at the plugins
+# bundled in the AppDir, never the host's, then runs the previewer.
+HERE=$(dirname "$(readlink -f "$0")")
+NAME=cosmic-ext-previewer
+
+export GST_PLUGIN_SYSTEM_PATH_1_0="$HERE/usr/lib/gstreamer-1.0"
+unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0
+export GST_PLUGIN_SCANNER_1_0="$HERE/usr/lib/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner"
+# The bundled plugins get a registry of their own, apart from the host's.
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/$NAME"
+mkdir -p "$CACHE"
+export GST_REGISTRY_1_0="$CACHE/gstreamer-registry-appimage.bin"
+export LIBHEIF_PLUGIN_PATH="$HERE/usr/lib/libheif/plugins"
+
+exec "$HERE/usr/bin/$NAME" "$@"

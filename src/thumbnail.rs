@@ -5,9 +5,10 @@
 //! one still image with no window, no D-Bus and no GPU, under a wall-clock
 //! limit, and leaves no output behind when it fails.
 
+use crate::viewers::gcode;
 use crate::viewers::load::CancelToken;
 use crate::viewers::mesh::{self, loader, raster, threemf_loader};
-use crate::viewers::office;
+use crate::viewers::{jxl, office, raw};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -18,7 +19,7 @@ pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 /// tessellate.
 pub const STEP_TIME_LIMIT: Duration = Duration::from_secs(8);
 /// Overrides both limits, in milliseconds. Meant for tests.
-pub const TIME_LIMIT_ENV: &str = "COSMIC_PREVIEWER_THUMBNAIL_TIMEOUT_MS";
+pub const TIME_LIMIT_ENV: &str = "COSMIC_EXT_PREVIEWER_THUMBNAIL_TIMEOUT_MS";
 /// How long a cancelled job may take to stop (a STEP helper is killed within
 /// 200 ms) before the process gives up on it and exits.
 const CANCEL_GRACE: Duration = Duration::from_millis(1500);
@@ -43,11 +44,32 @@ pub const MIME_TYPES: &[&str] = &[
     "model/gltf-binary",
     "model/3mf",
     "application/vnd.ms-3mfdocument",
+    "model/obj",
+    "model/x.ply",
+    "text/x.gcode",
+    "application/x-bgcode",
     "font/woff2",
     "image/heif",
     "image/heic",
     "image/heif-sequence",
     "image/heic-sequence",
+    "image/avif",
+    "image/avif-sequence",
+    "image/jxl",
+    "image/x-canon-cr2",
+    "image/x-canon-cr3",
+    "image/x-nikon-nef",
+    "image/x-nikon-nrw",
+    "image/x-sony-arw",
+    "image/x-sony-sr2",
+    "image/x-sony-srf",
+    "image/x-olympus-orf",
+    "image/x-panasonic-rw2",
+    "image/x-panasonic-raw",
+    "image/x-fuji-raf",
+    "image/x-adobe-dng",
+    "image/x-pentax-pef",
+    "image/x-samsung-srw",
     "application/vnd.oasis.opendocument.text",
     "application/vnd.oasis.opendocument.spreadsheet",
     "application/vnd.oasis.opendocument.presentation",
@@ -61,8 +83,14 @@ pub const MIME_TYPES: &[&str] = &[
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Mesh,
+    /// The picture a G-code file carries.
+    Gcode,
     Woff2,
     Heif,
+    /// The JPEG preview inside a camera RAW file.
+    Raw,
+    Jxl,
+    /// The picture an office file carries, or a spreadsheet's first rows.
     Office(office::Kind),
 }
 
@@ -70,9 +98,15 @@ pub enum Kind {
 pub fn kind_for_mime(mime: &str) -> Option<Kind> {
     match mime {
         "font/woff2" => Some(Kind::Woff2),
-        "image/heif" | "image/heic" | "image/heif-sequence" | "image/heic-sequence" => {
-            Some(Kind::Heif)
-        }
+        m if gcode::MIMES.contains(&m) => Some(Kind::Gcode),
+        "image/heif"
+        | "image/heic"
+        | "image/heif-sequence"
+        | "image/heic-sequence"
+        | "image/avif"
+        | "image/avif-sequence" => Some(Kind::Heif),
+        "image/jxl" => Some(Kind::Jxl),
+        m if raw::MIME_TYPES.contains(&m) => Some(Kind::Raw),
         m if loader::claimed_by(m, Path::new("")).is_some() => Some(Kind::Mesh),
         m => office::Kind::from_mime(m)
             .filter(|k| office::thumb::handles(*k))
@@ -95,14 +129,21 @@ fn kind_for_file(path: &Path) -> Kind {
     let heif_brand = head.len() >= 12
         && &head[4..8] == b"ftyp"
         && [
-            b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1",
+            b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif",
+            b"avis",
         ]
         .iter()
         .any(|b| &head[8..12] == *b);
-    if head.starts_with(b"wOF2") || ext == "woff2" {
+    if head.starts_with(b"GCDE") || gcode::is_gcode_path(path) {
+        Kind::Gcode
+    } else if head.starts_with(b"wOF2") || ext == "woff2" {
         Kind::Woff2
-    } else if heif_brand || ext == "heic" || ext == "heif" {
+    } else if heif_brand || matches!(ext.as_str(), "heic" | "heif" | "avif") {
         Kind::Heif
+    } else if jxl::is_jxl("", path) || head.starts_with(&[0xff, 0x0a]) {
+        Kind::Jxl
+    } else if raw::is_raw("", path) {
+        Kind::Raw
     } else if let Some(kind) = office::Kind::from_extension(&ext) {
         Kind::Office(kind)
     } else {
@@ -154,17 +195,28 @@ pub fn render(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, Str
     let size = size.clamp(MIN_SIDE, MAX_SIDE);
     match kind_for_file(path) {
         Kind::Mesh => render_mesh(path, size, cancel),
+        Kind::Gcode => render_gcode(path, size, cancel),
         Kind::Woff2 => render_font(path, size),
         Kind::Heif => render_heif(path, size),
-        Kind::Office(kind) => {
-            let img = office::thumb::render(path, kind, size, cancel, TIME_LIMIT)?;
-            Ok(Thumb {
-                width: img.width(),
-                height: img.height(),
-                rgba: img.into_raw(),
-            })
-        }
+        Kind::Raw => render_still(raw::load(path)?, size),
+        Kind::Jxl => render_still(jxl::load(path)?, size),
+        Kind::Office(kind) => render_still(
+            image::DynamicImage::ImageRgba8(office::thumb::render(
+                path, kind, size, cancel, TIME_LIMIT,
+            )?),
+            size,
+        ),
     }
+}
+
+fn render_gcode(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, String> {
+    let img = gcode::thumbnail_picture(path, cancel)?;
+    let rgba = img.thumbnail(size, size).to_rgba8();
+    Ok(Thumb {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    })
 }
 
 fn render_mesh(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, String> {
@@ -263,6 +315,15 @@ fn render_font(path: &Path, size: u32) -> Result<Thumb, String> {
     })
 }
 
+fn render_still(img: image::DynamicImage, size: u32) -> Result<Thumb, String> {
+    let small = img.thumbnail(size, size).to_rgba8();
+    Ok(Thumb {
+        width: small.width(),
+        height: small.height(),
+        rgba: small.into_raw(),
+    })
+}
+
 #[cfg(feature = "heic")]
 fn render_heif(path: &Path, size: u32) -> Result<Thumb, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
@@ -346,7 +407,7 @@ pub fn run(input: &str, output: &Path, size: u32) -> i32 {
     match thumbnail(&path, output, size, time_limit(&path)) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("cosmic-previewer: thumbnail of {}: {e}", path.display());
+            eprintln!("cosmic-ext-previewer: thumbnail of {}: {e}", path.display());
             1
         }
     }

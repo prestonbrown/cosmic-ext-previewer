@@ -23,7 +23,7 @@ if [[ ${SHOT_INNER:-} != 1 ]]; then
 fi
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-BIN=${COSMIC_PREVIEWER_BIN:-$REPO/target/release/cosmic-previewer}
+BIN=${COSMIC_EXT_PREVIEWER_BIN:-$REPO/target/release/cosmic-ext-previewer}
 [[ -x $BIN ]] || { echo "FAIL: build first: $BIN" >&2; exit 1; }
 FILE=$(realpath "$1")
 OUT=$(realpath -m "$2")
@@ -59,13 +59,13 @@ env -u WAYLAND_DISPLAY -u X_PRIVILEGED_WAYLAND_SOCKET DISPLAY=":$NUM" \
 APP=$!
 for _ in $(seq 1 50); do
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-    --method org.freedesktop.DBus.NameHasOwner io.github.prestonbrown.CosmicPreviewer 2>/dev/null |
+    --method org.freedesktop.DBus.NameHasOwner io.github.prestonbrown.cosmic-ext-previewer 2>/dev/null |
     grep -Fq '(true,)' && break
   sleep 0.1
 done
-gdbus call --session --timeout 3 --dest io.github.prestonbrown.CosmicPreviewer \
-  --object-path /io/github/prestonbrown/CosmicPreviewer \
-  --method io.github.prestonbrown.CosmicPreviewer1.ShowFile "\"file://$FILE\"" '""' >/dev/null
+gdbus call --session --timeout 3 --dest io.github.prestonbrown.cosmic-ext-previewer \
+  --object-path /io/github/prestonbrown/cosmic_ext_previewer \
+  --method io.github.prestonbrown.cosmic_ext_previewer1.ShowFile "\"file://$FILE\"" '""' >/dev/null
 sleep "$SETTLE"
 kill -0 "$APP" 2>/dev/null || { echo "FAIL: previewer exited" >&2; cat "$WORK/app.log" >&2; exit 1; }
 DISPLAY=":$NUM" import -window root "$OUT"

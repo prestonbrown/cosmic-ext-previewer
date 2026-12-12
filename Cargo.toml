@@ -1,10 +1,10 @@
 [package]
-name = "cosmic-previewer"
-version = "0.1.0"
+name = "cosmic-ext-previewer"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
-homepage = "https://github.com/prestonbrown/cosmic-previewer"
-repository = "https://github.com/prestonbrown/cosmic-previewer"
+homepage = "https://github.com/prestonbrown/cosmic-ext-previewer"
+repository = "https://github.com/prestonbrown/cosmic-ext-previewer"
 
 [features]
 default = ["pdf", "heic", "media"]
@@ -17,13 +17,13 @@ pdf = ["dep:pdfium-render"]
 step-occt = ["dep:tridi-step"]
 
 [dependencies]
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "tokio", "multi-window"] }
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "tokio", "multi-window", "markdown", "highlighter"] }
 image = "0.25"
 mime_guess = "2"
 mime = "0.3"
 jiff = "0.2"
 ab_glyph = "0.2"
-tokio = { version = "1", default-features = false, features = ["sync"] }
+tokio = { version = "1", default-features = false, features = ["sync", "rt", "time"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 # Runtime binding to pdfium; build.rs bundles a pinned prebuilt shared
 # library into the executable (see build.rs drift note) so no system
@@ -44,9 +44,37 @@ gstreamer-app = { version = "0.23", optional = true }
 gstreamer-video = { version = "0.23", optional = true }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 roxmltree = "0.21.2"
+# Pure-Rust SVG renderer; external references are disabled in viewers/svg.rs.
+resvg = "0.45"
+# Pure-Rust JPEG XL decoder.
+jxl-oxide = { version = "0.12", default-features = false, features = ["image", "moxcms", "rayon"] }
+
+# Alt+Space quick preview in COSMIC Files (`--quick-preview`): focused-app check,
+# clipboard read/restore and Ctrl+C injection over Wayland, plus the
+# shortcut-file editor.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", rev = "c0cff4d", default-features = false, features = ["client"] }
+rustix = { version = "1", features = ["event", "fs", "time"] }
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
+
+# Syntax highlighting (the same grammar set iced's highlighter uses).
+two-face = { version = "0.4", default-features = false, features = ["syntect-default-fancy"] }
+# Delimited-text tables.
+csv = "1"
+# Archive listings: header-only reads, never extraction.
+tar = { version = "0.4", default-features = false }
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.16", default-features = false, features = ["std", "xz", "optimization"] }
+ruzstd = "0.8"
+sevenz-rust2 = { version = "0.19", default-features = false }
+# Spreadsheets (XLSX, XLS) and the ODS reader's XML parser.
 calamine = "0.40"
-libc = "0.2"
 quick-xml = "0.42"
+# Process-group kill for the LibreOffice converter.
+libc = "0.2"
 
 [build-dependencies]
 sha2 = "0.10"

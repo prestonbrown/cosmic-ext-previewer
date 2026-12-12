@@ -1,4 +1,4 @@
-# Developing cosmic-previewer
+# Developing cosmic-ext-previewer
 
 Build options, packaging, the thumbnailer and the D-Bus interface. For what the app does and how to install it, see the [README](../README.md).
 
@@ -20,7 +20,7 @@ cargo build --release --no-default-features
 
 | Feature | Adds | Library |
 |---------|------|---------|
-| `pdf` | PDF viewer (page turn + zoom; zoomed pages grow past the window and scroll) | **Bundled**: a pinned [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) build (Apache-2.0/BSD) is downloaded at build time, embedded in the executable, and extracted to `~/.cache/cosmic-previewer/` at runtime — no system libpdfium needed |
+| `pdf` | PDF viewer (page turn + zoom; zoomed pages grow past the window and scroll) | **Bundled**: a pinned [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) build (Apache-2.0/BSD) is downloaded at build time, embedded in the executable, and extracted to `~/.cache/cosmic-ext-previewer/` at runtime — no system libpdfium needed |
 | `step-occt` (**off by default**) | STEP (`.step`, `.stp`) 3D geometry, assembly placements applied | OpenCASCADE, run in a killable helper process (crate `tridi-step`). Uses a system OpenCASCADE ≥ 7.6 if found, otherwise compiles OpenCASCADE 7.8 from source on the first build (about 15 minutes; needs `cmake` and a C++ compiler; Linux only) |
 | `heic` | HEIC/HEIF image decode | System `libheif` ≥ 1.17 (e.g. `libheif-dev` on Debian/Ubuntu, `libheif` on Arch) |
 | `media` | Video and audio playback: frames scaled to fit, album art or a tag card for audio, play/pause and ±5 s seek, position / duration | System GStreamer ≥ 1.20 (`libgstreamer1.0-dev` and `libgstreamer-plugins-base1.0-dev` to build; `gstreamer1.0-plugins-base` plus `-good` at runtime, `-bad`/`-libav` for more codecs) |
@@ -57,13 +57,13 @@ viewers can use it.
 
 Word-processor documents and presentations (`.docx`, `.doc`, `.odt`, `.rtf`, `.pptx`,
 `.ppt`, `.odp`) go to LibreOffice when `soffice` or `libreoffice` is on `PATH`
-(`COSMIC_PREVIEWER_SOFFICE` overrides the search; an empty value means "not
+(`COSMIC_EXT_PREVIEWER_SOFFICE` overrides the search; an empty value means "not
 installed"). The previewer runs the `soffice.bin` beside the launcher directly,
 headless, in its own process group, with a profile of its own under
-`~/.cache/cosmic-previewer/office/profiles/` (macros, active content and link updates
+`~/.cache/cosmic-ext-previewer/office/profiles/` (macros, active content and link updates
 off). The process group is killed when the view goes away (another file, the window
 closed) or after 30 s; the child also dies with the previewer. The PDF it writes is
-cached in `~/.cache/cosmic-previewer/office/`, keyed by path, modification time and
+cached in `~/.cache/cosmic-ext-previewer/office/`, keyed by path, modification time and
 size, and the oldest are evicted past 256 MiB. The built-in preview shows while
 LibreOffice works, and stays, with a note, when it fails. Without LibreOffice: DOCX
 shows its text (headings, lists, tables), PPTX its embedded thumbnail or each slide's
@@ -73,31 +73,111 @@ glTF (`.gltf`, `.glb`) is always built in: geometry only (all scenes and node
 transforms flattened into one gray-shaded mesh; materials and textures are
 ignored). External `.bin` buffers must sit next to the `.gltf`.
 
+OBJ (`.obj`) and PLY (`.ply`) are always built in: geometry only. OBJ reads `v` and `f`
+lines (all index forms, negative indices); PLY reads ASCII and binary (either byte order)
+files with any property layout, from the `x`/`y`/`z` properties and the `face` and
+`tristrips` lists. Polygons are fanned from their first corner. Both files are read whole
+(100 MB cap), stop at 1.5M triangles (shown with a "partial" note), and check for
+cancellation every few thousand rows. Neither format says which way is up, so both are
+shown Y-up; a model exported Z-up (common for 3D-printing files) lies on its side until
+rotated.
+
+G-code (`.gcode`, `.gco`, `.bgcode`) is always built in and is not a mesh viewer: it
+shows the picture the slicer embedded (PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and
+Creality Print: base64 PNG, JPEG or QOI in `; thumbnail begin WxH LEN` comment blocks;
+Prusa's binary G-code: thumbnail blocks), the largest that decodes, with a one-line summary
+(slicer, print time, filament, layer height) read from the slicer's comments. Only the first
+4 MiB and last 512 KiB of the file are read, so size does not matter. A file with no picture
+opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
+`src/viewers/gcode.rs`; the other formats are mesh loaders (`src/viewers/mesh/obj_loader.rs`,
+`ply_loader.rs`). A mesh loader is one `MeshLoader` in the `LOADERS` list in
+`mesh/loader.rs`.
+
+## Image formats
+
+Image decoding goes through `src/app.rs` (`decode_image`, run off the UI thread for large
+files, SVG, RAW and JPEG XL):
+
+| Format | Decoder | Notes |
+|--------|---------|-------|
+| PNG, JPEG, BMP, TIFF, GIF, WebP, ... | the `image` crate | Content-sniffed. GIF, animated WebP and APNG become a frame timeline (`viewers/anim.rs`, capped at 4000 frames and 512 MB decoded) |
+| HEIC, HEIF, AVIF | system libheif (`heic` feature) | AVIF needs a libheif AV1 plugin, which Debian's `libheif1` depends on |
+| JPEG XL | `jxl-oxide`, pure Rust (`viewers/jxl.rs`) | 200 MB file cap, 150 megapixel cap checked before allocating, 30 s limit; adds about 3.5 MB to the stripped binary |
+| SVG, SVGZ | `resvg` / `usvg` (`viewers/svg.rs`) | See below |
+| Camera RAW | `viewers/raw.rs`, no decoder | The largest embedded JPEG preview |
+
+### SVG
+
+The file is parsed once; the drawing is rasterised at the window's physical size times the
+zoom, off the UI thread, and again whenever the window or zoom changes by more than 2%, so
+zooming stays sharp. Limits, all in `viewers/svg.rs`: 20 MB file, 64 MB inflated SVGZ, 512
+levels of XML nesting, 300,000 XML nodes, 200,000 drawing nodes, 100 megapixels of embedded
+images, an 8192 px / 36 megapixel render, and 10 s each for parsing and rendering. Only
+`data:` image URIs load: `<image href>` to a path or URL, and external XML entities, resolve
+to nothing. System fonts are used for text. Zoom range is 0.25x to 16x.
+
+### Camera RAW
+
+`viewers/raw.rs` finds the preview without decoding sensor data:
+
+- TIFF-based files (CR2, NEF, NRW, ARW, SR2, SRF, ORF, RW2, DNG, PEF, SRW) are walked by
+  IFD for `JPEGInterchangeFormat` pairs, single-strip JPEG data (compression 6 or 7), and
+  Panasonic's `JpgFromRaw`, through SubIFDs and the Exif IFD. The IFD0 orientation tag turns
+  the picture; without one, the JPEG's own Exif orientation is used.
+- CR3 is read as ISO-BMFF: JPEG streams inside `uuid` boxes (previews and thumbnail).
+- RAF takes the JPEG offset and length from its header.
+- A file whose IFDs list nothing (Olympus keeps previews in its maker note) is searched for
+  JPEG streams in its first 64 MB.
+
+Reads are bounded by the file length and 64 MB per preview; IFD walks stop at 64 IFDs, 5 levels
+and 2048 entries per IFD, with a visited set; a preview that declares over 150 megapixels is
+refused. A raw file with no JPEG preview shows the info card.
+
+## Text-like viewers
+
+All four are always built in and live in `src/viewers/`:
+
+| Module | Registry id | Notes |
+|--------|-------------|-------|
+| `markdown.rs` | `markdown` | iced's markdown widget (libcosmic `markdown` feature). `text::State` holds the parsed blocks and a source/rendered flag; `m` flips it. A document nesting quotes, lists or indentation past 32 levels is not parsed (the parse tree is recursive) and shows as text with a note. |
+| `highlight.rs` | (used by `text`) | syntect grammars and themes through the `two-face` crate (pure-Rust regex, no oniguruma). The grammar comes from the extension, the file name, or the first line. One parse feeds both the OneHalfDark and OneHalfLight themes, so the view follows the desktop theme without re-parsing. Caps: 64 kB, 2000 lines, 2000 bytes per line, 400 ms. Past a cap the rest stays plain. Highlighting adds about 6 MB to the executable together with the other text-like viewers (Markdown, archives, CSV). |
+| `table.rs` | `table` | `csv` crate on the first 256 kB. The delimiter is sniffed from the first 20 records (quote-aware). 200 rows and 40 columns are kept; the rest are counted. |
+| `archive.rs` | `archive` | By extension only, so `.3mf`, `.docx`, `.xlsx`, `.odt` and `.epub` (zip containers owned by other viewers) never match. Zip reads the central directory; 7z checks the start header against the file size before parsing; tar variants stream headers through a reader limited to 512 MB and 5 s and report a partial listing past that. Pure-Rust decoders (`flate2`, `bzip2`, `lzma-rust2`, `ruzstd`, `sevenz-rust2`). The scan runs off the UI thread. |
+
+`TextViewer` also claims source extensions the MIME database files under
+`application/*` (`.go`, `.java`, `.sh`, `.kt`, ...); the list is `SOURCE_EXTENSIONS`
+in `text.rs`. Viewers are registered before `TextViewer` so `.md` and `.csv` win the tie.
+
 ## Thumbnails in the file manager
 
-`cosmic-previewer --thumbnail <input> <output.png> <size>` draws one still image with no
+`cosmic-ext-previewer --thumbnail <input> <output.png> <size>` draws one still image with no
 window, no D-Bus and no GPU, writes a PNG of at most `size` x `size` pixels, and exits 0. On
 any failure (unreadable file, over a limit, over the time limit) it exits non-zero and writes
 nothing, so the file manager records a failure and does not retry. `<input>` is a path or a
 `file://` URI.
 
-The `.deb` installs `/usr/share/thumbnailers/io.github.prestonbrown.CosmicPreviewer.thumbnailer`
+The `.deb` installs `/usr/share/thumbnailers/io.github.prestonbrown.cosmic-ext-previewer.thumbnailer`
 (freedesktop thumbnailer spec), which COSMIC Files and Nautilus read, so these show as
 thumbnails in the grid and the details pane:
 
 | Type | Drawn as |
 |------|----------|
-| STL, STEP, glTF/GLB, 3MF | The mesh in the viewer's three-quarter view on its dark background |
+| STL, STEP, glTF/GLB, 3MF, OBJ, PLY | The mesh in the viewer's three-quarter view on its dark background |
+| G-code (`.gcode`, `.gco`, `.bgcode`) | The picture the slicer embedded, scaled to fit; none means no thumbnail |
 | WOFF2 | "Aa" in the font on a light page |
-| HEIC / HEIF | The image, scaled to fit (no installed thumbnailer covers it) |
+| HEIC / HEIF, AVIF | The image, scaled to fit (no installed thumbnailer covers it). AVIF needs an AV1 decoder plugin for libheif; `libheif1` depends on one |
+| JPEG XL | The image, scaled to fit |
+| Camera RAW (CR2, CR3, NEF, NRW, ARW, SR2, SRF, ORF, RW2, RAF, DNG, PEF, SRW) | The embedded JPEG preview, upright |
 | ODT, ODS, ODP, DOCX, XLSX, XLSM, PPTX | The picture the file carries of itself (`Thumbnails/thumbnail.png`, `docProps/thumbnail.jpeg`); a spreadsheet without one draws its first rows as a grid. LibreOffice is never started for a thumbnail |
 
-Video, audio, PDF, SVG, plain images and TTF/OTF/WOFF are left to the thumbnailers that already
+Video, audio, PDF, SVG, plain images (PNG, JPEG, WebP, GIF and the other formats gdk-pixbuf handles) and TTF/OTF/WOFF are left to the thumbnailers that already
 handle them. The mode gives up after 5 s (STEP: 8 s, the OpenCASCADE helper is killed) and
 reuses the viewer's file-size and triangle caps; STEP uses only the coarse tessellation.
 The package also ships a
 shared-mime-info entry for `model/step` (`.step`, `.stp`), because shared-mime-info has none and
-a `.step` file would otherwise be `text/plain`.
+a `.step` file would otherwise be `text/plain`. The same file defines `model/obj` (shared-mime-info
+calls `.obj` files `application/x-tgif`), `model/x.ply`, `.gco` as G-code, and
+`application/x-bgcode`.
 
 Thumbnails already cached, or recorded as failed, by the file manager are not redrawn; clear
 `~/.cache/thumbnails` after installing.
@@ -113,13 +193,13 @@ Notes:
   plugins the host has decide what plays. A file the host cannot decode (or
   a missing plugin) shows the info card with the reason in a "No preview" row.
   Slim builds (`--no-default-features`) show video and audio as an info card.
-- On a host with no audio server, set `COSMIC_PREVIEWER_AUDIO_SINK=fakesink`
+- On a host with no audio server, set `COSMIC_EXT_PREVIEWER_AUDIO_SINK=fakesink`
   (any GStreamer sink element name works) so playback still runs, silently.
 
 - The first `pdf`-enabled build downloads the ~4 MB pdfium archive (cached
   under `target/`; checksum-verified against the pinned release) and needs
   `curl` or `wget` plus `tar`. For offline builds, point
-  `COSMIC_PREVIEWER_PDFIUM_BLOB` at a local `libpdfium.so` / `pdfium.dll` /
+  `COSMIC_EXT_PREVIEWER_PDFIUM_BLOB` at a local `libpdfium.so` / `pdfium.dll` /
   `libpdfium.dylib` and rebuild.
 - Targets without a prebuilt pdfium artifact warn at build time and fall
   back to binding a system libpdfium at runtime, if present.
@@ -130,7 +210,7 @@ A Debian-native packaging lives in `debian/`; build and install a `.deb` locally
 
 ```
 just package
-sudo apt install ../cosmic-previewer_0.1.0_amd64.deb
+sudo apt install ../cosmic-ext-previewer_0.1.0_amd64.deb
 ```
 
 - The package is self-contained for PDFs: the pdfium library is embedded in
@@ -140,30 +220,75 @@ sudo apt install ../cosmic-previewer_0.1.0_amd64.deb
   play out of the box.
 - The first package build needs network access (cargo vendor for the git
   dependencies plus the pdfium blob download); both are cached afterwards.
-  For fully offline builds set `COSMIC_PREVIEWER_PDFIUM_BLOB` — see
+  For fully offline builds set `COSMIC_EXT_PREVIEWER_PDFIUM_BLOB` — see
   `debian/README.source`.
 - Installing registers the `.desktop` file's MIME associations (adds
-  "Cosmic Previewer" to Open With menus for those formats) but does not
+  "Previewer" to Open With menus for those formats) but does not
   change any default application associations.
+
+### Flatpak
+
+The manifest is `flatpak/io.github.prestonbrown.cosmic-ext-previewer.yml`: the freedesktop 25.08
+runtime with the COSMIC base app and the rust-stable SDK extension, like the apps in
+pop-os/cosmic-flatpak. libheif and GStreamer come from the runtime; OpenCASCADE is built from the
+occt-sys crate and the pinned pdfium archive is a module source, so the build is offline.
+
+```
+flatpak install --user flathub org.flatpak.Builder
+flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean \
+  --repo=flatpak/repo flatpak/build-dir flatpak/io.github.prestonbrown.cosmic-ext-previewer.yml
+flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+  flatpak/repo cosmic-ext-previewer-0.1.0-x86_64.flatpak io.github.prestonbrown.cosmic-ext-previewer
+```
+
+- After changing `Cargo.lock`, regenerate `flatpak/cargo-sources.json` with
+  `flatpak-cargo-generator.py Cargo.lock -o flatpak/cargo-sources.json` from
+  [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo).
+- After moving the pdfium pin in `build.rs`, update the archive URLs and sha256 in the manifest.
+- The first build compiles OpenCASCADE (about 15 minutes); later builds reuse `.flatpak-builder/`.
+- The app exports its D-Bus service and the `model/step` MIME entry (flatpak drops the entry's
+  magic rule, so detection is by extension). It cannot install the thumbnailer.
+- With both the `.deb` and the Flatpak installed, the session bus starts the Flatpak for
+  `ShowFile`: flatpak's exports come first in `XDG_DATA_DIRS`.
+- The sandbox has its own `/tmp`, so files under the host's `/tmp` do not open.
+- `--filesystem=host:ro`: the previewer reads the file it is given and its siblings (Up/Down), and
+  D-Bus `ShowFile` carries host paths. The document portal only covers the single file passed
+  through Open With.
+
+### AppImage
+
+```
+cargo build --release --locked --features step-occt
+LINUXDEPLOY=/path/to/linuxdeploy-x86_64.AppImage appimage/build-appimage.sh dist
+```
+
+- Needs `appimagetool` on `PATH` (or `APPIMAGETOOL=`), and on the host the packages whose files it
+  bundles: `gstreamer1.0-plugins-base`, `-good`, `-bad`, `gstreamer1.0-libav`,
+  `libheif-plugin-libde265` and `libheif-plugin-aomdec`.
+- The plugin list is `GST_PLUGINS` in the script; `appimage/AppRun` points GStreamer and libheif at
+  the bundled copies.
+- glibc and graphics drivers come from the host, so the AppImage runs on distributions with a glibc
+  at least as new as the build host's (2.39 on Ubuntu 24.04).
+- The STEP helper is embedded in the binary and needs nothing in the AppDir.
 
 ## D-Bus interface
 
 The `.deb` ships a D-Bus session-service activation file
-(`/usr/share/dbus-1/services/io.github.prestonbrown.CosmicPreviewer.service`), so
+(`/usr/share/dbus-1/services/io.github.prestonbrown.cosmic-ext-previewer.service`), so
 the session bus starts the previewer on demand — no process runs until the
 first call.
 
 | What | Name |
 |------|------|
-| Bus name | `io.github.prestonbrown.CosmicPreviewer` |
-| Interface | `io.github.prestonbrown.CosmicPreviewer1` |
-| Object path | `/io/github/prestonbrown/CosmicPreviewer` |
-| Service entry | `cosmic-previewer --dbus-service` |
+| Bus name | `io.github.prestonbrown.cosmic-ext-previewer` |
+| Interface | `io.github.prestonbrown.cosmic_ext_previewer1` |
+| Object path | `/io/github/prestonbrown/cosmic_ext_previewer` |
+| Service entry | `cosmic-ext-previewer --dbus-service` |
 
 `--dbus-service` is a mode flag (parsed before any positional path): the
 binary owns the bus name and shows no window until the first `ShowFile`.
 Closing the window in service mode emits `Closed` and exits 0; the bus
-re-activates the service on the next call. Running `cosmic-previewer <file>`
+re-activates the service on the next call. Running `cosmic-ext-previewer <file>`
 directly bypasses D-Bus entirely (standalone mode, same viewers/keys).
 
 Methods (all on the interface above):
@@ -183,9 +308,9 @@ Signals (emitted by the service):
 Quick try with gdbus:
 
 ```
-gdbus call --session --dest io.github.prestonbrown.CosmicPreviewer \
-  --object-path /io/github/prestonbrown/CosmicPreviewer \
-  --method io.github.prestonbrown.CosmicPreviewer1.ShowFile '"file:///path/to/pic.png"' '""'
+gdbus call --session --dest io.github.prestonbrown.cosmic-ext-previewer \
+  --object-path /io/github/prestonbrown/cosmic_ext_previewer \
+  --method io.github.prestonbrown.cosmic_ext_previewer1.ShowFile '"file:///path/to/pic.png"' '""'
 ```
 
 ### Contract harness
@@ -200,3 +325,75 @@ headless, on a private `dbus-run-session` bus and a private Xvfb display
 summary line: `PASS`, or `SKIP-NEEDS-GUI` on hosts where the preview
 window cannot actually open and the toggle therefore cannot close it;
 anything else is a contract failure with a nonzero exit.
+
+## Quick preview (Alt+Space in COSMIC Files)
+
+`cosmic-ext-previewer --quick-preview` previews the file selected in COSMIC Files. COSMIC Files
+has no API for its selection, so the mode borrows the clipboard. All of it lives in
+`src/quick_preview/`.
+
+1. **Toggle.** Call `Close` on `io.github.prestonbrown.cosmic-ext-previewer.QuickPreview`
+   (interface `io.github.prestonbrown.cosmic_ext_previewer.QuickPreview1`, path
+   `/io/github/prestonbrown/cosmic_ext_previewer/QuickPreview`). If a quick preview window owns the
+   name, it closes and this process exits.
+2. **Focus check.** If the activated toplevel is not `com.system76.CosmicFiles`, exit 0
+   having touched nothing. This waits for cosmic-comp's next refresh, which it runs at
+   most every 150 ms.
+3. **Save the clipboard.** Every offered type, read in parallel, 300 ms budget.
+4. **Ctrl+C** through a virtual keyboard with a two-key keymap.
+5. **Read the copy.** Wait up to 1 s for the new selection, read `text/uri-list` (else
+   `text/plain`), take the first path. A path that does not exist opens nothing.
+6. **Restore.** Hand the saved types to a detached `cosmic-ext-previewer --hold-clipboard`,
+   which owns the clipboard until something else is copied. An empty clipboard, a
+   password-manager secret (`x-kde-passwordManagerHint`) or over 32 MB is cleared instead.
+   If Files never answered Ctrl+C, nothing changed and nothing is restored.
+7. **Preview.** The standalone window (local `Up` / `Down` navigation), which owns the
+   QuickPreview bus name for its lifetime.
+
+Protocols, all offered by cosmic-comp to any unsandboxed client since epoch 1.0:
+
+| Step | Protocol |
+|------|----------|
+| Focused app | `ext_foreign_toplevel_list_v1` (app_id) + `zcosmic_toplevel_info_v1` v2+ (`activated`) |
+| Clipboard | `ext_data_control_v1` (no focus needed) |
+| Ctrl+C | `zwp_virtual_keyboard_v1` |
+
+Why the virtual keyboard: it needs no prompt and no setup. The RemoteDesktop portal asks
+for consent (and its dialog takes focus from Files); `/dev/uinput` would need device
+access that no package should grant every process. On cosmic-comp the first virtual
+key swaps the seat to the virtual keyboard's keymap and the next physical key swaps the
+configured one back with a fresh xkb state.
+
+Shortcut install:
+- `--install-shortcut` adds `(modifiers: [Alt], key: "space", description: …): Spawn("<this executable> --quick-preview")`
+  to `$XDG_CONFIG_HOME/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`, the file
+  Settings writes custom shortcuts to. `--remove-shortcut` takes it out.
+- Every other entry is kept as its raw RON text, so actions this code doesn't know
+  survive. The write is atomic (temp file + rename); running it twice changes nothing.
+- It refuses when Alt+Space is already bound in `custom` or in the system `defaults`.
+- An existing quick preview entry keeps its key (the user may have moved it in Settings)
+  and only gets the current executable path.
+- The `.deb` never writes per-user config: users run `--install-shortcut` themselves.
+
+Trace a run with timestamps:
+
+```
+COSMIC_EXT_PREVIEWER_TRACE=1 cosmic-ext-previewer --quick-preview
+```
+
+`cargo run --example quick_preview_probe` prints what quick preview sees (focused app_id, every
+toplevel, the clipboard's types) without touching anything.
+
+### Manual test
+
+Needs a real COSMIC session; cosmic-comp can't run nested.
+
+1. `cargo build --release`, then `./target/release/cosmic-ext-previewer --install-shortcut`.
+2. Copy some text in another app. In COSMIC Files select a file (one with a space in its
+   name too), press Alt+Space: the preview opens.
+3. Press Alt+Space again: it closes. Open it again and close with Space, then Esc.
+4. Paste in a text editor: the text from step 2, not the file. Ctrl+V in Files pastes
+   nothing new either.
+5. Select several files: the first one opens. Select nothing: nothing opens.
+6. Press Alt+Space in a terminal: nothing happens (no `^C`).
+7. `./target/release/cosmic-ext-previewer --remove-shortcut`.

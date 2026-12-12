@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Bundles pdfium for the `pdf` feature: downloads a pinned prebuilt shared
 // library from bblanchon/pdfium-binaries and exposes its path via
-// COSMIC_PREVIEWER_PDFIUM_BLOB; src/viewers/pdf.rs embeds the blob with
+// COSMIC_EXT_PREVIEWER_PDFIUM_BLOB; src/viewers/pdf.rs embeds the blob with
 // include_bytes! and binds it at runtime (extracted to the user cache dir).
 //
 // Drift note: pdfium-render's `static` feature only enables link-time static
@@ -120,13 +120,13 @@ fn download(url: &str, to: &PathBuf) {
     }
     panic!(
         "failed to download {url} (need curl or wget, and network access; \
-         or set COSMIC_PREVIEWER_PDFIUM_BLOB=/path/to/libpdfium.so to bundle a local copy)"
+         or set COSMIC_EXT_PREVIEWER_PDFIUM_BLOB=/path/to/libpdfium.so to bundle a local copy)"
     );
 }
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-env-changed=COSMIC_PREVIEWER_PDFIUM_BLOB");
+    println!("cargo:rerun-if-env-changed=COSMIC_EXT_PREVIEWER_PDFIUM_BLOB");
     println!("cargo:rustc-check-cfg=cfg(pdfium_embedded)");
     if env::var_os("CARGO_FEATURE_PDF").is_none() {
         return; // pdf feature off: nothing to bundle
@@ -134,14 +134,14 @@ fn main() {
 
     // Manual override: bundle a locally provided library file instead of
     // downloading (offline builds / custom pdfium builds).
-    if let Some(path) = env::var_os("COSMIC_PREVIEWER_PDFIUM_BLOB") {
+    if let Some(path) = env::var_os("COSMIC_EXT_PREVIEWER_PDFIUM_BLOB") {
         let path = PathBuf::from(path);
         assert!(
             path.is_file(),
-            "COSMIC_PREVIEWER_PDFIUM_BLOB is not a file: {path:?}"
+            "COSMIC_EXT_PREVIEWER_PDFIUM_BLOB is not a file: {path:?}"
         );
         println!(
-            "cargo:rustc-env=COSMIC_PREVIEWER_PDFIUM_BLOB={}",
+            "cargo:rustc-env=COSMIC_EXT_PREVIEWER_PDFIUM_BLOB={}",
             path.display()
         );
         println!("cargo:rustc-cfg=pdfium_embedded");
@@ -160,7 +160,7 @@ fn main() {
         return;
     };
 
-    let cache = target_dir().join(".cosmic-previewer-pdfium");
+    let cache = target_dir().join(".cosmic-ext-previewer-pdfium");
     fs::create_dir_all(&cache).expect("create pdfium cache dir");
     let tgz = cache.join(format!("{artifact}.tgz"));
     if !tgz.is_file() {
@@ -199,7 +199,7 @@ fn main() {
     }
 
     println!(
-        "cargo:rustc-env=COSMIC_PREVIEWER_PDFIUM_BLOB={}",
+        "cargo:rustc-env=COSMIC_EXT_PREVIEWER_PDFIUM_BLOB={}",
         lib.display()
     );
     println!("cargo:rustc-cfg=pdfium_embedded");

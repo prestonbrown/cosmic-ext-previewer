@@ -412,25 +412,6 @@ fn sheet_steps_stay_inside_the_workbook() {
 }
 
 #[test]
-fn overflow_lines_read_naturally() {
-    let mut s = sheet::Sheet {
-        more_rows: 1234,
-        counted: true,
-        ..Default::default()
-    };
-    assert_eq!(view::overflow_line(&s).as_deref(), Some("…and 1,234 more rows"));
-    s.more_cols = 1;
-    s.counted = false;
-    assert_eq!(
-        view::overflow_line(&s).as_deref(),
-        Some("…and at least 1,234 more rows and 1 more column")
-    );
-    s.more_rows = 0;
-    s.more_cols = 0;
-    assert_eq!(view::overflow_line(&s), None);
-}
-
-#[test]
 fn numbers_read_as_a_spreadsheet_shows_them() {
     assert_eq!(sheet::format_number(84.0), "84");
     assert_eq!(sheet::format_number(0.1 + 0.2), "0.3");

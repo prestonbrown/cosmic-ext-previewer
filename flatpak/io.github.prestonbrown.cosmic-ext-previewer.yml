@@ -1,0 +1,78 @@
+id: io.github.prestonbrown.cosmic-ext-previewer
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+base: com.system76.Cosmic.BaseApp
+base-version: stable
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: cosmic-ext-previewer
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # A previewer opens whatever path it is handed: from a terminal, from the
+  # file manager over D-Bus (ShowFile carries a host file:// URI), and the
+  # siblings in the same folder for Up/Down. The document portal exposes only
+  # the one file passed through Open With, so read-only host access is needed.
+  - --filesystem=host:ro
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/cosmic-ext-previewer/cargo
+    CARGO_NET_OFFLINE: 'true'
+    # OpenCASCADE from the occt-sys crate, linked statically into the STEP helper.
+    TRIDI_OCCT: bundled
+
+modules:
+  - name: cosmic-ext-previewer
+    buildsystem: simple
+    build-options:
+      env:
+        COSMIC_EXT_PREVIEWER_PDFIUM_BLOB: /run/build/cosmic-ext-previewer/pdfium/lib/libpdfium.so
+    # FLATPAK_ID is the app ID above; NAME is the binary and the res/ file stem.
+    build-commands:
+      - cargo build --release --offline --locked --features step-occt
+      - |
+        NAME=cosmic-ext-previewer
+        install -Dm0755 target/release/$NAME /app/bin/$NAME
+        install -Dm0644 res/$FLATPAK_ID.desktop /app/share/applications/$FLATPAK_ID.desktop
+        install -Dm0644 res/$FLATPAK_ID.svg /app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg
+        install -Dm0644 res/$FLATPAK_ID-symbolic.svg /app/share/icons/hicolor/symbolic/apps/$FLATPAK_ID-symbolic.svg
+        install -Dm0644 res/$FLATPAK_ID.xml /app/share/mime/packages/$FLATPAK_ID.xml
+        install -Dm0644 flatpak/$FLATPAK_ID.metainfo.xml /app/share/metainfo/$FLATPAK_ID.metainfo.xml
+        install -Dm0644 res/$NAME.1 /app/share/man/man1/$NAME.1
+        # flatpak rewrites the exported service's Exec into a `flatpak run` of this command.
+        sed "s|^Exec=.*|Exec=/app/bin/$NAME --dbus-service|" res/$FLATPAK_ID.service > service
+        install -Dm0644 service /app/share/dbus-1/services/$FLATPAK_ID.service
+        install -Dm0644 -t /app/share/licenses/$FLATPAK_ID LICENSE THIRD-PARTY.md
+        install -Dm0644 pdfium/LICENSE /app/share/licenses/$FLATPAK_ID/pdfium-LICENSE
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - target
+          - .flatpak-builder
+          - flatpak/build-dir
+          - flatpak/repo
+          - .git
+          - dist
+      - cargo-sources.json
+      # The pinned pdfium-binaries build that build.rs would download; the
+      # digests match the DIGESTS table in build.rs.
+      - type: archive
+        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7999/pdfium-linux-x64.tgz
+        sha256: c3af580f9df0fef9545b44115bc5ea440f286956b5f231df69fb373b8efc4f69
+        strip-components: 0
+        dest: pdfium
+        only-arches: [x86_64]
+      - type: archive
+        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7999/pdfium-linux-arm64.tgz
+        sha256: a19862a36e2b2da3c3fb43f0deef45fbbc331f58cd47943782ae4bd9db4c66d9
+        strip-components: 0
+        dest: pdfium
+        only-arches: [aarch64]

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<component type="desktop-application">
+  <id>io.github.prestonbrown.cosmic-ext-previewer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+
+  <name>Previewer</name>
+  <summary>See what a file is in a second</summary>
+
+  <developer id="io.github.prestonbrown">
+    <name>Preston Brown</name>
+  </developer>
+
+  <description>
+    <p>
+      A quick file previewer, made for the COSMIC™ desktop and useful on any
+      Linux desktop. Open a file and see it right away, then close it with
+      Space or Esc and get back to work. Up and Down step through the other
+      files in the same folder.
+    </p>
+    <p>What it shows:</p>
+    <ul>
+      <li>3D models you can rotate and zoom: STL, 3MF, STEP, glTF, OBJ and PLY</li>
+      <li>G-code with the preview picture your slicer saved, print time and filament</li>
+      <li>Video and audio that play, with seeking, album art and tags</li>
+      <li>Fonts drawn in their own type: TTF, OTF, WOFF and WOFF2</li>
+      <li>PDF pages with page turning and zoom</li>
+      <li>Photos including HEIC, AVIF, JPEG XL, animated GIF and WebP, SVG and camera RAW</li>
+      <li>Markdown, source code with syntax colours, CSV tables and archive contents</li>
+    </ul>
+    <p>
+      Every file is treated as untrusted: each loader has size, memory and
+      time limits, and STEP files are converted in a separate process that is
+      stopped when you move on.
+    </p>
+    <p>
+      The viewer runs on GNOME, KDE Plasma, Xfce, COSMIC™ and other desktops,
+      Wayland or X11, and appears under Open With in any file manager.
+    </p>
+    <p>
+      This build is a viewer only and reads your files read-only.
+      File-manager thumbnails and the COSMIC™ Files Alt+Space quick preview
+      need the .deb package from the project page.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.prestonbrown.cosmic-ext-previewer.desktop</launchable>
+
+  <url type="homepage">https://github.com/prestonbrown/cosmic-ext-previewer</url>
+  <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-previewer/issues</url>
+  <url type="vcs-browser">https://github.com/prestonbrown/cosmic-ext-previewer</url>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#a9d8e8</color>
+    <color type="primary" scheme_preference="dark">#142e50</color>
+  </branding>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>3D models, a web font and a video</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-previewer/v0.2.0/docs/images/viewers.png</image>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1"/>
+
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+
+  <provides>
+    <binary>cosmic-ext-previewer</binary>
+    <dbus type="user">io.github.prestonbrown.cosmic-ext-previewer</dbus>
+    <mediatype>image/png</mediatype>
+    <mediatype>image/jpeg</mediatype>
+    <mediatype>image/gif</mediatype>
+    <mediatype>image/bmp</mediatype>
+    <mediatype>image/webp</mediatype>
+    <mediatype>image/tiff</mediatype>
+    <mediatype>image/heic</mediatype>
+    <mediatype>image/heif</mediatype>
+    <mediatype>model/stl</mediatype>
+    <mediatype>model/gltf+json</mediatype>
+    <mediatype>model/gltf-binary</mediatype>
+    <mediatype>model/3mf</mediatype>
+    <mediatype>model/step</mediatype>
+    <mediatype>model/obj</mediatype>
+    <mediatype>application/pdf</mediatype>
+    <mediatype>font/ttf</mediatype>
+    <mediatype>font/otf</mediatype>
+    <mediatype>text/plain</mediatype>
+    <mediatype>video/mp4</mediatype>
+    <mediatype>video/webm</mediatype>
+    <mediatype>video/x-matroska</mediatype>
+    <mediatype>audio/mpeg</mediatype>
+    <mediatype>audio/ogg</mediatype>
+    <mediatype>audio/flac</mediatype>
+  </provides>
+
+  <releases>
+    <release version="0.2.0" date="2026-12-12">
+      <description>
+        <p>Renamed from cosmic-previewer to cosmic-ext-previewer.</p>
+        <ul>
+          <li>New formats: G-code, OBJ, PLY, SVG, camera RAW, animated WebP and APNG, AVIF, JPEG XL, Markdown, CSV tables and archive listings</li>
+          <li>Syntax colours for source code that follow the light or dark theme</li>
+          <li>Flatpak and AppImage builds</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-08-16">
+      <description>
+        <p>First release: images, PDF, 3D models (STL, 3MF, STEP, glTF), fonts, video, audio and text.</p>
+      </description>
+    </release>
+  </releases>
+</component>

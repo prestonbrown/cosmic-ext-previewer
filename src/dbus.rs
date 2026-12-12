@@ -2,9 +2,9 @@
 
 //! D-Bus service side of the previewer delegation protocol.
 //!
-//! In `--dbus-service` mode the binary owns `io.github.prestonbrown.CosmicPreviewer`
-//! on the session bus and serves `io.github.prestonbrown.CosmicPreviewer1` at
-//! `/io/github/prestonbrown/CosmicPreviewer`. `ShowFile`/`Close` method calls are
+//! In `--dbus-service` mode the binary owns `io.github.prestonbrown.cosmic-ext-previewer`
+//! on the session bus and serves `io.github.prestonbrown.cosmic_ext_previewer1` at
+//! `/io/github/prestonbrown/cosmic_ext_previewer`. `ShowFile`/`Close` method calls are
 //! converted into [`Cmd`]s and stepped through the pure [`step`] state
 //! machine; resulting `Closed`/`NextRequested`/`PrevRequested` signals are
 //! emitted by `app::update` via the [`SignalEmitter`] delivered on connect.
@@ -15,9 +15,9 @@ use tokio::sync::mpsc;
 use zbus::object_server::SignalEmitter;
 use zbus::{connection, interface};
 
-pub const BUS_NAME: &str = "io.github.prestonbrown.CosmicPreviewer";
-pub const INTERFACE_NAME: &str = "io.github.prestonbrown.CosmicPreviewer1";
-pub const OBJECT_PATH: &str = "/io/github/prestonbrown/CosmicPreviewer";
+pub const BUS_NAME: &str = crate::APP_ID;
+pub const INTERFACE_NAME: &str = concat!(crate::dbus_id!(), "1");
+pub const OBJECT_PATH: &str = "/io/github/prestonbrown/cosmic_ext_previewer";
 
 /// Commands entering the session state machine: method calls from the bus
 /// plus window events routed from `app::update`.
@@ -93,19 +93,18 @@ pub fn uri_to_path(uri: &str) -> Option<std::path::PathBuf> {
     let rest = uri.strip_prefix("file://")?;
     // file://localhost/path and file:///path are equivalent (RFC 8089);
     // any other authority is remote and unsupported.
-    let payload = if let Some(p) = rest.strip_prefix("localhost") {
-        if p.starts_with('/') {
-            p
-        } else {
-            return None;
-        }
-    } else {
-        rest
-    };
-    Some(std::path::PathBuf::from(percent_decode(payload)))
+    let payload = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !payload.starts_with('/') {
+        return None;
+    }
+    use std::os::unix::ffi::OsStringExt;
+    Some(std::path::PathBuf::from(std::ffi::OsString::from_vec(
+        percent_decode(payload),
+    )))
 }
 
-fn percent_decode(s: &str) -> String {
+/// Percent-decoded bytes; a path need not be UTF-8.
+fn percent_decode(s: &str) -> Vec<u8> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -121,14 +120,14 @@ fn percent_decode(s: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 pub struct PreviewerInterface {
     tx: mpsc::Sender<Message>,
 }
 
-#[interface(name = "io.github.prestonbrown.CosmicPreviewer1")]
+#[interface(name = "io.github.prestonbrown.cosmic_ext_previewer1")]
 impl PreviewerInterface {
     /// Open, replace, or toggle-close. `uri` is the file:// URI of the
     /// selection; `parent_handle` is reserved for window parenting.
@@ -194,7 +193,7 @@ pub fn subscription() -> cosmic::iced::Subscription<Message> {
                         }
                     }
                     Err(e) => {
-                        eprintln!("cosmic-previewer: dbus service failed to start: {e}");
+                        eprintln!("cosmic-ext-previewer: dbus service failed to start: {e}");
                         std::process::exit(1);
                     }
                 }

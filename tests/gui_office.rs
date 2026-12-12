@@ -125,7 +125,7 @@ fn a_converted_document_turns_pages() {
     let cache = tempfile::tempdir().unwrap();
     let file = dir.path().join("two.docx");
     std::fs::write(&file, docx(2)).unwrap();
-    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_PREVIEWER_SOFFICE", &soffice)];
+    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_EXT_PREVIEWER_SOFFICE", &soffice)];
     let mut gui = Gui::open_with_env(&file, &env);
     wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
     gui.settle();
@@ -143,7 +143,7 @@ fn open_while_converting(dir: &Path, cache: &Path, soffice: &Path) -> Gui {
     let file = dir.join("a.docx");
     std::fs::write(&file, docx(3)).unwrap();
     std::fs::write(dir.join("b.txt"), "next file").unwrap();
-    let gui = Gui::open_with_env(&file, &[("XDG_CACHE_HOME", cache), ("COSMIC_PREVIEWER_SOFFICE", soffice)]);
+    let gui = Gui::open_with_env(&file, &[("XDG_CACHE_HOME", cache), ("COSMIC_EXT_PREVIEWER_SOFFICE", soffice)]);
     wait_until("LibreOffice to start", Duration::from_secs(10), || libreoffice_running(cache) > 0);
     gui
 }

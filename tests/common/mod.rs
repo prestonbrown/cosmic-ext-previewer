@@ -44,10 +44,14 @@ impl Xvfb {
             let _ = tx.send(line);
         });
         match rx.recv_timeout(Duration::from_secs(10)) {
-            Ok(line) if !line.trim().is_empty() => Ok(Xvfb {
-                child,
-                display: format!(":{}", line.trim()),
-            }),
+            Ok(line) if !line.trim().is_empty() => {
+                let xvfb = Xvfb {
+                    child,
+                    display: format!(":{}", line.trim()),
+                };
+                xvfb.wait_until_it_answers()?;
+                Ok(xvfb)
+            }
             other => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -57,8 +61,45 @@ impl Xvfb {
     }
 }
 
+impl Xvfb {
+    /// Polls with `xdpyinfo` until the server answers a client (5 s cap): a
+    /// client started right after `-displayfd` reports can still fail to
+    /// open the display on a loaded machine.
+    fn wait_until_it_answers(&self) -> Result<(), String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let ok = Command::new("xdpyinfo")
+                .args(["-display", &self.display])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|e| format!("xdpyinfo is required for the GUI tests: {e}"))?
+                .success();
+            if ok {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(format!("Xvfb {} never answered xdpyinfo", self.display));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 impl Drop for Xvfb {
+    /// SIGTERM first, so Xvfb removes its lock file and socket; a killed
+    /// server leaves both behind for the next test to trip over.
     fn drop(&mut self) {
+        let _ = Command::new("kill")
+            .args(["-TERM", &self.child.id().to_string()])
+            .status();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -95,11 +136,11 @@ impl Gui {
     pub fn open_with_env(file: &Path, env: &[(&str, &Path)]) -> Gui {
         let xvfb = Xvfb::start().unwrap_or_else(|e| panic!("Xvfb is required: {e}"));
         let stderr = std::env::temp_dir().join(format!(
-            "cosmic-previewer-gui-{}-{}.log",
+            "cosmic-ext-previewer-gui-{}-{}.log",
             std::process::id(),
             xvfb.display.trim_start_matches(':')
         ));
-        let app = Command::new(env!("CARGO_BIN_EXE_cosmic-previewer"))
+        let app = Command::new(env!("CARGO_BIN_EXE_cosmic-ext-previewer"))
             .arg(file)
             .env("DISPLAY", &xvfb.display)
             .env_remove("WAYLAND_DISPLAY")
@@ -109,7 +150,7 @@ impl Gui {
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&stderr).unwrap())
             .spawn()
-            .expect("spawn cosmic-previewer");
+            .expect("spawn cosmic-ext-previewer");
         let mut gui = Gui {
             app,
             window: String::new(),
@@ -143,8 +184,19 @@ impl Gui {
 
     fn assert_running(&mut self, when: &str) {
         if let Ok(Some(status)) = self.app.try_wait() {
+            let answers = Command::new("xdpyinfo")
+                .args(["-display", &self.xvfb.display])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            let server = match self.xvfb.child.try_wait() {
+                Ok(None) => "running",
+                _ => "exited",
+            };
             panic!(
-                "previewer exited ({status}) {when}:\n{}",
+                "previewer exited ({status}) {when} on {} (Xvfb {server}, answers xdpyinfo: {answers}):\n{}",
+                self.xvfb.display,
                 std::fs::read_to_string(&self.stderr).unwrap_or_default()
             );
         }
@@ -301,7 +353,7 @@ impl Gui {
             }
             if Instant::now() >= deadline {
                 let shot = std::env::temp_dir().join(format!(
-                    "cosmic-previewer-gui-timeout-{}-{}.png",
+                    "cosmic-ext-previewer-gui-timeout-{}-{}.png",
                     std::process::id(),
                     self.xvfb.display.trim_start_matches(':')
                 ));
@@ -336,6 +388,23 @@ impl Drop for Gui {
         let _ = self.app.wait();
         let _ = std::fs::remove_file(&self.stderr);
     }
+}
+
+/// Fraction of the window's inner area (10% in from the sides and bottom,
+/// 20% down from the top, clear of the header bar whose height and colour
+/// follow the desktop theme) whose pixels differ from `background`.
+pub fn coverage(img: &image::RgbaImage, background: image::Rgba<u8>) -> f64 {
+    let (w, h) = img.dimensions();
+    let (x0, x1, y0, y1) = (w / 10, w * 9 / 10, h / 5, h * 9 / 10);
+    let mut hit = 0u64;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if *img.get_pixel(x, y) != background {
+                hit += 1;
+            }
+        }
+    }
+    hit as f64 / f64::from((x1 - x0) * (y1 - y0))
 }
 
 /// Fraction of pixels that differ between two same-sized captures.

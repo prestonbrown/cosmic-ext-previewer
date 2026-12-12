@@ -5,43 +5,12 @@
 //! it is missing.
 
 use super::document::{Block, Document};
-use super::sheet::{self, Sheet};
+use super::sheet;
 use super::{Shown, State};
 use crate::viewers::table;
 use cosmic::iced::Length;
 use cosmic::iced::widget::scrollable::{Direction, Scrollbar};
 use cosmic::{Element, widget};
-
-/// "…and 1,234 more rows" for the parts of a sheet past the caps.
-pub fn overflow_line(sheet: &Sheet) -> Option<String> {
-    let plural = |n: u64, what: &str| {
-        format!("{} more {what}{}", group_digits(n), if n == 1 { "" } else { "s" })
-    };
-    let mut parts = Vec::new();
-    if sheet.more_rows > 0 {
-        parts.push(plural(sheet.more_rows, "row"));
-    }
-    if sheet.more_cols > 0 {
-        parts.push(plural(sheet.more_cols, "column"));
-    }
-    if parts.is_empty() {
-        return None;
-    }
-    let lead = if sheet.counted { "…and " } else { "…and at least " };
-    Some(format!("{lead}{}", parts.join(" and ")))
-}
-
-fn group_digits(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
-}
 
 fn scroll_both<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
     widget::scrollable(content)
@@ -103,8 +72,8 @@ fn sheets_view<'a, M: Clone + 'static>(
         header: sheet::has_header(&sheet.rows),
         row_numbers: true,
     };
-    column = column.push(scroll_both(table::view(&sheet.rows, options)));
-    if let Some(line) = overflow_line(sheet) {
+    column = column.push(scroll_both(table::grid(&sheet.rows, options)));
+    for line in table::overflow_notes(sheet.more_rows, sheet.more_cols, sheet.counted) {
         column = column.push(widget::text::caption(line));
     }
     column.into()
@@ -123,7 +92,7 @@ fn document_view<'a, M: 'a>(doc: &Document) -> Element<'a, M> {
             Block::ListItem(level, t) => widget::container(widget::text::body(format!("•  {t}")))
                 .padding([0, 0, 0, spacing.space_m * (u16::from(*level) + 1)])
                 .into(),
-            Block::Table(rows) => scroll_both_horizontal(table::view(
+            Block::Table(rows) => scroll_both_horizontal(table::grid(
                 rows,
                 table::Options {
                     header: sheet::has_header(rows),

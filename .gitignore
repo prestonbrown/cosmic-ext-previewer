@@ -3,8 +3,12 @@
 .cargo-vendor/
 .cargo/
 debian/.debhelper/
-debian/cosmic-previewer/
+debian/cosmic-ext-previewer/
 debian/files
 debian/*.substvars
 debian/debhelper-build-stamp
 debian/*.log
+/.flatpak-builder/
+/flatpak/build-dir/
+/flatpak/repo/
+/dist/

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 /// Names the LibreOffice launcher to use, overriding the `PATH` search; an
 /// empty value means LibreOffice is not installed. Meant for tests.
-pub const SOFFICE_ENV: &str = "COSMIC_PREVIEWER_SOFFICE";
+pub const SOFFICE_ENV: &str = "COSMIC_EXT_PREVIEWER_SOFFICE";
 /// Longest a conversion may run.
 pub const TIME_LIMIT: Duration = Duration::from_secs(30);
 /// Converted PDFs kept in the cache, in bytes; the oldest go first.
@@ -46,7 +46,7 @@ const PROFILE_SETTINGS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </oor:items>
 "#;
 
-/// The LibreOffice launcher: `$COSMIC_PREVIEWER_SOFFICE`, else `soffice` or
+/// The LibreOffice launcher: `$COSMIC_EXT_PREVIEWER_SOFFICE`, else `soffice` or
 /// `libreoffice` on `PATH`.
 pub fn find_soffice() -> Option<PathBuf> {
     if let Some(v) = std::env::var_os(SOFFICE_ENV) {
@@ -76,7 +76,7 @@ fn worker_for(soffice: &Path) -> PathBuf {
     }
 }
 
-/// `~/.cache/cosmic-previewer/office` (or under `$XDG_CACHE_HOME`).
+/// `~/.cache/cosmic-ext-previewer/office` (or under `$XDG_CACHE_HOME`).
 pub fn default_cache_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .filter(|v| !v.is_empty())
@@ -86,7 +86,7 @@ pub fn default_cache_dir() -> Option<PathBuf> {
                 .filter(|v| !v.is_empty())
                 .map(|h| PathBuf::from(h).join(".cache"))
         })?;
-    Some(base.join("cosmic-previewer").join("office"))
+    Some(base.join("cosmic-ext-previewer").join("office"))
 }
 
 /// Kills a running conversion's process group from any thread. The view

@@ -13,7 +13,7 @@ pub const MAX_SCALE: f32 = 4.0;
 /// bblanchon/pdfium-binaries build). Compiled out on targets without a
 /// prebuilt artifact; those fall back to binding a system libpdfium.
 #[cfg(pdfium_embedded)]
-const EMBEDDED_PDFIUM: &[u8] = include_bytes!(env!("COSMIC_PREVIEWER_PDFIUM_BLOB"));
+const EMBEDDED_PDFIUM: &[u8] = include_bytes!(env!("COSMIC_EXT_PREVIEWER_PDFIUM_BLOB"));
 
 /// Process-global Pdfium instance. pdfium-render seeds a global bindings
 /// cell inside the first `Pdfium::new` and refuses every re-bind after that
@@ -61,7 +61,7 @@ fn open_bindings() -> Result<Box<dyn PdfiumLibraryBindings>, String> {
 /// so pdfium upgrades replace cleanly) and returns its path.
 #[cfg(pdfium_embedded)]
 fn extract_embedded_pdfium() -> Result<PathBuf, String> {
-    let dir = cache_dir()?.join("cosmic-previewer");
+    let dir = cache_dir()?.join("cosmic-ext-previewer");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!(
         "pdfium-{}{}",

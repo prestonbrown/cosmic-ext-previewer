@@ -41,7 +41,7 @@ pub fn human_size(bytes: u64) -> String {
     }
 }
 
-fn fmt_time(t: std::time::SystemTime) -> String {
+pub fn fmt_time(t: std::time::SystemTime) -> String {
     jiff::Zoned::try_from(t)
         .map(|z| z.strftime("%Y-%m-%d %H:%M").to_string())
         .ok()

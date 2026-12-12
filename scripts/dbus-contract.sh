@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Headless D-Bus contract harness for the cosmic-files ⇄ cosmic-previewer
+# Headless D-Bus contract harness for the cosmic-files ⇄ cosmic-ext-previewer
 # delegation protocol (Plan 4).
 #
 # cosmic-files is a GUI app and cannot run headless, so this script drives
@@ -35,9 +35,9 @@
 
 set -euo pipefail
 
-BUS_NAME=io.github.prestonbrown.CosmicPreviewer
-INTERFACE=io.github.prestonbrown.CosmicPreviewer1
-OBJECT_PATH=/io/github/prestonbrown/CosmicPreviewer
+BUS_NAME=io.github.prestonbrown.cosmic-ext-previewer
+INTERFACE=io.github.prestonbrown.cosmic_ext_previewer1
+OBJECT_PATH=/io/github/prestonbrown/cosmic_ext_previewer
 # Exact match rule cosmic-files installs for the Closed signal
 # (interface + path + member; deliberately no sender filter, so the
 # subscription works before the service is ever activated).
@@ -59,8 +59,8 @@ fi
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 
 # Prefer the newest prebuilt binary; build one if the tree was never built.
-BIN_RELEASE=$REPO/target/release/cosmic-previewer
-BIN_DEBUG=$REPO/target/debug/cosmic-previewer
+BIN_RELEASE=$REPO/target/release/cosmic-ext-previewer
+BIN_DEBUG=$REPO/target/debug/cosmic-ext-previewer
 BIN=$BIN_RELEASE
 if [[ -x $BIN_DEBUG ]] && { [[ ! -x $BIN_RELEASE ]] || [[ $BIN_DEBUG -nt $BIN_RELEASE ]]; }; then
   BIN=$BIN_DEBUG

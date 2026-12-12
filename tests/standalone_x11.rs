@@ -41,7 +41,7 @@ fn standalone_window_maps_on_x11() {
     std::fs::write(&file, "hello from the standalone X11 test\n").unwrap();
 
     let stderr = dir.path().join("stderr.log");
-    let mut app = App(Command::new(env!("CARGO_BIN_EXE_cosmic-previewer"))
+    let mut app = App(Command::new(env!("CARGO_BIN_EXE_cosmic-ext-previewer"))
         .arg(&file)
         .env("DISPLAY", &xvfb.display)
         .env_remove("WAYLAND_DISPLAY")
@@ -50,7 +50,7 @@ fn standalone_window_maps_on_x11() {
         .stdout(Stdio::null())
         .stderr(std::fs::File::create(&stderr).unwrap())
         .spawn()
-        .expect("spawn cosmic-previewer"));
+        .expect("spawn cosmic-ext-previewer"));
 
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {

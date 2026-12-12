@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
 
-export DESTDIR = debian/cosmic-previewer
+export DESTDIR = debian/cosmic-ext-previewer
 export VENDOR ?= 1
 
 %:

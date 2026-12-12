@@ -1,4 +1,4 @@
-cosmic-previewer packaging notes
+cosmic-ext-previewer packaging notes
 ================================
 
 Toolchain floor
@@ -24,9 +24,9 @@ The `pdf` feature (on by default) embeds a prebuilt pdfium shared library
 into the executable: `build.rs` downloads a pinned artifact from
 bblanchon/pdfium-binaries (release chromium/7999, sha256-verified against
 the DIGESTS table in build.rs) using `curl` (or `wget`) plus `tar`, caches
-it under `target/.cosmic-previewer-pdfium/`, and `src/viewers/pdf.rs`
+it under `target/.cosmic-ext-previewer-pdfium/`, and `src/viewers/pdf.rs`
 embeds it with `include_bytes!`; at runtime it is extracted to
-~/.cache/cosmic-previewer/. No libpdfium package exists in Ubuntu/Pop!_OS
+~/.cache/cosmic-ext-previewer/. No libpdfium package exists in Ubuntu/Pop!_OS
 24.04, so this self-contained bundling IS the distribution strategy.
 
 Consequences for package builds:
@@ -35,7 +35,7 @@ Consequences for package builds:
   download (~4 MB). The artifact is cached under `target/` and reused, so
   subsequent package builds do not re-download it.
 * For a fully offline build, export
-  `COSMIC_PREVIEWER_PDFIUM_BLOB=/path/to/libpdfium.so` before building:
+  `COSMIC_EXT_PREVIEWER_PDFIUM_BLOB=/path/to/libpdfium.so` before building:
   build.rs then bundles that file instead of downloading. Note the value
   must be the extracted library FILE (e.g. libpdfium.so), NOT the .tgz
   archive, and it is not digest-checked in this mode, so artifact
@@ -51,7 +51,7 @@ STEP files. The feature pulls in the vendored `tridi-step` crate
 (vendor/tridi-step, one field added to upstream 3.2.0), whose build script
 compiles OpenCASCADE 7.8 from the `occt-sys` crate's bundled source with
 cmake and a C++ compiler and links it statically into a small helper
-executable embedded in cosmic-previewer; nothing extra is needed at run time.
+executable embedded in cosmic-ext-previewer; nothing extra is needed at run time.
 
 * Build-Depends gained `cmake`, `g++` and `make`.
 * That build takes roughly 15 minutes of compile time on the first build
@@ -84,7 +84,7 @@ them such files show the info card with GStreamer's reason.
 
 Lintian overrides
 -----------------
-The shipped /usr/share/lintian/overrides/cosmic-previewer (from
+The shipped /usr/share/lintian/overrides/cosmic-ext-previewer (from
 debian/lintian-overrides) suppresses `embedded-library` tags for freetype,
 lcms2, and openjpeg: those libraries are statically linked inside the
 bundled pdfium blob itself (see above), which is the deliberate
@@ -92,21 +92,21 @@ distribution strategy for this package.
 
 D-Bus activation
 ----------------
-The package ships /usr/share/dbus-1/services/io.github.prestonbrown.CosmicPreviewer.service
+The package ships /usr/share/dbus-1/services/io.github.prestonbrown.cosmic-ext-previewer.service
 (installed by the `install` recipe in the justfile). With that file
-present, the session bus starts `cosmic-previewer --dbus-service` on the
+present, the session bus starts `cosmic-ext-previewer --dbus-service` on the
 first method call addressed to the reserved bus name — no pre-started
 process, no user systemd unit.
 
-* Reserved names: bus `io.github.prestonbrown.CosmicPreviewer` (matches the
-  .desktop application id), interface `io.github.prestonbrown.CosmicPreviewer1`,
-  object path `/io/github/prestonbrown/CosmicPreviewer`.
+* Reserved names: bus `io.github.prestonbrown.cosmic-ext-previewer` (matches the
+  .desktop application id), interface `io.github.prestonbrown.cosmic_ext_previewer1`,
+  object path `/io/github/prestonbrown/cosmic_ext_previewer`.
 * Restart-on-demand semantics: closing the preview window in service mode
   emits the `Closed` signal and the process exits 0. The bus re-launches
   it automatically on the next `ShowFile` call, so nothing needs to keep
   the service alive; `systemctl --user restart dbus` is NOT needed and
   must not be documented as a requirement.
-* A `Exec=` path of /usr/bin/cosmic-previewer is correct for the deb. A
+* A `Exec=` path of /usr/bin/cosmic-ext-previewer is correct for the deb. A
   `cargo build`/`cargo run` tree never registers with the session bus; the
   activation file only takes effect once it is installed (via the deb, or
   a manual root `just install` — with the default empty `rootdir` that

@@ -511,15 +511,8 @@ fn ods_value(e: &quick_xml::events::BytesStart<'_>) -> String {
     }
 }
 
-/// Whether the first row reads as column headings: at least two filled
-/// cells, none of them a number, above at least one more row.
+/// Whether the first row reads as column headings above at least one more
+/// row (the shared table rule).
 pub fn has_header(rows: &[Vec<String>]) -> bool {
-    let Some(first) = rows.first() else {
-        return false;
-    };
-    let filled: Vec<&String> = first.iter().filter(|c| !c.is_empty()).collect();
-    rows.len() > 1
-        && filled.len() >= 2
-        && filled.len() * 2 >= first.len()
-        && filled.iter().all(|c| c.parse::<f64>().is_err())
+    rows.len() > 1 && crate::viewers::table::header_row(rows)
 }

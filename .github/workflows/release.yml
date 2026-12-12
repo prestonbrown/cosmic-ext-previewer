@@ -9,6 +9,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  APP_ID: io.github.prestonbrown.cosmic-ext-previewer
+  APP_NAME: cosmic-ext-previewer
 
 jobs:
   deb:
@@ -46,21 +48,128 @@ jobs:
       - name: Build the package
         run: dpkg-buildpackage -us -uc -b -d
 
-      - name: Collect the package
+      # The exact OpenCASCADE source the helper links (LGPL): the occt-sys
+      # crate cargo fetched for this build, checked against Cargo.lock.
+      - name: Collect the package and the OpenCASCADE source
         run: |
           mkdir -p dist
-          mv ../cosmic-previewer_*.deb dist/
-          (cd dist && sha256sum *.deb > SHA256SUMS)
+          mv ../${APP_NAME}_*.deb dist/
+          occt=$(sed -n '/^name = "occt-sys"$/,/^$/p' Cargo.lock)
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' <<<"$occt")
+          checksum=$(sed -n 's/^checksum = "\(.*\)"/\1/p' <<<"$occt")
+          crate=$(ls ~/.cargo/registry/cache/*/occt-sys-"$version".crate | head -1)
+          echo "$checksum  $crate" | sha256sum -c -
+          cp "$crate" "dist/occt-sys-$version-opencascade-source.tar.gz"
 
       - uses: actions/upload-artifact@v7
         with:
           name: deb
           path: dist/
 
+      # The same binary (step-occt, pdfium embedded) goes into the AppImage.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-binary
+          path: target/release/${{ env.APP_NAME }}
+
+  appimage:
+    needs: deb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-binary
+          path: target/release
+
+      # The libraries and plugins the AppImage bundles come from these packages.
+      - name: Install bundled libraries and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libheif1 libheif-plugin-libde265 libheif-plugin-aomdec \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-pulseaudio \
+            gstreamer1.0-alsa libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
+            libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 file
+          mkdir -p tools
+          curl -sSLo tools/linuxdeploy-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -sSLo tools/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "target/release/$APP_NAME" tools/*
+
+      - name: Build the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          LINUXDEPLOY: tools/linuxdeploy-x86_64.AppImage
+          APPIMAGETOOL: tools/appimagetool
+        run: appimage/build-appimage.sh dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: dist/*.AppImage
+
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak dbus
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+
+      # The runtime, SDK and extensions the manifest names are installed with
+      # the host flatpak first: flatpak-builder inside its own sandbox cannot
+      # install them on a runner with no session bus.
+      - name: Install the runtime and SDK
+        run: |
+          base=$(sed -n 's/^base: *//p' "flatpak/$APP_ID.yml")
+          base_version=$(sed -n 's/^base-version: *//p' "flatpak/$APP_ID.yml")
+          runtime_version=$(sed -n "s/^runtime-version: *'*\([^']*\)'*/\1/p" "flatpak/$APP_ID.yml")
+          flatpak install --user -y --noninteractive flathub \
+            "org.freedesktop.Platform//$runtime_version" \
+            "org.freedesktop.Sdk//$runtime_version" \
+            "org.freedesktop.Sdk.Extension.rust-stable//$runtime_version" \
+            "$base//$base_version"
+
+      - name: Build the bundle
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          dbus-run-session -- flatpak run org.flatpak.Builder --user \
+            --force-clean --repo=flatpak/repo flatpak/build-dir \
+            "flatpak/$APP_ID.yml"
+          mkdir -p dist
+          flatpak build-bundle \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            flatpak/repo "dist/$APP_NAME-$version-x86_64.flatpak" "$APP_ID"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpak
+          path: dist/*.flatpak
+
+  # One job attaches every file, with one SHA256SUMS covering all of them.
+  publish:
+    needs: [deb, appimage, flatpak]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: '{deb,appimage,flatpak}'
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS
+        run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+
       - name: Attach to the GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          files: |
-            dist/*.deb
-            dist/SHA256SUMS
+          files: dist/*
           generate_release_notes: true
