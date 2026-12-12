@@ -1,0 +1,6 @@
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<path d="M4 1H10.5L13 3.5V6H12V5H10C9.45 5 9 4.55 9 4V2H4V6H3V2C3 1.45 3.45 1 4 1Z" fill="#232323"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M8 6.5C4.9 6.5 2.2 8.05 0.5 10.5C2.2 12.95 4.9 14.5 8 14.5C11.1 14.5 13.8 12.95 15.5 10.5C13.8 8.05 11.1 6.5 8 6.5ZM8 8C6.62 8 5.5 9.12 5.5 10.5C5.5 11.88 6.62 13 8 13C9.38 13 10.5 11.88 10.5 10.5C10.5 9.12 9.38 8 8 8Z" fill="#232323"/>
+<circle cx="8" cy="10.5" r="1.25" fill="#232323"/>
+</svg>
