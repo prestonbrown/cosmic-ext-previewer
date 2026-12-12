@@ -442,3 +442,80 @@ fn the_step_mime_type_stays_a_text_plain_subclass() {
     let block = &xml[start..xml[start..].find("</mime-type>").unwrap() + start];
     assert!(block.contains(r#"<sub-class-of type="text/plain"/>"#));
 }
+
+fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for (name, data) in entries {
+        w.start_file(*name, opts).unwrap();
+        w.write_all(data).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+fn striped_png(w: u32, h: u32) -> Vec<u8> {
+    let img = image::RgbaImage::from_fn(w, h, |_, y| {
+        if y % 20 < 10 {
+            image::Rgba([250, 250, 250, 255])
+        } else {
+            image::Rgba([20, 20, 20, 255])
+        }
+    });
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+#[test]
+fn office_files_draw_their_embedded_picture_or_first_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let odt = dir.path().join("letter.odt");
+    std::fs::write(&odt, zip_of(&[("Thumbnails/thumbnail.png", &striped_png(181, 256))])).unwrap();
+    let out = dir.path().join("odt.png");
+    let (o, _) = run(&mut thumbnail_cmd(&odt, &out, 128));
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(png_size(&out), (91, 128));
+
+    let sheet = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Part</t></is></c><c r="B1" t="inlineStr"><is><t>Qty</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>bolt</t></is></c><c r="B2"><v>4</v></c></row></sheetData></worksheet>"#;
+    let xlsx = dir.path().join("parts.xlsx");
+    std::fs::write(
+        &xlsx,
+        zip_of(&[
+            ("[Content_Types].xml", br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#),
+            ("_rels/.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#),
+            ("xl/workbook.xml", br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
+            ("xl/_rels/workbook.xml.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/worksheets/sheet1.xml", sheet.as_bytes()),
+        ]),
+    )
+    .unwrap();
+    let out = dir.path().join("xlsx.png");
+    let (o, _) = run(&mut thumbnail_cmd(&xlsx, &out, 96));
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(png_size(&out), (96, 96));
+
+    // A DOCX without a picture of itself fails and leaves no file; the
+    // thumbnailer never starts LibreOffice.
+    let docx = dir.path().join("plain.docx");
+    std::fs::write(&docx, zip_of(&[("word/document.xml", b"<w:document/>")])).unwrap();
+    let out = dir.path().join("docx.png");
+    let (o, took) = run(thumbnail_cmd(&docx, &out, 128).env("COSMIC_EXT_PREVIEWER_SOFFICE", "/bin/false"));
+    assert!(!o.status.success());
+    assert!(!out.exists());
+    assert!(took < Duration::from_secs(3), "{took:?}");
+}
+
+#[test]
+fn office_types_dispatch_to_the_office_renderer() {
+    for mime in [
+        "application/vnd.oasis.opendocument.text",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ] {
+        assert!(matches!(thumbnail::kind_for_mime(mime), Some(Kind::Office(_))), "{mime}");
+    }
+    assert_eq!(thumbnail::kind_for_mime("application/msword"), None);
+}

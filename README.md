@@ -59,6 +59,16 @@ Every format below opens in the previewer. **Thumbnail** means the package also 
 | Tables | `.csv`, `.tsv` (comma, tab, semicolon or pipe) | Aligned columns, bold header; first 200 rows and 40 columns | — |
 | Plain text | logs, notes, any other text | Scrollable text | — |
 
+### Office documents
+
+| Format | Extensions | Preview | Thumbnail |
+|--------|------------|---------|-----------|
+| Spreadsheets | `.xlsx`, `.xlsm`, `.xls`, `.ods` | Each sheet as a table with tabs (`,` / `.`); formulas show their last computed values; first 200 rows and 40 columns | ✓ (not `.xls`) |
+| Word processing | `.docx`, `.odt`, `.rtf`, `.doc` | With LibreOffice: the real pages, fitted to the window's width. Without: the text with its headings, lists and tables | ✓ (`.docx`, `.odt` carrying a picture of themselves) |
+| Presentations | `.pptx`, `.odp`, `.ppt` | With LibreOffice: the real slides, turned with `,` / `.`. Without: each slide's text, or the picture the file carries | ✓ (`.pptx`, `.odp` carrying a picture of themselves) |
+
+LibreOffice is optional and only used for word-processing files and presentations. The first preview of a file takes a few seconds; later ones come from a cache. Without LibreOffice, `.doc`, `.ppt` and `.rtf` files show an info card. Thumbnails never start LibreOffice.
+
 ### Video, audio and fonts
 
 | Format | Extensions | Preview | Thumbnail |
@@ -81,7 +91,6 @@ Any other file shows a card with its name, type, size and modified date.
 
 ### Not supported yet
 
-- **Office documents** (Word, Excel, PowerPoint, LibreOffice): coming in the next release.
 - **More archives:** RAR, password-protected archives, and a bare `.gz` / `.xz` / `.bz2` file that isn't a tar.
 - **More 3D:** textures and materials, Blender `.blend`, FBX, DXF / DWG drawings, and a drawn G-code toolpath.
 - **Books:** EPUB, MOBI and comics (CBZ / CBR).
@@ -146,13 +155,13 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 | `Up` / `Down` | Previous / next file in the folder |
 | `PgUp` / `PgDn` | Jump five files back / ahead |
 | `+` / `-` | Zoom in / out |
-| `f` | Fit image to window |
+| `f` | Fit image to window; on a page, switch between whole page and full width |
 | Drag | Rotate a model |
 | Scroll | Zoom a model |
 | `w` | Wireframe on / off |
 | `m` | Markdown: rendered / source |
 | `r` | Reset the view |
-| `,` / `.` | Previous / next PDF page |
+| `,` / `.` | Previous / next page, slide or sheet |
 | `p` | Play / pause |
 | `Left` / `Right` | Seek back / forward 5 s |
 
@@ -192,8 +201,9 @@ Good to know:
 A previewer opens whatever you point it at, including files from the internet. cosmic-ext-previewer is written in Rust and treats every file as hostile:
 - Size, triangle, memory and time limits on every loader.
 - STEP files are converted in a separate helper process that is killed when you move on or it runs too long.
-- Archives inside 3MF and WOFF2 files are checked against zip bombs and decompression bombs.
+- Archives inside 3MF, WOFF2 and office files are checked against zip bombs and decompression bombs.
 - Archive listings read only headers, stop after 5 seconds or 512 MB of unpacked stream, and never write to disk. Deeply nested Markdown is shown as text instead of being rendered.
+- LibreOffice runs headless with its own profile and macros off, and is killed when you move on or after 30 s.
 - A file it can't show gets an info card with the reason, never a hang.
 
 ## Status

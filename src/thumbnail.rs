@@ -8,7 +8,7 @@
 use crate::viewers::gcode;
 use crate::viewers::load::CancelToken;
 use crate::viewers::mesh::{self, loader, raster, threemf_loader};
-use crate::viewers::{jxl, raw};
+use crate::viewers::{jxl, office, raw};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -70,6 +70,13 @@ pub const MIME_TYPES: &[&str] = &[
     "image/x-adobe-dng",
     "image/x-pentax-pef",
     "image/x-samsung-srw",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-excel.sheet.macroEnabled.12",
 ];
 
 /// What a thumbnail is drawn from.
@@ -83,6 +90,8 @@ pub enum Kind {
     /// The JPEG preview inside a camera RAW file.
     Raw,
     Jxl,
+    /// The picture an office file carries, or a spreadsheet's first rows.
+    Office(office::Kind),
 }
 
 /// The renderer for a listed MIME type.
@@ -99,7 +108,9 @@ pub fn kind_for_mime(mime: &str) -> Option<Kind> {
         "image/jxl" => Some(Kind::Jxl),
         m if raw::MIME_TYPES.contains(&m) => Some(Kind::Raw),
         m if loader::claimed_by(m, Path::new("")).is_some() => Some(Kind::Mesh),
-        _ => None,
+        m => office::Kind::from_mime(m)
+            .filter(|k| office::thumb::handles(*k))
+            .map(Kind::Office),
     }
 }
 
@@ -133,6 +144,8 @@ fn kind_for_file(path: &Path) -> Kind {
         Kind::Jxl
     } else if raw::is_raw("", path) {
         Kind::Raw
+    } else if let Some(kind) = office::Kind::from_extension(&ext) {
+        Kind::Office(kind)
     } else {
         Kind::Mesh
     }
@@ -187,6 +200,12 @@ pub fn render(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, Str
         Kind::Heif => render_heif(path, size),
         Kind::Raw => render_still(raw::load(path)?, size),
         Kind::Jxl => render_still(jxl::load(path)?, size),
+        Kind::Office(kind) => render_still(
+            image::DynamicImage::ImageRgba8(office::thumb::render(
+                path, kind, size, cancel, TIME_LIMIT,
+            )?),
+            size,
+        ),
     }
 }
 

@@ -11,6 +11,7 @@ pub mod markdown;
 #[cfg(feature = "media")]
 pub mod media;
 pub mod mesh;
+pub mod office;
 #[cfg(feature = "pdf")]
 pub mod pdf;
 pub mod raw;

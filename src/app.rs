@@ -7,7 +7,7 @@ use crate::viewers::media;
 #[cfg(feature = "pdf")]
 use crate::viewers::pdf;
 use crate::viewers::{
-    anim, archive, font, gcode, image, info, jxl, load, markdown, mesh, raw, svg, table, text,
+    anim, archive, font, gcode, image, info, jxl, load, markdown, mesh, office, raw, svg, table, text,
 };
 use cosmic::app::{ApplicationExt, Task};
 use cosmic::iced::event::{self, Event, Status};
@@ -75,6 +75,17 @@ pub enum Message {
     PdfZoom(f32),
     #[cfg(feature = "pdf")]
     PdfRendered(PathBuf, u32, f32, Result<(u32, u32, Vec<u8>), String>),
+    /// The office viewer's built-in reader finished.
+    OfficeLoaded(PathBuf, load::CancelToken, Result<office::Preview, String>),
+    /// LibreOffice converted an office file: the PDF and its first page.
+    #[cfg(feature = "pdf")]
+    OfficeConverted(
+        PathBuf,
+        load::CancelToken,
+        Result<(PathBuf, u32, u32, u32, Vec<u8>), String>,
+    ),
+    /// Show this sheet of the open spreadsheet.
+    OfficeSheet(usize),
     /// Frame/position refresh while a media viewer is open.
     #[cfg(feature = "media")]
     MediaTick,
@@ -118,6 +129,8 @@ pub enum ActiveViewer {
         pages: u32,
         page: u32,
         scale: f32,
+        /// How a scale-1.0 render fills the window.
+        fit: pdf::Fit,
         /// Pixel dims of the current render (base page size · scale); the
         /// zoom layout displays it 1:1 via `Length::Fixed`.
         dims: image::Dimensions,
@@ -134,6 +147,7 @@ pub enum ActiveViewer {
     Archive(archive::Listing),
     /// The guard cancels the listing when this state is replaced or dropped.
     ArchiveLoading(PathBuf, load::LoadGuard),
+    Office(Box<office::State>),
 }
 
 /// A decoded raster file: GIF frames with their timing, or a single still.
@@ -191,13 +205,18 @@ fn image_viewer(path: &Path, decoded: Result<Decoded, String>) -> ActiveViewer {
 
 /// The viewer for a PDF's first render; a failure becomes the info card.
 #[cfg(feature = "pdf")]
-fn pdf_viewer(path: PathBuf, result: Result<(u32, u32, u32, Vec<u8>), String>) -> ActiveViewer {
+fn pdf_viewer(
+    path: PathBuf,
+    fit: pdf::Fit,
+    result: Result<(u32, u32, u32, Vec<u8>), String>,
+) -> ActiveViewer {
     match result {
         Ok((pages, w, h, rgba)) => ActiveViewer::Pdf {
             path,
             pages,
             page: 0,
             scale: 1.0,
+            fit,
             dims: image::Dimensions {
                 width: w,
                 height: h,
@@ -214,6 +233,9 @@ fn build_registry() -> Registry {
     // Mesh first: file managers often sniff ASCII STL as text/plain, so the
     // .stl extension claim must rank before generic viewers.
     viewers.register(Box::new(mesh::MeshViewer));
+    // Office packages are zips: claimed ahead of anything that lists or
+    // sniffs archives.
+    viewers.register(Box::new(office::OfficeViewer));
     viewers.register(Box::new(gcode::GcodeViewer));
     #[cfg(feature = "media")]
     viewers.register(Box::new(media::MediaViewer));
@@ -281,6 +303,14 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
         Some("media") => match media::Player::open(path) {
             Ok(player) => ActiveViewer::Media(Box::new(player)),
             Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
+        },
+        Some("office") => match office::Kind::of(mime.essence_str(), path) {
+            Some(kind) => ActiveViewer::Office(Box::new(office::State::new(
+                path,
+                kind,
+                office_converter(),
+            ))),
+            None => ActiveViewer::Info(info::load(path)),
         },
         Some("archive") => match archive::kind_of(path) {
             Some(_) => ActiveViewer::ArchiveLoading(path.to_path_buf(), Default::default()),
@@ -428,6 +458,15 @@ fn pdf_parse_async(path: PathBuf, load: load::CancelToken) -> Task<Message> {
     })
 }
 
+/// Scrolls a page shown fit to width back to its top.
+#[cfg(feature = "pdf")]
+fn scroll_pdf_to_top() -> Task<Message> {
+    cosmic::iced::widget::scrollable::snap_to(
+        pdf_scroll_id(),
+        cosmic::iced::widget::scrollable::RelativeOffset { x: None, y: Some(0.0) },
+    )
+}
+
 /// Re-render after a page turn or zoom change; tagged with path, page, and
 /// scale so stale results can be discarded (same pattern as ImageDecoded).
 #[cfg(feature = "pdf")]
@@ -436,6 +475,87 @@ fn pdf_render_async(path: PathBuf, page: u32, scale: f32) -> Task<Message> {
         let rendered = pdf::render_page(&path, page, scale);
         Message::PdfRendered(path, page, scale, rendered)
     })
+}
+
+/// LibreOffice, when this build can show its output and it is installed.
+fn office_converter() -> Option<office::convert::Converter> {
+    if cfg!(feature = "pdf") {
+        office::convert::Converter::detect()
+    } else {
+        None
+    }
+}
+
+/// Runs `job` on its own thread, so a slow reader or a 30 s conversion never
+/// holds an executor thread.
+fn off_thread(job: impl FnOnce() -> Message + Send + 'static) -> Task<Message> {
+    cosmic::task::future(async move {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(job());
+        });
+        rx.await.unwrap_or(Message::None)
+    })
+}
+
+/// `job`'s result, with a panic inside a format library as an error.
+fn no_panic<T>(job: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
+        .unwrap_or_else(|_| Err("the file could not be read".to_string()))
+}
+
+/// The office viewer's background jobs: its built-in reader, and the
+/// LibreOffice conversion when there is one.
+fn office_tasks(state: &office::State) -> Task<Message> {
+    let (path, kind, token) = (state.path.clone(), state.kind, state.guard.token());
+    let read = {
+        let (path, token) = (path.clone(), token.clone());
+        off_thread(move || {
+            let result = no_panic(|| office::load(&path, kind, &token));
+            Message::OfficeLoaded(path, token, result)
+        })
+    };
+    #[cfg(feature = "pdf")]
+    if let Some(converter) = state.converter.clone() {
+        let killer = state.killer.0.clone();
+        let convert = off_thread(move || {
+            let result = no_panic(|| {
+                let pdf = converter.convert(&path, &token, &killer)?;
+                let pages = pdf::page_count(&pdf)?;
+                let (w, h, rgba) = pdf::render_page(&pdf, 0, 1.0)?;
+                Ok((pdf, pages, w, h, rgba))
+            });
+            Message::OfficeConverted(path, token, result)
+        });
+        return Task::batch([read, convert]);
+    }
+    read
+}
+
+/// The office state waiting on a job for `path` issued with `token`.
+fn awaiting_office<'a>(
+    active: &'a mut ActiveViewer,
+    current: Option<&Path>,
+    path: &Path,
+    token: &load::CancelToken,
+) -> Option<&'a mut office::State> {
+    match active {
+        ActiveViewer::Office(state) if current == Some(path) && state.awaits(path, token) => {
+            Some(state)
+        }
+        _ => None,
+    }
+}
+
+/// Replaces an office view that has nothing left to show with the info
+/// card carrying the reason.
+fn settle_office(active: &mut ActiveViewer) {
+    if let ActiveViewer::Office(state) = active
+        && let Some(reason) = state.give_up()
+    {
+        let path = state.path.clone();
+        *active = ActiveViewer::Info(info::load_failed(&path, reason));
+    }
 }
 
 fn file_name_or(path: &Path, fallback: &str) -> String {
@@ -495,10 +615,8 @@ fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Mess
         Key::Named(Named::ArrowRight) => Some(Message::MediaSeek(media::SEEK_STEP_SECS)),
         #[cfg(feature = "media")]
         Key::Character("p") => Some(Message::MediaToggle),
-        // PDF page turn keys (see ViewerKey dispatch note).
-        #[cfg(feature = "pdf")]
+        // PDF page and spreadsheet sheet keys (see ViewerKey dispatch note).
         Key::Character(",") => Some(Message::ViewerKey(',')),
-        #[cfg(feature = "pdf")]
         Key::Character(".") => Some(Message::ViewerKey('.')),
         // Space arrives as Key::Unidentified in this iced fork; match the physical key
         // (cosmic-files pattern) plus the character form for robustness.
@@ -866,6 +984,43 @@ impl Application for App {
                 }
                 Task::none()
             }
+            Message::OfficeLoaded(path, token, result) => {
+                if let Some(state) =
+                    awaiting_office(&mut self.active, self.path.as_deref(), &path, &token)
+                {
+                    state.loaded(result);
+                    settle_office(&mut self.active);
+                }
+                Task::none()
+            }
+            #[cfg(feature = "pdf")]
+            Message::OfficeConverted(path, token, result) => {
+                if let Some(state) =
+                    awaiting_office(&mut self.active, self.path.as_deref(), &path, &token)
+                {
+                    match result {
+                        Ok((pdf, pages, w, h, rgba)) => {
+                            let fit = if state.kind.reads_fit_to_width() {
+                                pdf::Fit::Width
+                            } else {
+                                pdf::Fit::Page
+                            };
+                            self.active = pdf_viewer(pdf, fit, Ok((pages, w, h, rgba)));
+                        }
+                        Err(reason) => {
+                            state.conversion_failed(reason);
+                            settle_office(&mut self.active);
+                        }
+                    }
+                }
+                Task::none()
+            }
+            Message::OfficeSheet(index) => {
+                if let ActiveViewer::Office(state) = &mut self.active {
+                    state.show_sheet(index);
+                }
+                Task::none()
+            }
             Message::ArchiveListed(path, load, result) => {
                 if awaits(&self.active, self.path.as_deref(), &path, &load) {
                     self.active = match result {
@@ -884,7 +1039,7 @@ impl Application for App {
                 if !awaits(&self.active, self.path.as_deref(), &path, &load) {
                     return Task::none();
                 }
-                self.active = pdf_viewer(path, result);
+                self.active = pdf_viewer(path, pdf::Fit::Page, result);
                 Task::none()
             }
             #[cfg(feature = "pdf")]
@@ -942,8 +1097,7 @@ impl Application for App {
                         loading,
                         ..
                     }
-                    if self.path.as_deref() == Some(path.as_path())
-                        && *active_path == path
+                    if *active_path == path
                         && *active_page == page
                         && *active_scale == scale
                         && *loading)
@@ -955,6 +1109,7 @@ impl Application for App {
                         if let ActiveViewer::Pdf {
                             loaded,
                             scale,
+                            fit,
                             dims,
                             loading,
                             ..
@@ -966,6 +1121,9 @@ impl Application for App {
                                 height: h,
                             };
                             *loading = false;
+                            if (*scale - 1.0).abs() <= f32::EPSILON && *fit == pdf::Fit::Width {
+                                return scroll_pdf_to_top();
+                            }
                             // A fresh scrollable anchors at the top-left
                             // (or keeps a stale offset from the previous
                             // render); recentre so zoom steps keep the page
@@ -1016,6 +1174,26 @@ impl Application for App {
                     if matches!(self.active, ActiveViewer::Svg(_)) {
                         return self.update(Message::SvgFit);
                     }
+                    #[cfg(feature = "pdf")]
+                    if let ActiveViewer::Pdf {
+                        path,
+                        page,
+                        scale,
+                        fit,
+                        loading,
+                        ..
+                    } = &mut self.active
+                    {
+                        // Zoomed: back to the current fit. Fitted: the other fit.
+                        if (*scale - 1.0).abs() > f32::EPSILON {
+                            let (p, pg) = (path.clone(), *page);
+                            *scale = 1.0;
+                            *loading = true;
+                            return pdf_render_async(p, pg, 1.0);
+                        }
+                        *fit = fit.toggled();
+                        return scroll_pdf_to_top();
+                    }
                     Task::none()
                 }
                 'r' => {
@@ -1043,10 +1221,14 @@ impl Application for App {
                 }
                 // Page turn for the PDF viewer: Up/Down move between sibling
                 // files and Left/Right seek media, so `,` / `.` turn pages.
-                #[cfg(feature = "pdf")]
                 ',' | '.' => {
+                    let delta = if c == '.' { 1 } else { -1 };
+                    #[cfg(feature = "pdf")]
                     if matches!(self.active, ActiveViewer::Pdf { .. }) {
-                        return self.update(Message::PdfTurn(if c == '.' { 1 } else { -1 }));
+                        return self.update(Message::PdfTurn(delta));
+                    }
+                    if let ActiveViewer::Office(state) = &mut self.active {
+                        state.step_sheet(delta);
                     }
                     Task::none()
                 }
@@ -1194,17 +1376,26 @@ impl Application for App {
                 pages,
                 page,
                 scale,
+                fit,
                 dims,
                 loaded,
                 loading,
                 ..
-            } => self.view_pdf(*pages, *page, *scale, *dims, loaded, *loading),
+            } => self.view_pdf(
+                *pages,
+                *page,
+                ((*scale - 1.0).abs() <= f32::EPSILON).then_some(*fit),
+                *dims,
+                loaded,
+                *loading,
+            ),
             #[cfg(feature = "pdf")]
             ActiveViewer::PdfLoading(..) => self.view_image_loading(),
             #[cfg(feature = "media")]
             ActiveViewer::Media(player) => self.view_media(player),
             ActiveViewer::Info(data) => self.view_info(data),
             ActiveViewer::Text(state) => self.view_text(state),
+            ActiveViewer::Office(state) => office::view::view(state, Message::OfficeSheet),
             ActiveViewer::Table(t) => table::view(t, content_scroll_id()),
             ActiveViewer::Archive(l) => archive::view(l, content_scroll_id()),
             ActiveViewer::ArchiveLoading(..) => self.view_image_loading(),
@@ -1286,6 +1477,7 @@ impl App {
             ActiveViewer::ArchiveLoading(p, guard) => list_archive_async(p.clone(), guard.token()),
             #[cfg(feature = "pdf")]
             ActiveViewer::PdfLoading(p, guard) => pdf_parse_async(p.clone(), guard.token()),
+            ActiveViewer::Office(state) => office_tasks(state),
             _ => Task::none(),
         }
     }
@@ -1363,16 +1555,30 @@ impl App {
         &self,
         pages: u32,
         page: u32,
-        scale: f32,
+        // The fit at scale 1.0; `None` while zoomed.
+        fitted: Option<pdf::Fit>,
         dims: image::Dimensions,
         loaded: &Option<cosmic::widget::image::Handle>,
         loading: bool,
     ) -> Element<'_, Message> {
         let page_area: Element<'_, Message> = match loaded {
-            // Scale 1.0 is fit mode: Contain scales the page to the window
+            // Width fit: the page spans the window and scrolls down; Contain
+            // keeps its shape as it scales to that width.
+            Some(handle) if fitted == Some(pdf::Fit::Width) => {
+                widget::scrollable(
+                    widget::image(handle)
+                        .width(Length::Fill)
+                        .content_fit(cosmic::iced::ContentFit::Contain),
+                )
+                .id(pdf_scroll_id())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into()
+            }
+            // Page fit: Contain scales the page to the window
             // in both directions — small pages upscale like the image
             // viewer's Zoom::Fit.
-            Some(handle) if (scale - 1.0).abs() <= f32::EPSILON => widget::container(
+            Some(handle) if fitted == Some(pdf::Fit::Page) => widget::container(
                 widget::image(handle).content_fit(cosmic::iced::ContentFit::Contain),
             )
             .center(Length::Fill)
@@ -1997,6 +2203,48 @@ mod tests {
     }
 
     #[test]
+    fn office_files_go_to_the_office_viewer() {
+        let registry = build_registry();
+        let pick = |name: &str| {
+            let path = Path::new("/docs").join(name);
+            let mime = mime_guess::from_path(&path).first_or_octet_stream();
+            registry.select(&mime, &path).map(|(id, _)| id)
+        };
+        for name in [
+            "a.docx", "a.DOCX", "a.doc", "a.odt", "a.rtf", "a.pptx", "a.ppt", "a.odp", "a.xlsx",
+            "a.xlsm", "a.xls", "a.ods",
+        ] {
+            assert_eq!(pick(name), Some("office"), "{name}");
+        }
+        // Other zip formats keep their own viewers.
+        assert_eq!(pick("a.3mf"), Some("mesh"));
+        assert_ne!(pick("a.zip"), Some("office"));
+    }
+
+    #[test]
+    fn office_results_from_an_earlier_visit_or_another_file_are_stale() {
+        let p = Path::new("/docs/a.docx");
+        let earlier = office::State::new(p, office::Kind::Docx, None);
+        let stale = earlier.guard.token();
+        drop(earlier);
+        let mut active = ActiveViewer::Office(Box::new(office::State::new(
+            p,
+            office::Kind::Docx,
+            None,
+        )));
+        let fresh = match &active {
+            ActiveViewer::Office(s) => s.guard.token(),
+            _ => unreachable!(),
+        };
+        assert!(awaiting_office(&mut active, Some(p), p, &stale).is_none());
+        assert!(awaiting_office(&mut active, Some(Path::new("/docs/b.docx")), p, &fresh).is_none());
+        let state = awaiting_office(&mut active, Some(p), p, &fresh).expect("awaited");
+        state.loaded(Err("bad zip".to_string()));
+        settle_office(&mut active);
+        assert_eq!(failure_reason(&active), Some("bad zip"));
+    }
+
+    #[test]
     fn mesh_result_for_another_file_is_dropped() {
         let guard = load::LoadGuard::default();
         let load = guard.token();
@@ -2040,7 +2288,7 @@ mod tests {
         #[cfg(feature = "pdf")]
         {
             let pdf = dir.path().join("broken.pdf");
-            let shown = pdf_viewer(pdf, Err("no pages".to_string()));
+            let shown = pdf_viewer(pdf, pdf::Fit::Page, Err("no pages".to_string()));
             assert_eq!(failure_reason(&shown), Some("no pages"));
         }
     }

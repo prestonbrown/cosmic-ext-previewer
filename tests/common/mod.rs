@@ -135,6 +135,11 @@ impl Gui {
     /// Opens `file` and waits for its window (titled with the file name)
     /// to map and render.
     pub fn open(file: &Path) -> Gui {
+        Self::open_with_env(file, &[])
+    }
+
+    /// `open` with extra environment variables for the previewer.
+    pub fn open_with_env(file: &Path, env: &[(&str, &Path)]) -> Gui {
         let xvfb = Xvfb::start().unwrap_or_else(|e| panic!("Xvfb is required: {e}"));
         let stderr = std::env::temp_dir().join(format!(
             "cosmic-ext-previewer-gui-{}-{}.log",
@@ -147,6 +152,7 @@ impl Gui {
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("WAYLAND_SOCKET")
             .env_remove("X_PRIVILEGED_WAYLAND_SOCKET")
+            .envs(env.iter().copied())
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&stderr).unwrap())
             .spawn()
@@ -211,6 +217,16 @@ impl Gui {
             &["key", "--clearmodifiers", key],
         );
         self.settle();
+    }
+
+    /// Sends one xdotool key name without waiting for the window, for a
+    /// key that closes it.
+    pub fn key_no_settle(&mut self, key: &str) {
+        run(
+            &self.xvfb.display,
+            "xdotool",
+            &["key", "--clearmodifiers", key],
+        );
     }
 
     /// Scrolls the wheel down `clicks` times with the pointer at window

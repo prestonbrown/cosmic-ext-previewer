@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Delimited text (CSV, TSV and the semicolon/pipe variants) as a table.
+//! Tables of plain strings: the shared widget and its rules (which first
+//! row is a header, which columns are numbers, what was left out), and the
+//! delimited-text viewer (CSV, TSV and the semicolon/pipe variants) built on
+//! them. Spreadsheets render through the same widget.
 
 use crate::registry::{Rank, Viewer};
 use mime::Mime;
@@ -119,7 +122,8 @@ pub fn sniff_delimiter(text: &str) -> char {
     best.0
 }
 
-fn clean_cell(raw: &str) -> String {
+/// `raw` on one line, cut to `MAX_CELL_CHARS` with an ellipsis.
+pub fn clean_cell(raw: &str) -> String {
     let mut out = String::new();
     for (i, c) in raw.chars().enumerate() {
         if i == MAX_CELL_CHARS {
@@ -131,10 +135,77 @@ fn clean_cell(raw: &str) -> String {
     out
 }
 
-fn looks_numeric(cell: &str) -> bool {
+/// Whether a cell reads as a number: digits with an optional sign, decimal
+/// point, exponent, thousands commas or trailing percent sign.
+pub fn looks_numeric(cell: &str) -> bool {
     let t = cell.trim();
+    let t = t.strip_suffix('%').unwrap_or(t).replace(',', "");
     t.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '+' | '.'))
         && t.parse::<f64>().is_ok()
+}
+
+/// Whether the first row names the columns: no filled cell is a number and
+/// they fill at least half the row (a lone title over a sheet is not one).
+pub fn header_row(rows: &[Vec<String>]) -> bool {
+    let Some(first) = rows.first() else {
+        return false;
+    };
+    let filled: Vec<&String> = first.iter().filter(|c| !c.is_empty()).collect();
+    !filled.is_empty()
+        && filled.len() * 2 >= first.len()
+        && filled.iter().all(|c| !looks_numeric(c))
+}
+
+/// Per column of `rows`: every filled body cell is a number, with at least
+/// one, so the column aligns right.
+pub fn numeric_columns(rows: &[Vec<String>], header: bool) -> Vec<bool> {
+    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+    (0..width)
+        .map(|c| {
+            let mut cells = rows
+                .iter()
+                .skip(usize::from(header))
+                .filter_map(|r| r.get(c))
+                .map(String::as_str)
+                .filter(|s| !s.is_empty());
+            let first = cells.next();
+            first.is_some_and(looks_numeric) && cells.all(looks_numeric)
+        })
+        .collect()
+}
+
+/// The "…and N more" lines for rows and columns left out; `rows_exact` is
+/// false when counting stopped early, so the row count is a lower bound.
+pub fn overflow_notes(more_rows: u64, more_cols: u64, rows_exact: bool) -> Vec<String> {
+    let plural = |n: u64| if n == 1 { "" } else { "s" };
+    let mut notes = Vec::new();
+    match (more_rows, rows_exact) {
+        (0, true) => {}
+        (0, false) => notes.push("…and more rows".to_string()),
+        (n, false) => notes.push(format!("…and {}+ more rows", group_digits(n))),
+        (n, true) => notes.push(format!("…and {} more row{}", group_digits(n), plural(n))),
+    }
+    if more_cols > 0 {
+        notes.push(format!(
+            "…and {} more column{}",
+            group_digits(more_cols),
+            plural(more_cols)
+        ));
+    }
+    notes
+}
+
+/// `n` with commas between groups of three digits.
+fn group_digits(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 pub fn parse(text: &str, input_truncated: bool) -> Table {
@@ -176,79 +247,113 @@ pub fn parse(text: &str, input_truncated: bool) -> Table {
     for row in &mut table.rows {
         row.resize(width, String::new());
     }
-    table.has_header = table.rows.first().is_some_and(|r| {
-        let mut cells = r.iter().filter(|s| !s.is_empty()).peekable();
-        cells.peek().is_some() && !cells.all(|s| looks_numeric(s))
-    });
-    let body_start = usize::from(table.has_header);
-    table.numeric = (0..width)
-        .map(|c| {
-            let mut cells = table
-                .rows
-                .iter()
-                .skip(body_start)
-                .map(|r| r[c].as_str())
-                .filter(|s| !s.is_empty());
-            let first = cells.next();
-            first.is_some_and(looks_numeric) && cells.all(looks_numeric)
-        })
-        .collect();
+    table.has_header = header_row(&table.rows);
+    table.numeric = numeric_columns(&table.rows, table.has_header);
     table
 }
 
 /// The "…and N more" lines under the table, if anything was left out.
 pub fn notes(t: &Table) -> Vec<String> {
-    let mut notes = Vec::new();
-    match (t.more_rows, t.input_truncated) {
-        (0, false) => {}
-        (0, true) => notes.push("…and more rows".to_string()),
-        (n, true) => notes.push(format!("…and {n}+ more rows")),
-        (n, false) => notes.push(format!("…and {n} more rows")),
-    }
-    if t.more_cols > 0 {
-        notes.push(format!("…and {} more columns", t.more_cols));
-    }
-    notes
+    overflow_notes(t.more_rows as u64, t.more_cols as u64, !t.input_truncated)
 }
 
-/// The table as a widget: header in bold, columns aligned (numbers
-/// right-aligned), scrolling both ways when it outgrows the window.
+/// How the widget lays out its rows.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    /// The first row is column headings, set in bold.
+    pub header: bool,
+    /// A dimmed gutter of 1-based row numbers.
+    pub row_numbers: bool,
+}
+
+fn dim(theme: &cosmic::Theme) -> cosmic::iced::widget::text::Style {
+    let on = theme.cosmic().background(false).on;
+    cosmic::iced::widget::text::Style {
+        color: Some(cosmic::iced::Color {
+            a: 0.55,
+            ..on.into()
+        }),
+        selected_fill: theme.cosmic().accent.base.into(),
+    }
+}
+
+/// Rows of strings as aligned columns: header in bold, numeric columns
+/// right-aligned. Each column is one multi-line text, so rows line up and a
+/// few hundred rows lay out as a few dozen widgets. Cells show through
+/// `clean_cell`.
+pub fn grid<'a, M: 'a>(rows: &[Vec<String>], options: Options) -> cosmic::Element<'a, M> {
+    use cosmic::iced::alignment::Horizontal;
+    use cosmic::iced::widget::text::Wrapping;
+    use cosmic::widget;
+    let spacing = cosmic::theme::spacing();
+    let header = options.header && !rows.is_empty();
+    let numeric = numeric_columns(rows, header);
+    let body = &rows[usize::from(header).min(rows.len())..];
+    let lines = |col: usize| -> String {
+        let cells: Vec<String> = body
+            .iter()
+            .map(|r| r.get(col).map_or_else(String::new, |c| clean_cell(c)))
+            .collect();
+        cells.join("\n")
+    };
+    let mut columns = widget::row::with_capacity(numeric.len() + 1).spacing(spacing.space_m);
+    if options.row_numbers {
+        let first = usize::from(header) + 1;
+        let numbers: Vec<String> = (first..first + body.len()).map(|n| n.to_string()).collect();
+        let mut gutter = widget::column::with_capacity(2).align_x(Horizontal::Right);
+        if header {
+            gutter = gutter.push(widget::text::body(""));
+        }
+        columns = columns.push(
+            gutter.push(
+                widget::text::body(numbers.join("\n"))
+                    .wrapping(Wrapping::None)
+                    .class(cosmic::theme::Text::Custom(dim)),
+            ),
+        );
+    }
+    for (c, right) in numeric.iter().enumerate() {
+        let align = if *right {
+            Horizontal::Right
+        } else {
+            Horizontal::Left
+        };
+        let mut column = widget::column::with_capacity(2).align_x(align);
+        if header {
+            column = column.push(
+                widget::text::body(clean_cell(rows[0].get(c).map_or("", String::as_str)))
+                    .font(cosmic::font::bold())
+                    .wrapping(Wrapping::None),
+            );
+        }
+        columns = columns.push(
+            column.push(
+                widget::text::body(lines(c))
+                    .wrapping(Wrapping::None)
+                    .align_x(align),
+            ),
+        );
+    }
+    columns.into()
+}
+
+/// The delimited-text table, scrolling both ways when it outgrows the
+/// window, with the "…and N more" lines under it.
 pub fn view<'a, M: 'a>(
     t: &'a Table,
     scroll_id: cosmic::iced::widget::Id,
 ) -> cosmic::Element<'a, M> {
     use cosmic::iced::Length;
-    use cosmic::iced::alignment::Horizontal;
     use cosmic::iced::widget::scrollable::{Direction, Scrollbar};
     use cosmic::widget;
     let spacing = cosmic::theme::spacing();
-    let width = t.rows.first().map_or(0, Vec::len);
-    let mut grid = widget::row::with_capacity(width).spacing(spacing.space_m);
-    for c in 0..width {
-        let right = t.numeric.get(c).copied().unwrap_or(false);
-        // A column sizes to its widest cell; its alignment places the rest.
-        let mut col = widget::column::with_capacity(t.rows.len())
-            .spacing(spacing.space_xxxs)
-            .align_x(if right {
-                Horizontal::Right
-            } else {
-                Horizontal::Left
-            });
-        for (r, row) in t.rows.iter().enumerate() {
-            let cell: cosmic::Element<'a, M> = if r == 0 && t.has_header {
-                widget::text(row[c].as_str())
-                    .font(cosmic::font::bold())
-                    .into()
-            } else {
-                widget::text(row[c].as_str()).into()
-            };
-            col = col.push(cell);
-        }
-        grid = grid.push(col);
-    }
+    let options = Options {
+        header: t.has_header,
+        row_numbers: false,
+    };
     let mut body = widget::column::with_capacity(2)
         .spacing(spacing.space_s)
-        .push(grid);
+        .push(grid(&t.rows, options));
     for note in notes(t) {
         body = body.push(widget::text(note));
     }
@@ -391,6 +496,34 @@ mod tests {
         assert_eq!(notes(&t)[0], "…and 5+ more rows");
         t.more_rows = 0;
         assert_eq!(notes(&t)[0], "…and more rows");
+        assert_eq!(
+            overflow_notes(1234, 1, true),
+            ["…and 1,234 more rows", "…and 1 more column"]
+        );
+        assert_eq!(overflow_notes(1, 0, false), ["…and 1+ more rows"]);
+    }
+
+    #[test]
+    fn a_header_is_words_filling_most_of_the_first_row() {
+        let rows = |r: &[&[&str]]| -> Vec<Vec<String>> {
+            r.iter().map(|row| row.iter().map(|c| c.to_string()).collect()).collect()
+        };
+        assert!(header_row(&rows(&[&["Part", "Qty"], &["bolt", "4"]])));
+        assert!(header_row(&rows(&[&["name"]])), "one column");
+        assert!(!header_row(&rows(&[&["2024", "2025"], &["1", "2"]])), "numbers");
+        assert!(!header_row(&rows(&[&["Title", "", "", ""], &["a", "b", "c", "d"]])), "a title row");
+        assert!(!header_row(&rows(&[&["Name", "12"], &["a", "1"]])), "a number among the words");
+        assert!(!header_row(&[]));
+    }
+
+    #[test]
+    fn numbers_may_carry_thousands_commas_and_percent_signs() {
+        assert!(looks_numeric("1,200"));
+        assert!(looks_numeric("12.5%"));
+        assert!(looks_numeric("-3e2"));
+        assert!(!looks_numeric("inf"));
+        assert!(!looks_numeric("12 apples"));
+        assert!(!looks_numeric(""));
     }
 
     #[test]

@@ -70,6 +70,11 @@ bzip2 = "0.6"
 lzma-rust2 = { version = "0.16", default-features = false, features = ["std", "xz", "optimization"] }
 ruzstd = "0.8"
 sevenz-rust2 = { version = "0.19", default-features = false }
+# Spreadsheets (XLSX, XLS) and the ODS reader's XML parser.
+calamine = "0.40"
+quick-xml = "0.42"
+# Process-group kill for the LibreOffice converter.
+libc = "0.2"
 
 [build-dependencies]
 sha2 = "0.10"
