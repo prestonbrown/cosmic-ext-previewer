@@ -20,12 +20,18 @@ impl Xvfb {
     /// parallel tests, and other programs starting Xvfb, can never land on
     /// the same display. Xvfb reports the number only once it accepts
     /// clients. `Err` carries why no display could be provisioned.
+    ///
+    /// `-noreset`: by default an X server resets each time its last client
+    /// disconnects and drops any client still connecting, so the app's
+    /// XOpenDisplay fails when it races the harness's own xdpyinfo and
+    /// xdotool probes.
     pub fn start() -> Result<Xvfb, String> {
         use std::io::BufRead;
         let mut child = Command::new("Xvfb")
             .args([
                 "-displayfd",
                 "1",
+                "-noreset",
                 "-nolisten",
                 "tcp",
                 "-screen",
