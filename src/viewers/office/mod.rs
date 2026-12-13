@@ -22,6 +22,19 @@ use std::time::Duration;
 pub const READ_LIMIT: Duration = Duration::from_secs(10);
 /// Shown with a built-in preview of a document LibreOffice would lay out.
 pub const INSTALL_NOTE: &str = "Install LibreOffice for a full preview";
+/// The same note inside the Flatpak sandbox, where a LibreOffice installed
+/// on the system cannot be run.
+pub const SANDBOX_NOTE: &str = "Full previews need LibreOffice, which the Flatpak cannot run";
+
+/// The note for a document shown without LibreOffice.
+pub fn missing_libreoffice_note(in_flatpak: bool) -> &'static str {
+    if in_flatpak { SANDBOX_NOTE } else { INSTALL_NOTE }
+}
+
+/// Whether this process runs inside a Flatpak sandbox.
+pub fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -222,7 +235,9 @@ impl State {
             Ok(Preview::Sheets(book)) => Shown::Sheets { book, current: 0 },
             Ok(Preview::Document(doc)) => Shown::Document(doc),
             Ok(Preview::Picture(img)) => Shown::Picture(crate::viewers::image::to_handle(&img)),
-            Ok(Preview::Nothing) => Shown::Failed(INSTALL_NOTE.to_string()),
+            Ok(Preview::Nothing) => {
+                Shown::Failed(missing_libreoffice_note(in_flatpak()).to_string())
+            }
             Err(reason) => Shown::Failed(reason),
         };
     }
@@ -250,7 +265,9 @@ impl State {
         match &self.conversion {
             Conversion::Running => Some("Converting with LibreOffice…".to_string()),
             Conversion::Failed(why) => Some(format!("LibreOffice could not convert this file: {why}")),
-            Conversion::Off if self.kind.wants_conversion() => Some(INSTALL_NOTE.to_string()),
+            Conversion::Off if self.kind.wants_conversion() => {
+                Some(missing_libreoffice_note(in_flatpak()).to_string())
+            }
             Conversion::Off => None,
         }
     }

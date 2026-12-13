@@ -376,7 +376,7 @@ fn the_view_gives_up_only_when_neither_job_has_anything() {
     // No LibreOffice: a binary document says how to get a preview.
     let mut s = state(Kind::Doc, false);
     s.loaded(Ok(Preview::Nothing));
-    assert_eq!(s.give_up().as_deref(), Some(INSTALL_NOTE));
+    assert_eq!(s.give_up().as_deref(), Some(missing_libreoffice_note(in_flatpak())));
     // A built-in preview stays up when the conversion fails, with a note.
     let mut s = state(Kind::Docx, true);
     s.loaded(Ok(Preview::Document(document::Document::default())));
@@ -388,7 +388,18 @@ fn the_view_gives_up_only_when_neither_job_has_anything() {
     let s = state(XLSX, true);
     assert_eq!(s.conversion, Conversion::Off);
     assert_eq!(s.note(), None);
-    assert_eq!(state(Kind::Docx, false).note().as_deref(), Some(INSTALL_NOTE));
+    assert_eq!(
+        state(Kind::Docx, false).note().as_deref(),
+        Some(missing_libreoffice_note(in_flatpak()))
+    );
+}
+
+#[test]
+fn the_flatpak_does_not_ask_for_libreoffice() {
+    assert!(missing_libreoffice_note(false).starts_with("Install LibreOffice"));
+    let sandboxed = missing_libreoffice_note(true);
+    assert!(!sandboxed.contains("Install"), "{sandboxed}");
+    assert!(sandboxed.contains("Flatpak"), "{sandboxed}");
 }
 
 #[test]
