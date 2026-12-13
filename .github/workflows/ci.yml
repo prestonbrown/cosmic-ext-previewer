@@ -36,6 +36,10 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Keeps the vendored iced_tiny_skia build, and with it iced and
+          # libcosmic, which otherwise rebuild on every run.
+          cache-workspace-crates: true
 
       - name: Clippy
         run: cargo clippy --release --all-targets
