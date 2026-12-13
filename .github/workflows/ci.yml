@@ -62,4 +62,4 @@ jobs:
       - name: Test
         run: >
           env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET
-          dbus-run-session -- cargo test --profile test-fast
+          dbus-run-session -- cargo test --profile test-ci

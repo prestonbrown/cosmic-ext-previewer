@@ -109,3 +109,12 @@ inherits = "release"
 debug = false
 incremental = true
 codegen-units = 256
+
+# CI builds without incremental state, so the crate itself recompiles in full
+# each run; lighter optimisation for it alone, dependencies stay fully optimised.
+[profile.test-ci]
+inherits = "test-fast"
+opt-level = 1
+
+[profile.test-ci.package."*"]
+opt-level = 3

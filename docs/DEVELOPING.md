@@ -16,6 +16,7 @@ just test -- <filter>     # one test, or a module such as gui_text
 ```
 
 - `test-fast` is release optimisation (the tests have time limits and render real pages) with incremental compilation, so rebuilding after a one-line edit takes seconds.
+- `test-ci` is what GitHub runs: the crate at opt-level 1, dependencies fully optimised. CI has no incremental state, so this keeps its full rebuild short.
 - The GUI tests start their own Xvfb and `dbus-daemon`; they need `xvfb`, `xdotool`, `imagemagick` and `x11-utils`. Run them outside a Wayland session, or unset the Wayland variables: `env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET dbus-run-session -- just test`.
 - The integration tests are one binary, `tests/it/main.rs`, with one module per former test file. A new file goes in `tests/it/` and gets a `mod` line in `main.rs`; `cargo test --profile test-fast --test it gui_text::` runs one module.
 - Each test owns its processes, displays and temp files, so tests share no state. Do not add `std::env::set_var` or process-wide statics to a test; start a child process with `.env(...)` instead.
