@@ -10,6 +10,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Incremental state would bloat the cached target/ for no gain on a clean runner.
+  CARGO_INCREMENTAL: "0"
   # mold links the test binaries and the app; the repository does not commit
   # this because a machine without mold could not link (docs/DEVELOPING.md).
   CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
@@ -40,12 +42,19 @@ jobs:
       - name: Fix vendored file times
         run: find vendor -type f -exec touch -d 2000-01-01T00:00:00Z {} +
 
-      - uses: Swatinem/rust-cache@v2
+      # The whole of target/ is kept, vendored crates included; a run-unique
+      # key saves a fresh copy every time, restored by prefix next run.
+      - name: Cache build output
+        uses: actions/cache@v6
         with:
-          # Keeps the vendored iced_tiny_skia build, and with it iced and
-          # libcosmic, which otherwise rebuild on every run.
-          cache-workspace-crates: true
-          key: workspace-crates
+          path: |
+            target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ci-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            ci-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
+            ci-${{ runner.os }}-
 
       - name: Clippy
         run: cargo clippy --release --all-targets
