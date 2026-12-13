@@ -35,6 +35,11 @@ jobs:
         with:
           components: clippy
 
+      # Cargo judges a path crate stale by file times, and a fresh checkout
+      # makes every file new; a fixed old time lets the cached build stand.
+      - name: Fix vendored file times
+        run: find vendor -type f -exec touch -d 2000-01-01T00:00:00Z {} +
+
       - uses: Swatinem/rust-cache@v2
         with:
           # Keeps the vendored iced_tiny_skia build, and with it iced and
