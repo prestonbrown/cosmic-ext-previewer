@@ -448,6 +448,10 @@ where
                                     .create_window(window_attributes)
                                     .expect("Create window");
 
+                                // A window the program places itself (X11)
+                                // opens centred on its screen.
+                                centre::opened(window.as_ref());
+
                                 #[cfg(target_os = "macos")]
                                 if let Some(position) = position {
                                     window.set_outer_position(position);
@@ -2224,13 +2228,12 @@ where
                             .expect("Send resize event");
                     }
                     // A backend that lets the client place its window (X11:
-                    // Wayland has no position) moves it so that it grows
-                    // and shrinks about its centre, on its monitor.
+                    // Wayland has no position) keeps it centred on the work
+                    // area as it resizes, or about the user's spot once the
+                    // user has moved it.
                     if applied.is_none()
                         && let Ok(position) = window.raw.outer_position()
-                        && let Some(monitor) = window.raw.current_monitor()
-                        && let Some(monitor_at) = monitor.position()
-                        && let Some(mode) = monitor.current_video_mode()
+                        && let Some(area) = centre::area(window.raw.as_ref())
                     {
                         let frame = PhysicalSize::new(
                             outer.width.saturating_sub(before.width),
@@ -2245,16 +2248,14 @@ where
                             wanted.width + frame.width,
                             wanted.height + frame.height,
                         );
-                        window.raw.set_outer_position(
-                            centre::kept_centred(
-                                position,
-                                outer,
-                                new_outer,
-                                monitor_at,
-                                mode.size(),
-                            )
-                            .into(),
+                        let placed = centre::place(
+                            window.raw.id(),
+                            position,
+                            outer,
+                            new_outer,
+                            area,
                         );
+                        window.raw.set_outer_position(placed.into());
                     }
                 }
             }

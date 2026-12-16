@@ -201,30 +201,50 @@ fn near(a: (i32, i32), b: (i32, i32)) -> bool {
     (a.0 - b.0).abs() <= 2 && (a.1 - b.1).abs() <= 2
 }
 
+/// A file to step to: what it shows, and when the window fits it.
+type Step = (&'static str, fn((u32, u32)) -> bool);
+
+/// The centre of the `HD` screen.
+const SCREEN_CENTRE: (i32, i32) = (960, 540);
+
 #[test]
-fn the_window_grows_and_shrinks_about_its_centre() {
+fn every_file_is_centred_on_the_screen_until_the_user_moves_the_window() {
     let dir = tempfile::tempdir().unwrap();
-    write_png(&file(&dir, "a.png"), 400, 200);
-    write_png(&file(&dir, "b.png"), 1000, 600);
+    write_png(&file(&dir, "a.png"), 1600, 400);
+    write_png(&file(&dir, "b.png"), 300, 1200);
     write_png(&file(&dir, "c.png"), 16, 16);
+    write_source(&file(&dir, "d.rs"), 3);
+    write_png(&file(&dir, "e.png"), 800, 600);
+    write_png(&file(&dir, "f.png"), 400, 200);
     let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
-    gui.wait_for_geometry("the first image", |(w, _)| w == 400);
-    gui.move_window(700, 400);
-    let centre = gui.centre();
+    let steps: [Step; 5] = [
+        ("the wide image", |(w, _)| w == 1600),
+        ("the tall image", |size| size == (360, 972)),
+        ("the minimum window", |size| size == (360, 180)),
+        ("three lines of text", |(w, h)| h == 240 && w > 360),
+        ("the 800x600 image", |(w, _)| w == 800),
+    ];
+    for (i, (what, ready)) in steps.into_iter().enumerate() {
+        if i > 0 {
+            gui.key("Down");
+        }
+        gui.wait_for_geometry(what, ready);
+        gui.settle();
+        let centre = gui.centre();
+        assert!(
+            near(centre, SCREEN_CENTRE),
+            "{what} centred on {SCREEN_CENTRE:?}, at {centre:?}"
+        );
+    }
+    // The user moves the window: the next file is centred on their spot.
+    gui.move_window(200, 150);
+    let spot = gui.centre();
     gui.key("Down");
-    gui.wait_for_geometry("the larger image", |(w, _)| w == 1000);
+    gui.wait_for_geometry("the 400x200 image", |(w, _)| w == 400);
     gui.settle();
     assert!(
-        near(gui.centre(), centre),
-        "grown about {centre:?}, now {:?}",
-        gui.centre()
-    );
-    gui.key("Down");
-    gui.wait_for_geometry("the minimum window", |size| size == (360, 180));
-    gui.settle();
-    assert!(
-        near(gui.centre(), centre),
-        "shrunk about {centre:?}, now {:?}",
+        near(gui.centre(), spot),
+        "centred on the user's {spot:?}, at {:?}",
         gui.centre()
     );
 }

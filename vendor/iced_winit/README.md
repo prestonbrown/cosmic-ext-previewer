@@ -3,9 +3,10 @@
 Vendored from the pinned libcosmic revision `1f8d8786940cc6db59d412153c5a03f69a20375c`
 (`iced/winit`, iced fork 0.14.0) and wired in via
 `[patch."https://github.com/pop-os/libcosmic.git"]` in the root `Cargo.toml`.
-Everything except `Cargo.toml`, the `window::Action::Resize` arm of
-`run_action` in `src/lib.rs`, the `mod centre;` line there and
-`src/centre.rs` is byte-identical to upstream. Upstream's README
+Everything except `Cargo.toml` (an `x11rb` dependency), the
+`window::Action::Resize` arm of `run_action` in `src/lib.rs`, the
+`centre::opened` call after `create_window` and the `mod centre;` line there,
+and `src/centre.rs` is byte-identical to upstream. Upstream's README
 is `UPSTREAM-README.md`.
 
 `Cargo.toml` is the manifest `cargo vendor` writes for this crate (workspace
@@ -39,9 +40,18 @@ to the size on screen) would otherwise leave iced drawing at A.
 ## Keeping the window centred (X11)
 
 On a backend where the client places its own window (X11; Wayland has no
-window position), the `Resize` arm also moves the window so that it grows
-and shrinks about its centre, kept on its monitor
-(`centre::kept_centred`). The window's outer size is read before the
-request: winit's X11 backend reports the requested size at once, before the
-X server has applied it. A window manager that refuses moves (a tiling one)
-leaves the window where it is.
+window position), a window opens centred on its monitor's work area, and the
+`Resize` arm moves it so that each new size is centred there too, as macOS
+Quick Look does (`src/centre.rs`).
+
+- The work area is the window manager's `_NET_WORKAREA` for the current
+  desktop, cut to the window's monitor; without one, the whole monitor.
+- Once the user moves the window (it is found more than a few pixels from
+  where the program last put it), new sizes are centred on the user's spot
+  instead.
+- A size too large for the area is kept on it, without moving the centre
+  that later sizes return to.
+- The window's outer size is read before the request: winit's X11 backend
+  reports the requested size at once, before the X server has applied it.
+- A window manager that refuses moves (a tiling one) leaves the window
+  where it puts it.

@@ -2968,6 +2968,7 @@ dependencies = [
  "window_clipboard",
  "winit",
  "winit-core",
+ "x11rb",
 ]
 
 [[package]]
