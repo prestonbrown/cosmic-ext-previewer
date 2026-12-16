@@ -120,6 +120,26 @@ opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
 `ply_loader.rs`). A mesh loader is one `MeshLoader` in the `LOADERS` list in
 `mesh/loader.rs`.
 
+## Window size
+
+`src/window_fit.rs` decides the window's size; `content_size` in `src/app.rs` says what each viewer shows:
+
+| Content | Window |
+|---------|--------|
+| Image, animation, video frame, G-code picture, SVG | Its own size (physical pixels / display scale) when it fits, else scaled down with its shape kept; short side at least 360 |
+| PDF, converted document | 85% of the screen tall, page-shaped (the trimmed page for documents read at full width) |
+| Text, code | 100 columns of the monospace font wide (Markdown 80), the lines' height between 240 and 75% of the screen |
+| CSV, spreadsheet | The table's laid-out size, at most 75% of the screen tall |
+| 3D model | 4:3, 60% of the screen tall |
+| Font, archive, info card, audio | 640x560 |
+
+- Every window stays within 90% of the monitor and at least 360x180. An unknown monitor counts as 1280x800.
+- The file is opened before the window, so the window is created at the file's size.
+- Each file resizes the window once, when its size is known. A raster's size comes from its header, before it decodes.
+- A user resize holds until the next file. A resize request answered within 1 s counts as the app's own.
+- On Wayland the window keeps its opening size: cosmic-comp marks floating windows tiled (`clip_floating_windows`), and winit ignores size requests from tiled windows. The monitor and scale are kept in `~/.cache/cosmic-ext-previewer/display` so the next window opens at the right size.
+- `COSMIC_EXT_PREVIEWER_TRACE=1` logs each size decision and every size the window reports, with timestamps.
+
 ## Image formats
 
 Image decoding goes through `src/app.rs` (`decode_image`, run off the UI thread for large

@@ -148,6 +148,8 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 
 - **From COSMIC Files:** right-click a file → Open With → Previewer.
 - **From a terminal:** `cosmic-ext-previewer <file>`.
+- **Window size:** the window opens sized to the file: a picture at its own size, a page page-shaped, text about 100 columns wide. It never covers more than 90% of the screen.
+- **On Wayland** the window keeps the size it opened at when you move to the next file. On X11 it resizes for each file.
 
 | Key | Action |
 |-----|--------|
