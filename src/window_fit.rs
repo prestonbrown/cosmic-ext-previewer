@@ -205,6 +205,182 @@ fn text_height(content: f32, monitor: Size) -> f32 {
         .min(monitor.height * TEXT_HEIGHT)
 }
 
+/// One step of Ctrl+= or Ctrl+-: the window grows or shrinks by this much.
+pub const SCALE_STEP: f32 = 1.1;
+/// The user's scale stays within these bounds: a smaller or larger factor
+/// is a broken measurement, not a wish.
+const SCALES: std::ops::RangeInclusive<f32> = 0.1..=10.0;
+
+/// How much larger than fitted the user made a window of `size`: one factor
+/// for both axes, the geometric mean of the two axes' ratios, so a corner
+/// drag gives its own factor exactly and a one-edge drag counts half as
+/// much in area. One factor keeps every later file's own shape: a banner
+/// stays a banner however the user stretched the window before it.
+pub fn user_scale(size: Size, fitted: Size) -> f32 {
+    let ratio = |a: f32, b: f32| if b > 0.0 { a / b } else { 1.0 };
+    let scale = (ratio(size.width, fitted.width) * ratio(size.height, fitted.height)).sqrt();
+    if scale.is_finite() {
+        scale.clamp(*SCALES.start(), *SCALES.end())
+    } else {
+        1.0
+    }
+}
+
+/// `fitted` grown or shrunk by the user's `scale` with its shape kept, no
+/// larger than `bounds` on either axis and no smaller than [`MIN_WINDOW`].
+pub fn scaled(fitted: Size, scale: f32, bounds: Size) -> Size {
+    let scale = if scale.is_finite() {
+        scale.clamp(*SCALES.start(), *SCALES.end())
+    } else {
+        1.0
+    };
+    let room = |b: f32, f: f32| if f > 0.0 { b / f } else { scale };
+    let scale = scale
+        .min(room(bounds.width, fitted.width))
+        .min(room(bounds.height, fitted.height));
+    let axis = |f: f32, min: f32, max: f32| (f * scale).max(min).min(max.max(min)).round();
+    Size::new(
+        axis(fitted.width, MIN_WINDOW.width, bounds.width),
+        axis(fitted.height, MIN_WINDOW.height, bounds.height),
+    )
+}
+
+/// The size one Ctrl+= (`grow`) or Ctrl+- step makes of `size`: both axes
+/// by [`SCALE_STEP`], held to `bounds` and [`MIN_WINDOW`] with the shape kept.
+pub fn stepped(size: Size, grow: bool, bounds: Size) -> Size {
+    let step = if grow { SCALE_STEP } else { 1.0 / SCALE_STEP };
+    scaled(size, step, bounds)
+}
+
+/// A window edge or corner the user can drag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Edge {
+    /// Which way the held edge moves the width and the height: -1 for the
+    /// left or top edge, 1 for the right or bottom edge, 0 for neither.
+    fn signs(self) -> (f32, f32) {
+        match self {
+            Edge::Top => (0.0, -1.0),
+            Edge::Bottom => (0.0, 1.0),
+            Edge::Left => (-1.0, 0.0),
+            Edge::Right => (1.0, 0.0),
+            Edge::TopLeft => (-1.0, -1.0),
+            Edge::TopRight => (1.0, -1.0),
+            Edge::BottomLeft => (-1.0, 1.0),
+            Edge::BottomRight => (1.0, 1.0),
+        }
+    }
+}
+
+/// An edge drag on a window the compositor keeps centred, so a size change
+/// moves both opposite edges by half of it: the window changes by twice the
+/// pointer's movement and the held edge stays under the pointer.
+///
+/// For the drag the app spreads its surface over the free area and draws
+/// the window inside it, so the surface stays put while the window
+/// changes. Pointer positions are the surface's own coordinates. While a
+/// button is held the compositor keeps reporting the pointer to the
+/// surface, measured from where the surface was the last time the pointer
+/// was over it, so the first reports after the surface spreads can be read
+/// two ways: from the surface as it is now, or from the surface it was.
+/// [`Drag::moved`] takes the reading nearest the pointer's last position:
+/// the two differ by half the spread, far more than a pointer moves
+/// between reports.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drag {
+    edge: Edge,
+    /// The window's size when the drag started.
+    start: Size,
+    /// The pointer's first position, from the window's centre.
+    grabbed: (f32, f32),
+    /// The pointer's last position, from the window's centre.
+    last: (f32, f32),
+    /// The window's size the last time the pointer was over it.
+    located: Size,
+}
+
+impl Drag {
+    /// A drag of `edge` started with the pointer at `point` on a window of
+    /// `size`.
+    pub fn new(edge: Edge, size: Size, point: (f32, f32)) -> Self {
+        let grabbed = (point.0 - size.width / 2.0, point.1 - size.height / 2.0);
+        Self {
+            edge,
+            start: size,
+            grabbed,
+            last: grabbed,
+            located: size,
+        }
+    }
+
+    /// The edge being dragged.
+    pub fn edge(&self) -> Edge {
+        self.edge
+    }
+
+    /// The pointer moved to `point` while the window is `size`: the size
+    /// that puts the held edge under the pointer, within `min` and `max`.
+    pub fn moved(&mut self, point: (f32, f32), size: Size, min: Size, max: Size) -> Size {
+        let from = |s: Size| (point.0 - s.width / 2.0, point.1 - s.height / 2.0);
+        let inside = |o: (f32, f32)| {
+            (-size.width / 2.0..size.width / 2.0).contains(&o.0)
+                && (-size.height / 2.0..size.height / 2.0).contains(&o.1)
+        };
+        // Over the window as it is now, or away from it and measured from
+        // where it was.
+        let now = from(size);
+        let then = from(self.located);
+        let distance = |o: (f32, f32)| (o.0 - self.last.0).hypot(o.1 - self.last.1);
+        let over = match (inside(now), !inside(then)) {
+            (true, false) => true,
+            (false, true) => false,
+            _ => distance(now) <= distance(then),
+        };
+        let offset = if over {
+            self.located = size;
+            now
+        } else {
+            then
+        };
+        self.last = offset;
+        let (sx, sy) = self.edge.signs();
+        let axis = |start: f32, sign: f32, now: f32, grabbed: f32, min: f32, max: f32| {
+            (start + 2.0 * sign * (now - grabbed))
+                .max(min)
+                .min(max.max(min))
+                .round()
+        };
+        Size::new(
+            axis(
+                self.start.width,
+                sx,
+                offset.0,
+                self.grabbed.0,
+                min.width,
+                max.width,
+            ),
+            axis(
+                self.start.height,
+                sy,
+                offset.1,
+                self.grabbed.1,
+                min.height,
+                max.height,
+            ),
+        )
+    }
+}
+
 /// Where a window size change came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
@@ -243,7 +419,8 @@ fn trimmed(want: Size, got: Size) -> bool {
 
 /// Tells the app's own resizes from the user's and the compositor's, and
 /// decides when the file on show may still resize the window. A user resize
-/// holds for the file it happened on; the next file is sized again. A
+/// holds for the file it happened on; the next file is sized again (at the
+/// user's scale, which the app keeps: see [`user_scale`]). A
 /// compositor that overrides a request owns the size for the rest of that
 /// file; one that overrides the requests of [`OVERRIDDEN_FILES`] files in a
 /// row owns it until a new window opens. A size trimmed to fit the screen
@@ -297,6 +474,19 @@ impl Tracker {
         self.user_resized = false;
         self.fitted = false;
         self.overridden = false;
+    }
+
+    /// The user chose the window's size through the app (an edge drag the
+    /// app carries out, a resize key): it holds for the file on show.
+    pub fn user_sized(&mut self, now: Instant) {
+        self.user_resized = true;
+        self.last_user_resize = Some(now);
+    }
+
+    /// The file on show is sized again, whatever the user did to it.
+    pub fn refit(&mut self) {
+        self.file_shown();
+        self.last_user_resize = None;
     }
 
     /// The monitor's size changed: the current file is sized again unless
@@ -1318,5 +1508,221 @@ mod tests {
         );
         assert!(m.advance > 4.0 && m.advance < 16.0, "{m:?}");
         assert!((m.line_height - 21.0).abs() < 0.5, "{m:?}");
+    }
+
+    #[test]
+    fn a_corner_drag_gives_its_own_scale() {
+        let s = user_scale(Size::new(1200.0, 900.0), Size::new(800.0, 600.0));
+        assert!((s - 1.5).abs() < 1e-4, "{s}");
+    }
+
+    #[test]
+    fn a_one_edge_drag_counts_as_half_the_area() {
+        let s = user_scale(Size::new(1600.0, 600.0), Size::new(800.0, 600.0));
+        assert!((s - 2f32.sqrt()).abs() < 1e-4, "{s}");
+        let s = user_scale(Size::new(800.0, 300.0), Size::new(800.0, 600.0));
+        assert!((s - 0.5f32.sqrt()).abs() < 1e-4, "{s}");
+    }
+
+    #[test]
+    fn a_scale_against_no_size_is_no_scale() {
+        assert_eq!(user_scale(Size::new(800.0, 600.0), Size::ZERO), 1.0);
+        assert_eq!(
+            scaled(Size::new(800.0, 600.0), f32::NAN, UHD),
+            Size::new(800.0, 600.0)
+        );
+    }
+
+    #[test]
+    fn later_files_keep_their_own_shape_at_the_users_scale() {
+        let banner = scaled(Size::new(1000.0, 200.0), 1.5, UHD);
+        assert_eq!(banner, Size::new(1500.0, 300.0));
+        let page = scaled(Size::new(600.0, 800.0), 1.5, UHD);
+        assert_eq!(page, Size::new(900.0, 1200.0));
+    }
+
+    #[test]
+    fn a_scaled_window_stops_at_the_free_area_with_its_shape_kept() {
+        let free = Size::new(1280.0, 1000.0);
+        // 2x would be 1600 wide: width binds at 1.6x.
+        assert_eq!(
+            scaled(Size::new(800.0, 600.0), 2.0, free),
+            Size::new(1280.0, 960.0)
+        );
+        // A window already filling the free area stays as it is.
+        assert_eq!(scaled(free, 1.2, free), free);
+    }
+
+    #[test]
+    fn a_scaled_down_window_keeps_the_minimum() {
+        let s = scaled(Size::new(400.0, 200.0), 0.5, UHD);
+        assert_eq!(s, MIN_WINDOW);
+    }
+
+    #[test]
+    fn ctrl_plus_grows_by_a_tenth_and_ctrl_minus_takes_it_back() {
+        let grown = stepped(Size::new(1000.0, 500.0), true, UHD);
+        assert_eq!(grown, Size::new(1100.0, 550.0));
+        assert_eq!(stepped(grown, false, UHD), Size::new(1000.0, 500.0));
+        // At the free area's edge a step grows no further.
+        let free = Size::new(1100.0, 1000.0);
+        assert_eq!(stepped(grown, true, free), grown);
+    }
+
+    /// A compositor that keeps a window centred on `centre` and, while a
+    /// button is held, reports the pointer from where the window was the
+    /// last time the pointer was over it.
+    struct Centred {
+        centre: (f32, f32),
+        size: Size,
+        measured_from: (f32, f32),
+    }
+
+    impl Centred {
+        fn new(centre: (f32, f32), size: Size) -> Self {
+            let mut c = Self {
+                centre,
+                size,
+                measured_from: (0.0, 0.0),
+            };
+            c.measured_from = c.top_left();
+            c
+        }
+
+        fn top_left(&self) -> (f32, f32) {
+            (
+                self.centre.0 - self.size.width / 2.0,
+                self.centre.1 - self.size.height / 2.0,
+            )
+        }
+
+        fn pointer(&mut self, at: (f32, f32)) -> (f32, f32) {
+            let tl = self.top_left();
+            let over = (tl.0..tl.0 + self.size.width).contains(&at.0)
+                && (tl.1..tl.1 + self.size.height).contains(&at.1);
+            if over {
+                self.measured_from = tl;
+            }
+            (at.0 - self.measured_from.0, at.1 - self.measured_from.1)
+        }
+    }
+
+    const ANY: Size = Size::new(1.0, 1.0);
+
+    /// The free area, centred like the window at (1000, 600).
+    const FREE: Size = Size::new(1800.0, 1100.0);
+
+    /// Drags `edge` along `path` (screen positions) on a window of `size`
+    /// centred at (1000, 600). The drag takes its grip at the first report;
+    /// the surface spreads over [`FREE`] `lag` reports later. Returns, for
+    /// each report, the window size the drag gives.
+    fn drag(edge: Edge, size: Size, path: &[(f32, f32)], lag: usize) -> Vec<Size> {
+        let mut screen = Centred::new((1000.0, 600.0), size);
+        let mut drag = Drag::new(edge, size, screen.pointer(path[0]));
+        let mut sizes = Vec::new();
+        for (i, &at) in path.iter().enumerate().skip(1) {
+            if i == lag + 1 {
+                screen.size = FREE;
+            }
+            let local = screen.pointer(at);
+            sizes.push(drag.moved(local, screen.size, ANY, FREE));
+        }
+        sizes
+    }
+
+    #[test]
+    fn the_right_edge_follows_the_pointer_out_and_back() {
+        // The grip is 2 px inside the right edge at 1400.
+        let path: Vec<_> = (0..=40)
+            .map(|i| (1398.0 + 3.0 * i as f32, 600.0))
+            .chain((1..=60).map(|i| (1518.0 - 4.0 * i as f32, 600.0)))
+            .collect();
+        for lag in 0..3 {
+            let sizes = drag(Edge::Right, Size::new(800.0, 600.0), &path, lag);
+            for (size, at) in sizes.iter().zip(&path[1..]) {
+                assert_eq!(
+                    size.width,
+                    2.0 * (at.0 + 2.0 - 1000.0),
+                    "lag {lag} at {at:?}"
+                );
+                assert_eq!(size.height, 600.0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_pointer_off_the_window_before_the_surface_spreads_is_placed_right() {
+        // 40 px a report: the pointer leaves the window at once.
+        let path: Vec<_> = (0..=10)
+            .map(|i| (1398.0 + 40.0 * i as f32, 600.0))
+            .collect();
+        for lag in 0..4 {
+            let sizes = drag(Edge::Right, Size::new(800.0, 600.0), &path, lag);
+            for (size, at) in sizes.iter().zip(&path[1..]) {
+                assert_eq!(
+                    size.width,
+                    2.0 * (at.0 + 2.0 - 1000.0),
+                    "lag {lag} at {at:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_left_edge_and_a_corner_follow_the_pointer() {
+        let path: Vec<_> = (0..=20)
+            .map(|i| (602.0 - 10.0 * i as f32, 302.0 - 5.0 * i as f32))
+            .collect();
+        for lag in 0..3 {
+            let sizes = drag(Edge::TopLeft, Size::new(800.0, 600.0), &path, lag);
+            for (size, at) in sizes.iter().zip(&path[1..]) {
+                assert_eq!(
+                    size.width,
+                    2.0 * (1000.0 - (at.0 - 2.0)),
+                    "lag {lag} at {at:?}"
+                );
+                assert_eq!(
+                    size.height,
+                    2.0 * (600.0 - (at.1 - 2.0)),
+                    "lag {lag} at {at:?}"
+                );
+            }
+            let sizes = drag(Edge::Left, Size::new(800.0, 600.0), &path, lag);
+            assert!(sizes.iter().all(|s| s.height == 600.0));
+        }
+    }
+
+    #[test]
+    fn a_pointer_past_the_free_area_holds_the_window_at_the_free_area() {
+        // Over a panel right of the free area (which ends at 1900) before
+        // the surface spreads, and still there after.
+        let path = [
+            (1398.0, 600.0),
+            (1950.0, 600.0),
+            (1955.0, 600.0),
+            (1960.0, 600.0),
+        ];
+        for lag in 1..3 {
+            let sizes = drag(Edge::Right, Size::new(800.0, 600.0), &path, lag);
+            assert!(
+                sizes.iter().all(|s| s.width == FREE.width),
+                "lag {lag}: {sizes:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_drag_stops_at_the_minimum_and_the_free_area() {
+        let mut d = Drag::new(Edge::BottomRight, Size::new(800.0, 600.0), (798.0, 598.0));
+        let free = Size::new(1000.0, 700.0);
+        assert_eq!(
+            d.moved((2000.0, 2000.0), Size::new(800.0, 600.0), MIN_WINDOW, free),
+            free
+        );
+        let mut d = Drag::new(Edge::BottomRight, Size::new(800.0, 600.0), (798.0, 598.0));
+        assert_eq!(
+            d.moved((10.0, 10.0), Size::new(800.0, 600.0), MIN_WINDOW, free),
+            MIN_WINDOW
+        );
     }
 }
