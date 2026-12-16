@@ -129,6 +129,8 @@ pub enum Message {
     /// A size the window reported, and whether it was maximized or full
     /// screen then.
     WindowHeld(cosmic::iced::Size, bool),
+    /// The compositor closed the measuring surface before it opened.
+    MeasuringClosed(window::Id),
     /// The logical size of the monitor the window is on, when known.
     MonitorSize(Option<cosmic::iced::Size>),
     /// Ask again for the monitor the backend could not name.
@@ -1386,6 +1388,9 @@ impl Application for App {
     /// emits `Closed` and exits the process); standalone keeps the default
     /// exit path by returning None.
     fn on_close_requested(&self, id: window::Id) -> Option<Message> {
+        if self.measuring == Some(id) {
+            return Some(Message::MeasuringClosed(id));
+        }
         (self.dbus_service && self.dbus_window == Some(id))
             .then(|| Message::DbusCmd(Cmd::WindowClosed))
     }
@@ -1820,6 +1825,16 @@ impl App {
                 let reported = self.handle(Message::MonitorSize(Some(size)));
                 Task::batch([overlay::close(id), reported])
             }
+            Message::MeasuringClosed(id) => {
+                if self.measuring != Some(id) {
+                    return Task::none();
+                }
+                // No free area to read: fit to the monitor last seen, and
+                // measure again shortly.
+                self.measuring = None;
+                crate::trace("window", "measuring surface closed");
+                self.handle(Message::MonitorSize(None))
+            }
             Message::WindowOpened(id, _) => {
                 crate::trace("window", "opened");
                 self.window_ready = true;
@@ -2250,7 +2265,14 @@ impl App {
                 },
             ),
         ]);
-        Task::batch([self.viewer_load_task(), title_task, self.monitor_task()])
+        // The overlay keeps the room measured as it opened, on its own
+        // output; measuring again would read whichever output is active.
+        let monitor = if self.overlay {
+            Task::none()
+        } else {
+            self.monitor_task()
+        };
+        Task::batch([self.viewer_load_task(), title_task, monitor])
     }
 
     /// Records the window's size, in iced logical units, as the viewport.
@@ -2264,10 +2286,11 @@ impl App {
     /// Writes the monitor and scale to disk when they differ from what is
     /// remembered there, so the next window opens at its file's size.
     fn remember_display(&mut self) {
+        // The overlay's room is its free area, not the monitor.
         let Some(now) = self
             .screen
             .to_remember()
-            .filter(|_| crate::wayland_session())
+            .filter(|_| crate::wayland_session() && !self.overlay)
         else {
             return;
         };

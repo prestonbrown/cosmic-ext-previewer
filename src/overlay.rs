@@ -8,9 +8,9 @@
 //! sizes it itself and offers its own edge drags and resize keys.
 //!
 //! An overlay has no task-list or Alt+Tab entry and cannot be moved; it
-//! opens on the output the user is working on. Where layer-shell is missing
-//! (GNOME, X11, a Flatpak sandbox on COSMIC) the preview is an ordinary
-//! window.
+//! opens on the output the user is working on. Elsewhere (other desktops,
+//! X11, a Flatpak sandbox on COSMIC, which is not offered layer-shell) the
+//! preview is an ordinary window.
 
 use crate::app::Message;
 use cosmic::app::Task;
@@ -29,21 +29,26 @@ use std::sync::OnceLock;
 /// layer-shell is offered.
 pub const ENV: &str = "COSMIC_EXT_PREVIEWER_OVERLAY";
 
-/// Whether previews open as overlays: on a Wayland session whose compositor
-/// offers layer-shell to this process, unless [`ENV`] is `0`.
+/// Whether previews open as overlays: on a COSMIC Wayland session whose
+/// compositor offers layer-shell to this process, unless [`ENV`] is `0`.
+/// Other compositors with layer-shell get an ordinary window.
 pub fn available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| {
         let wanted = std::env::var(ENV).map_or(true, |v| v != "0");
-        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
-            || std::env::var_os("WAYLAND_SOCKET").is_some();
-        let offered = wanted && wayland && offers_layer_shell();
+        let cosmic = on_cosmic(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref());
+        let offered = wanted && cosmic && crate::wayland_session() && offers_layer_shell();
         crate::trace(
             "window",
             &format!("overlay {}", if offered { "on" } else { "off" }),
         );
         offered
     })
+}
+
+/// Whether `XDG_CURRENT_DESKTOP` (a colon-separated list) names COSMIC.
+fn on_cosmic(desktop: Option<&str>) -> bool {
+    desktop.is_some_and(|list| list.split(':').any(|d| d.eq_ignore_ascii_case("COSMIC")))
 }
 
 /// Whether the compositor lists the layer-shell global to this client. A
@@ -162,4 +167,21 @@ pub fn full_screen(id: window::Id, on: bool, size: Size, app_scale: f32) -> Task
 /// Closes the overlay (or the measuring surface).
 pub fn close(id: window::Id) -> Task<Message> {
     layer_surface::destroy_layer_surface(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::on_cosmic;
+
+    #[test]
+    fn only_a_desktop_list_naming_cosmic_is_cosmic() {
+        assert!(on_cosmic(Some("COSMIC")));
+        assert!(on_cosmic(Some("pop:COSMIC")));
+        assert!(on_cosmic(Some("cosmic")));
+        assert!(!on_cosmic(Some("KDE")));
+        assert!(!on_cosmic(Some("GNOME:ubuntu")));
+        assert!(!on_cosmic(Some("NOTCOSMIC")));
+        assert!(!on_cosmic(Some("")));
+        assert!(!on_cosmic(None));
+    }
 }
