@@ -512,11 +512,21 @@ impl Tracker {
     /// has not been asked for, the user has not resized it, and no user
     /// resize is under way.
     pub fn wants_fit(&self, now: Instant) -> bool {
+        self.may_fit() && !self.user_resizing(now)
+    }
+
+    /// How long until the current file may ask for its size, when only a
+    /// user resize still under way holds it back.
+    pub fn quiet_left(&self, now: Instant) -> Option<Duration> {
+        let since = now.saturating_duration_since(self.last_user_resize?);
+        (self.may_fit() && since < USER_RESIZING).then(|| USER_RESIZING - since)
+    }
+
+    fn may_fit(&self) -> bool {
         !self.fitted
             && !self.overridden
             && self.overridden_files < OVERRIDDEN_FILES
             && !self.user_resized
-            && !self.user_resizing(now)
     }
 
     fn user_resizing(&self, now: Instant) -> bool {
@@ -1798,5 +1808,34 @@ mod tests {
         assert!(!s.sets_scale(true, false), "still maximized, the next file");
         assert!(!s.sets_scale(false, true), "the size it comes back to");
         assert!(s.sets_scale(false, true), "a drag after that");
+    }
+
+    #[test]
+    fn a_file_shown_during_a_user_resize_waits_out_the_quiet_time() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.window_opened(Size::new(800.0, 600.0), now);
+        assert_eq!(t.quiet_left(now), None, "nothing to wait for");
+        t.user_sized(now);
+        assert_eq!(
+            t.quiet_left(now),
+            None,
+            "the user's size holds for this file"
+        );
+        t.file_shown();
+        let soon = now + Duration::from_millis(100);
+        assert!(!t.wants_fit(soon));
+        assert_eq!(
+            t.quiet_left(soon),
+            Some(USER_RESIZING - Duration::from_millis(100))
+        );
+        let later = now + USER_RESIZING;
+        assert_eq!(t.quiet_left(later), None);
+        assert!(t.wants_fit(later));
+        t.ask(Size::new(500.0, 500.0), true, later);
+        t.user_sized(later);
+        t.file_shown();
+        t.ask(Size::new(500.0, 500.0), true, later);
+        assert_eq!(t.quiet_left(later), None, "already fitted");
     }
 }

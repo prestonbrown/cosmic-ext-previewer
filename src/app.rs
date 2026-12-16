@@ -129,6 +129,8 @@ pub enum Message {
     /// A size the window reported, and whether it was maximized or full
     /// screen then.
     WindowHeld(cosmic::iced::Size, bool),
+    /// A user resize's quiet time is over; `update` fits the file.
+    QuietEnded,
     /// The compositor closed the measuring surface before it opened.
     MeasuringClosed(window::Id),
     /// The logical size of the monitor the window is on, when known.
@@ -1186,6 +1188,8 @@ pub struct App {
     /// until the window's maximized and full-screen state is known.
     user_resize: Option<(cosmic::iced::Size, bool)>,
     scale_source: window_fit::ScaleSource,
+    /// When the wake-up after a user resize's quiet time is due.
+    quiet_wake: Option<std::time::Instant>,
 }
 
 /// An overlay edge drag. The overlay is spread over the free area for the
@@ -1330,6 +1334,7 @@ impl Application for App {
             full_screen_size: None,
             user_resize: None,
             scale_source: window_fit::ScaleSource::default(),
+            quiet_wake: None,
         };
         app.fit.file_shown();
         // Service mode starts windowless: the preview window is created on
@@ -1824,6 +1829,10 @@ impl App {
                 );
                 let reported = self.handle(Message::MonitorSize(Some(size)));
                 Task::batch([overlay::close(id), reported])
+            }
+            Message::QuietEnded => {
+                self.quiet_wake = None;
+                Task::none()
             }
             Message::MeasuringClosed(id) => {
                 if self.measuring != Some(id) {
@@ -2334,6 +2343,23 @@ impl App {
         })
     }
 
+    /// A wake-up for when a user resize's quiet time ends, so a file shown
+    /// during it is still fitted if nothing else happens; one at a time.
+    fn wake_after_quiet(&mut self, now: std::time::Instant) -> Task<Message> {
+        let Some(left) = self.fit.quiet_left(now) else {
+            return Task::none();
+        };
+        let at = now + left;
+        if self.quiet_wake.is_some_and(|wake| wake >= at) {
+            return Task::none();
+        }
+        self.quiet_wake = Some(at);
+        cosmic::task::future(async move {
+            tokio::time::sleep(left).await;
+            Message::QuietEnded
+        })
+    }
+
     /// Resizes the window to suit the file on show, when the file may
     /// still size it (see `window_fit::Tracker`). A file still loading
     /// gives a fresh window its kind's stand-in size and otherwise leaves
@@ -2348,9 +2374,11 @@ impl App {
             || self.edge_drag.is_some()
             || self.full_screen.is_some()
             || self.restoring.is_some()
-            || !self.fit.wants_fit(now)
         {
             return Task::none();
+        }
+        if !self.fit.wants_fit(now) {
+            return self.wake_after_quiet(now);
         }
         let Some((content, chrome, known)) = content_size(&self.active) else {
             return Task::none();

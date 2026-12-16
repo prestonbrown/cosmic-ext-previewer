@@ -279,6 +279,23 @@ fn ctrl_plus_grows_the_window_about_its_centre_and_later_files_follow() {
 }
 
 #[test]
+fn a_file_shown_right_after_ctrl_plus_is_fitted_once_the_app_goes_quiet() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 800, 400);
+    write_png(&file(&dir, "b.png"), 400, 600);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    let (_, h) = gui.wait_for_geometry("the image's own size", |(w, _)| w == 800);
+    gui.settle();
+    // Down well inside the quiet time that follows a user resize, and no
+    // input after it.
+    gui.keys_at_once(&["ctrl+equal", "Down"]);
+    let own_h = 600 + (h - 400);
+    gui.wait_for_geometry("the next file a tenth larger", |size| {
+        size == (440, (own_h as f64 * 1.1).round() as u32)
+    });
+}
+
+#[test]
 fn a_window_near_the_screens_corner_grows_onto_the_screen() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 16, 16);
