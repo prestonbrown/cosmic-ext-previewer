@@ -97,6 +97,18 @@ pub fn decode(path: &Path) -> Result<(DynamicImage, Dimensions), String> {
     Ok((img, dims))
 }
 
+/// A raster file's size from its header, without decoding it; `None` for
+/// formats the `image` crate cannot read.
+pub fn header_dimensions(path: &Path) -> Option<Dimensions> {
+    let (width, height) = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    Some(Dimensions { width, height })
+}
+
 pub fn to_handle(img: &DynamicImage) -> cosmic::widget::image::Handle {
     let rgba = img.to_rgba8();
     cosmic::widget::image::Handle::from_rgba(rgba.width(), rgba.height(), rgba.into_raw())

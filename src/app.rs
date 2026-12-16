@@ -9,6 +9,7 @@ use crate::viewers::pdf;
 use crate::viewers::{
     anim, archive, font, gcode, image, info, jxl, load, markdown, mesh, office, raw, svg, table, text,
 };
+use crate::window_fit::{self, Chrome, ContentSize};
 use cosmic::app::{ApplicationExt, Task};
 use cosmic::iced::event::{self, Event, Status};
 use cosmic::iced::keyboard::{self, Key, key::Named};
@@ -18,13 +19,72 @@ use std::path::{Path, PathBuf};
 use zbus::object_server::SignalEmitter;
 
 pub struct Flags {
-    pub path: Option<PathBuf>,
+    pub opening: Opening,
     /// `--dbus-service`: own the bus name, create no window until the first
     /// `ShowFile`, exit when the preview window closes.
     pub dbus_service: bool,
     /// `--quick-preview`: standalone, plus the quick preview close call (Alt+Space
     /// again closes the window).
     pub quick_preview: bool,
+}
+
+/// The file a window opens on, chosen before the window exists so the
+/// window can be created at the file's size: on COSMIC's Wayland that is
+/// the one size a window gets (see `App::resizes_at_runtime`).
+pub struct Opening {
+    path: Option<PathBuf>,
+    registry: Registry,
+    active: ActiveViewer,
+    /// The size to create the window at.
+    pub size: cosmic::iced::Size,
+}
+
+impl Opening {
+    /// Chooses the viewer for `path` (a missing file shows an info card)
+    /// and sizes a window for it on the display the previewer last saw.
+    pub fn new(path: Option<PathBuf>) -> Self {
+        let path = path.and_then(|p| std::fs::canonicalize(p).ok());
+        let registry = build_registry();
+        let active = match &path {
+            Some(p) => choose(p, &registry),
+            None => ActiveViewer::Info(info::InfoData {
+                name: "file not found".to_string(),
+                ..info::InfoData::default()
+            }),
+        };
+        let size = opening_size(&active, path.as_deref(), remembered_display());
+        Self {
+            path,
+            registry,
+            active,
+            size,
+        }
+    }
+}
+
+/// The display remembered from the last run. Only Wayland keeps one: there
+/// the size a window is created at is the size it keeps, while X11 resizes
+/// the window once the monitor is known.
+fn remembered_display() -> Option<window_fit::memory::Seen> {
+    crate::wayland_session()
+        .then(window_fit::memory::recall)
+        .flatten()
+}
+
+/// The window size for `active` before the window exists: on the display
+/// last seen, or the fallback monitor when none was.
+fn opening_size(
+    active: &ActiveViewer,
+    path: Option<&Path>,
+    seen: Option<window_fit::memory::Seen>,
+) -> cosmic::iced::Size {
+    let display = window_fit::Display {
+        monitor: seen.map(|s| s.monitor),
+        scale: seen.map_or(1.0, |s| s.scale),
+    };
+    content_size(active, path).map_or(window_fit::OPENING_WINDOW, |(content, chrome, _)| {
+        window_fit::fitted_window(content, display, chrome)
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -45,7 +105,9 @@ pub enum Message {
     SvgZoom(f32),
     SvgFit,
     /// The window changed size; a drawing may need a render to match.
-    SvgResized,
+    WindowResized,
+    /// The logical size of the monitor the window is on, when known.
+    MonitorSize(Option<cosmic::iced::Size>),
     /// A drawing render finished for this target box.
     SvgRendered(PathBuf, (u32, u32), Result<(u32, u32, Vec<u8>), String>),
     /// Orbit drag: the marquee from press point to cursor, or `None` once
@@ -239,6 +301,235 @@ fn shown_page(fit: pdf::Fit, scale: f32, w: u32, h: u32, rgba: Vec<u8>) -> (u32,
         pdf::trim_side_margins(w, h, rgba)
     } else {
         (w, h, rgba)
+    }
+}
+
+/// The header bar's height at the desktop's density (libcosmic's
+/// `header_bar`: 32 plus its vertical padding).
+fn header_height() -> f32 {
+    match cosmic::config::header_size() {
+        cosmic::cosmic_theme::Density::Compact => 39.0,
+        _ => 47.0,
+    }
+}
+
+/// What the active viewer shows, the chrome around it in the window,
+/// and whether that is the file's real size (`false`: a stand-in for
+/// its kind while it loads). `None` while no file is shown.
+fn content_size(active: &ActiveViewer, path: Option<&Path>) -> Option<(ContentSize, Chrome, bool)> {
+    use window_fit::measure;
+    let spacing = cosmic::theme::spacing();
+    let header = Chrome {
+        width: 0.0,
+        height: header_height(),
+    };
+    let below = |strip: f32| Chrome {
+        width: header.width,
+        height: header.height + strip,
+    };
+    // A default-size text line (iced's 1.4 line height at 14).
+    let text_line = 14.0 * 1.4;
+    let pixels = |handle: &cosmic::widget::image::Handle| match handle {
+        cosmic::widget::image::Handle::Rgba { width, height, .. } => ContentSize::Pixels {
+            width: *width,
+            height: *height,
+        },
+        _ => ContentSize::Card,
+    };
+    let page_footer = below(text_line);
+    let (content, chrome, known) = match active {
+        ActiveViewer::Image(state) => (
+            ContentSize::Pixels {
+                width: state.dims.width,
+                height: state.dims.height,
+            },
+            header,
+            true,
+        ),
+        ActiveViewer::Anim { timeline, .. } => (pixels(timeline.frames.first()?), header, true),
+        ActiveViewer::Gcode(state) => {
+            let strip = if state.info.is_empty() {
+                0.0
+            } else {
+                measure::BODY_LINE_HEIGHT + 2.0 * f32::from(spacing.space_xs)
+            };
+            (
+                ContentSize::Pixels {
+                    width: state.dims.width,
+                    height: state.dims.height,
+                },
+                below(strip),
+                true,
+            )
+        }
+        ActiveViewer::Svg(state) => {
+            let (w, h) = state.doc.size();
+            (
+                ContentSize::Logical(cosmic::iced::Size::new(w, h)),
+                header,
+                true,
+            )
+        }
+        // A raster's header gives its size before it decodes.
+        ActiveViewer::ImageLoading(p, _) => match image::header_dimensions(p) {
+            Some(dims) => (
+                ContentSize::Pixels {
+                    width: dims.width,
+                    height: dims.height,
+                },
+                header,
+                true,
+            ),
+            None => (ContentSize::Card, header, false),
+        },
+        ActiveViewer::ArchiveLoading(..) => (ContentSize::Card, header, false),
+        ActiveViewer::MeshLoading(..) => (ContentSize::Model, header, false),
+        ActiveViewer::Mesh(_) => (ContentSize::Model, header, true),
+        ActiveViewer::Font(_) | ActiveViewer::Archive(_) | ActiveViewer::Info(_) => {
+            (ContentSize::Card, header, true)
+        }
+        #[cfg(feature = "pdf")]
+        ActiveViewer::PdfLoading(..) => (
+            ContentSize::Page {
+                aspect: window_fit::LETTER_ASPECT,
+            },
+            page_footer,
+            false,
+        ),
+        #[cfg(feature = "pdf")]
+        ActiveViewer::Pdf { dims, .. } => (
+            ContentSize::Page {
+                aspect: dims.width as f32 / dims.height.max(1) as f32,
+            },
+            page_footer,
+            true,
+        ),
+        #[cfg(feature = "media")]
+        ActiveViewer::Media(player) => {
+            let transport = text_line + 2.0 * f32::from(spacing.space_s);
+            match &player.frame {
+                Some(frame) => (
+                    ContentSize::Pixels {
+                        width: frame.width,
+                        height: frame.height,
+                    },
+                    below(transport),
+                    true,
+                ),
+                // Audio never has a frame; a video's first one is coming.
+                None => {
+                    let audio =
+                        path.is_some_and(|p| crate::filetype::detect(p).type_() == mime::AUDIO);
+                    (ContentSize::Card, header, audio)
+                }
+            }
+        }
+        ActiveViewer::Text(state) => {
+            let rendered = state.markdown.is_some() && !state.show_source;
+            let columns = if rendered {
+                window_fit::MARKDOWN_COLUMNS
+            } else {
+                window_fit::TEXT_COLUMNS
+            };
+            // Highlighted source is set in the monospace font at the
+            // default line height; plain text and Markdown in body text.
+            let line_height = if state.highlight.is_some() && !rendered {
+                cosmic::iced::widget::text::LineHeight::default()
+            } else {
+                cosmic::iced::widget::text::LineHeight::Absolute(measure::BODY_LINE_HEIGHT.into())
+            };
+            let metrics = measure::metrics(cosmic::font::mono(), measure::BODY_SIZE, line_height);
+            let notes = u32::from(state.note.is_some()) + u32::from(state.truncated);
+            let pad = 2.0 * f32::from(spacing.space_xxs);
+            (
+                ContentSize::Text {
+                    columns,
+                    lines: text::screen_lines(&state.content, columns).saturating_add(notes),
+                    metrics,
+                },
+                Chrome {
+                    // Room for the scrollbar beside the longest line.
+                    width: pad + f32::from(spacing.space_s),
+                    height: header.height + pad,
+                },
+                true,
+            )
+        }
+        ActiveViewer::Table(t) => {
+            let options = table::Options {
+                header: t.has_header,
+                row_numbers: false,
+            };
+            let notes = table::notes(t).len() as f32;
+            let pad = 2.0 * f32::from(spacing.space_xxs);
+            (
+                ContentSize::Table(table::grid_extent(&t.rows, options)),
+                Chrome {
+                    width: pad + f32::from(spacing.space_s),
+                    height: header.height
+                        + pad
+                        + f32::from(spacing.space_s)
+                        + notes * (text_line + f32::from(spacing.space_s)),
+                },
+                true,
+            )
+        }
+        ActiveViewer::Office(state) => office_content_size(state, header),
+    };
+    Some((content, chrome, known))
+}
+
+/// `content_size` for the office viewer: a page while LibreOffice
+/// converts (its PDF replaces this viewer), otherwise what the built-in
+/// reader shows.
+fn office_content_size(state: &office::State, header: Chrome) -> (ContentSize, Chrome, bool) {
+    let spacing = cosmic::theme::spacing();
+    let page = ContentSize::Page {
+        aspect: if state.kind.reads_fit_to_width() {
+            window_fit::LETTER_ASPECT
+        } else {
+            window_fit::SLIDE_ASPECT
+        },
+    };
+    if state.conversion == office::Conversion::Running {
+        return (page, header, false);
+    }
+    match &state.shown {
+        office::Shown::Loading => (ContentSize::Card, header, false),
+        office::Shown::Sheets { book, current } => {
+            let Some(sheet) = book.sheets.get(*current) else {
+                return (ContentSize::Card, header, true);
+            };
+            let options = table::Options {
+                header: office::sheet::has_header(&sheet.rows),
+                row_numbers: true,
+            };
+            let tabs = if book.sheets.len() > 1 || book.more_sheets > 0 {
+                // A row of standard buttons.
+                32.0 + f32::from(spacing.space_xxs)
+            } else {
+                0.0
+            };
+            let pad = 2.0 * f32::from(spacing.space_xxs);
+            (
+                ContentSize::Table(table::grid_extent(&sheet.rows, options)),
+                Chrome {
+                    width: pad + f32::from(spacing.space_s),
+                    height: header.height + pad + tabs + f32::from(spacing.space_s) * 2.0,
+                },
+                true,
+            )
+        }
+        office::Shown::Document(_) => (page, header, true),
+        office::Shown::Picture(cosmic::widget::image::Handle::Rgba { width, height, .. }) => (
+            ContentSize::Pixels {
+                width: *width,
+                height: *height,
+            },
+            header,
+            true,
+        ),
+        office::Shown::Picture(_) | office::Shown::Failed(_) => (ContentSize::Card, header, true),
     }
 }
 
@@ -647,7 +938,7 @@ fn window_message(event: Event, _status: Status, id: window::Id) -> Option<Messa
     match event {
         Event::Window(window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
         Event::Window(window::Event::Rescaled(scale)) => Some(Message::WindowScale(scale)),
-        Event::Window(window::Event::Resized(_)) => Some(Message::SvgResized),
+        Event::Window(window::Event::Resized(_)) => Some(Message::WindowResized),
         _ => None,
     }
 }
@@ -674,6 +965,29 @@ pub struct App {
     dbus_emitter: Option<SignalEmitter<'static>>,
     /// Window opened on the first `ShowFile`; cleared when it closes.
     dbus_window: Option<window::Id>,
+    /// Whose window resizes were whose, and whether the file on show may
+    /// still size the window.
+    fit: window_fit::Tracker,
+    /// The window exists and takes size requests.
+    window_ready: bool,
+    /// No file has sized the window yet, so a loading file may give it its
+    /// kind's stand-in size rather than leave it at the opening size.
+    fresh_window: bool,
+    /// Logical size of the window's monitor: the backend's report, or the
+    /// one remembered from the last run until it reports.
+    monitor: Option<cosmic::iced::Size>,
+    /// The monitor and scale remembered on disk, rewritten when they change.
+    seen: Option<window_fit::memory::Seen>,
+    /// The size the current window was created at.
+    created: cosmic::iced::Size,
+    /// Size requests reach the window once it exists. Not on Wayland:
+    /// cosmic-comp marks floating windows tiled, and winit ignores size
+    /// requests from a tiled window, so there the window keeps the size it
+    /// was created at.
+    resizes_at_runtime: bool,
+    /// A new window's monitor size was asked for and has not been answered:
+    /// its first file waits for it rather than resize twice.
+    awaiting_monitor: bool,
 }
 
 fn image_scroll_id() -> cosmic::iced::widget::Id {
@@ -728,10 +1042,10 @@ fn service_window_backing() -> cosmic::theme::Container<'static> {
 /// window (size/limits, CSD decorations) from `main`. Transparency is
 /// off: on X11 it forces a depth-32 visual that the CPU renderer's
 /// softbuffer backend cannot target.
-fn dbus_window_settings() -> window::Settings {
+fn dbus_window_settings(size: cosmic::iced::Size) -> window::Settings {
     let mut settings = window::Settings {
-        size: cosmic::iced::Size::new(480.0, 600.0),
-        min_size: Some(cosmic::iced::Size::new(360.0, 180.0)),
+        size,
+        min_size: Some(window_fit::MIN_WINDOW),
         decorations: false,
         ..Default::default()
     };
@@ -761,29 +1075,36 @@ impl Application for App {
     }
 
     fn init(core: cosmic::app::Core, flags: Flags) -> (Self, Task<Message>) {
-        let path = flags.path.and_then(|p| std::fs::canonicalize(p).ok());
-        let registry = build_registry();
-        let active = match &path {
-            Some(p) => choose(p, &registry),
-            None => ActiveViewer::Info(info::InfoData {
-                name: "file not found".to_string(),
-                ..info::InfoData::default()
-            }),
-        };
+        let Opening {
+            path,
+            registry,
+            active,
+            size: created,
+        } = flags.opening;
+        let seen = remembered_display();
         let mut app = Self {
             core,
             active,
             path: path.clone(),
             registry,
-            viewport: (480.0, 600.0),
-            window_scale: 1.0,
+            viewport: (created.width, created.height),
+            window_scale: seen.map_or(1.0, |s| s.scale),
             drag: DragTracker::default(),
             quick_preview: flags.quick_preview,
             dbus_service: flags.dbus_service,
             dbus_showing: None,
             dbus_emitter: None,
             dbus_window: None,
+            fit: window_fit::Tracker::default(),
+            window_ready: false,
+            fresh_window: true,
+            monitor: seen.map(|s| s.monitor),
+            seen,
+            created,
+            resizes_at_runtime: !crate::wayland_session(),
+            awaiting_monitor: false,
         };
+        app.fit.file_shown();
         // Service mode starts windowless: the preview window is created on
         // the first ShowFile, so there is no title to set yet.
         let title_task = if app.dbus_service {
@@ -799,6 +1120,137 @@ impl Application for App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.handle(message);
+        Task::batch([task, self.fit_task()])
+    }
+
+    fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
+        let mut subs = vec![
+            event::listen_with(key_message),
+            event::listen_with(window_message),
+        ];
+        if let ActiveViewer::Anim { timeline, idx } = &self.active {
+            let delay = timeline.delays[*idx];
+            let delay = if delay.is_zero() {
+                std::time::Duration::from_millis(100)
+            } else {
+                delay
+            };
+            subs.push(cosmic::iced::time::every(delay).map(|_| Message::AnimTick));
+        }
+        #[cfg(feature = "media")]
+        if let ActiveViewer::Media(_) = &self.active {
+            subs.push(
+                cosmic::iced::time::every(std::time::Duration::from_millis(33))
+                    .map(|_| Message::MediaTick),
+            );
+        }
+        if self.dbus_service {
+            subs.push(crate::dbus::subscription());
+        }
+        if self.quick_preview {
+            subs.push(crate::quick_preview::toggle::subscription());
+        }
+        cosmic::iced::Subscription::batch(subs)
+    }
+
+    /// Route window-close events: service mode steps `WindowClosed` (which
+    /// emits `Closed` and exits the process); standalone keeps the default
+    /// exit path by returning None.
+    fn on_close_requested(&self, id: window::Id) -> Option<Message> {
+        (self.dbus_service && self.dbus_window == Some(id))
+            .then(|| Message::DbusCmd(Cmd::WindowClosed))
+    }
+
+    fn on_window_resize(&mut self, _id: window::Id, width: f32, height: f32) {
+        let origin = self.fit.observed(
+            cosmic::iced::Size::new(width, height),
+            std::time::Instant::now(),
+        );
+        crate::trace("window", &format!("resized {width}x{height} ({origin:?})"));
+        let scale = self.core.scale_factor();
+        if scale > 0.0 {
+            self.viewport = (width / scale, height / scale);
+        }
+    }
+
+    fn view(&self) -> Element<'_, Message> {
+        match &self.active {
+            ActiveViewer::Anim { timeline, idx } => self.view_anim(timeline, *idx),
+            ActiveViewer::Image(state) => self.view_image(state),
+            ActiveViewer::Gcode(state) => self.view_gcode(state),
+            ActiveViewer::Svg(state) => self.view_svg(state),
+            ActiveViewer::ImageLoading(..) => self.view_image_loading(),
+            ActiveViewer::Mesh(state) => self.view_mesh(state),
+            ActiveViewer::MeshLoading(..) => self.view_image_loading(),
+            ActiveViewer::Font(data) => self.view_font(data),
+            #[cfg(feature = "pdf")]
+            ActiveViewer::Pdf {
+                pages,
+                page,
+                scale,
+                fit,
+                dims,
+                loaded,
+                loading,
+                ..
+            } => self.view_pdf(
+                *pages,
+                *page,
+                ((*scale - 1.0).abs() <= f32::EPSILON).then_some(*fit),
+                *dims,
+                loaded,
+                *loading,
+            ),
+            #[cfg(feature = "pdf")]
+            ActiveViewer::PdfLoading(..) => self.view_image_loading(),
+            #[cfg(feature = "media")]
+            ActiveViewer::Media(player) => self.view_media(player),
+            ActiveViewer::Info(data) => self.view_info(data),
+            ActiveViewer::Text(state) => self.view_text(state),
+            ActiveViewer::Office(state) => office::view::view(state, Message::OfficeSheet),
+            ActiveViewer::Table(t) => table::view(t, content_scroll_id()),
+            ActiveViewer::Archive(l) => archive::view(l, content_scroll_id()),
+            ActiveViewer::ArchiveLoading(..) => self.view_image_loading(),
+        }
+    }
+
+    /// The on-demand service window is not the main window, so it does not
+    /// get the main-window template: give it the same CSD header bar the
+    /// multi-window libcosmic example uses, plus the title and drag wiring
+    /// the standalone template gets from `view_main` (header drag →
+    /// interactive move via `window::drag(id)`, valid for any live window
+    /// id; the standalone's `Action::Drag` resolves `None` to the MAIN
+    /// window, which this daemon-mode process does not have) and a forced
+    /// opaque backing: the app background is transparent and compositor
+    /// blur never reaches a non-main window, so the letterbox regions
+    /// would show the desktop through the ARGB surface otherwise
+    /// (`service_window_backing`).
+    fn view_window(&self, id: window::Id) -> Element<'_, Message> {
+        let focused = self.core.focused_window().is_some_and(|f| f == id);
+        widget::container(
+            widget::column::with_capacity(2)
+                .push(
+                    widget::header_bar()
+                        .title(window_title(self.path.as_deref()))
+                        .on_close(Message::Close)
+                        .on_drag(Message::WindowDrag(id))
+                        .focused(focused),
+                )
+                .push(widget::container(self.view()).height(Length::Fill))
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .class(service_window_backing())
+        .into()
+    }
+}
+
+impl App {
+    /// One message's effect on the app, before the window is fitted to it.
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::None => Task::none(),
             Message::Close => {
@@ -875,7 +1327,30 @@ impl Application for App {
                 }
                 self.svg_render_task()
             }
-            Message::SvgResized => self.svg_render_task(),
+            Message::WindowResized => {
+                let render = self.svg_render_task();
+                // Wayland names the window's output only once it is shown.
+                let monitor = if self.monitor.is_none() {
+                    self.monitor_task()
+                } else {
+                    Task::none()
+                };
+                Task::batch([render, monitor])
+            }
+            Message::MonitorSize(size) => {
+                self.awaiting_monitor = false;
+                if let Some(size) = size.filter(|s| s.width >= 1.0 && s.height >= 1.0)
+                    && self.monitor.is_none_or(|m| {
+                        (m.width - size.width).abs() > 1.0 || (m.height - size.height).abs() > 1.0
+                    })
+                {
+                    crate::trace("window", &format!("monitor {}x{}", size.width, size.height));
+                    self.monitor = Some(size);
+                    self.fit.monitor_changed();
+                }
+                self.remember_display();
+                Task::none()
+            }
             Message::SvgRendered(path, wanted, result) => {
                 if self.path.as_deref() != Some(path.as_path()) {
                     return Task::none();
@@ -990,11 +1465,22 @@ impl Application for App {
                 Task::none()
             }
             Message::WindowOpened(id) => {
-                window::scale_factor(id).map(|s| cosmic::Action::from(Message::WindowScale(s)))
+                crate::trace("window", "opened");
+                self.window_ready = true;
+                self.fresh_window = true;
+                self.fit.window_opened(self.created);
+                self.fit.file_shown();
+                self.awaiting_monitor = true;
+                let scale =
+                    window::scale_factor(id).map(|s| cosmic::Action::from(Message::WindowScale(s)));
+                Task::batch([scale, self.monitor_task()])
             }
             Message::WindowScale(scale) => {
-                if scale.is_finite() && scale > 0.0 {
+                if scale.is_finite() && scale > 0.0 && scale != self.window_scale {
                     self.window_scale = scale;
+                    self.remember_display();
+                    // The monitor's logical size moves with the scale.
+                    return self.monitor_task();
                 }
                 Task::none()
             }
@@ -1268,6 +1754,7 @@ impl Application for App {
             Message::DbusCmd(cmd) => {
                 if matches!(cmd, Cmd::WindowClosed) {
                     self.dbus_window = None;
+                    self.window_ready = false;
                     release_viewer(&mut self.active);
                 }
                 if let Cmd::ShowFile { parent_handle, .. } = &cmd {
@@ -1334,124 +1821,6 @@ impl Application for App {
             }
         }
     }
-
-    fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        let mut subs = vec![
-            event::listen_with(key_message),
-            event::listen_with(window_message),
-        ];
-        if let ActiveViewer::Anim { timeline, idx } = &self.active {
-            let delay = timeline.delays[*idx];
-            let delay = if delay.is_zero() {
-                std::time::Duration::from_millis(100)
-            } else {
-                delay
-            };
-            subs.push(cosmic::iced::time::every(delay).map(|_| Message::AnimTick));
-        }
-        #[cfg(feature = "media")]
-        if let ActiveViewer::Media(_) = &self.active {
-            subs.push(
-                cosmic::iced::time::every(std::time::Duration::from_millis(33))
-                    .map(|_| Message::MediaTick),
-            );
-        }
-        if self.dbus_service {
-            subs.push(crate::dbus::subscription());
-        }
-        if self.quick_preview {
-            subs.push(crate::quick_preview::toggle::subscription());
-        }
-        cosmic::iced::Subscription::batch(subs)
-    }
-
-    /// Route window-close events: service mode steps `WindowClosed` (which
-    /// emits `Closed` and exits the process); standalone keeps the default
-    /// exit path by returning None.
-    fn on_close_requested(&self, id: window::Id) -> Option<Message> {
-        (self.dbus_service && self.dbus_window == Some(id))
-            .then(|| Message::DbusCmd(Cmd::WindowClosed))
-    }
-
-    fn on_window_resize(&mut self, _id: window::Id, width: f32, height: f32) {
-        let scale = self.core.scale_factor();
-        if scale > 0.0 {
-            self.viewport = (width / scale, height / scale);
-        }
-    }
-
-    fn view(&self) -> Element<'_, Message> {
-        match &self.active {
-            ActiveViewer::Anim { timeline, idx } => self.view_anim(timeline, *idx),
-            ActiveViewer::Image(state) => self.view_image(state),
-            ActiveViewer::Gcode(state) => self.view_gcode(state),
-            ActiveViewer::Svg(state) => self.view_svg(state),
-            ActiveViewer::ImageLoading(..) => self.view_image_loading(),
-            ActiveViewer::Mesh(state) => self.view_mesh(state),
-            ActiveViewer::MeshLoading(..) => self.view_image_loading(),
-            ActiveViewer::Font(data) => self.view_font(data),
-            #[cfg(feature = "pdf")]
-            ActiveViewer::Pdf {
-                pages,
-                page,
-                scale,
-                fit,
-                dims,
-                loaded,
-                loading,
-                ..
-            } => self.view_pdf(
-                *pages,
-                *page,
-                ((*scale - 1.0).abs() <= f32::EPSILON).then_some(*fit),
-                *dims,
-                loaded,
-                *loading,
-            ),
-            #[cfg(feature = "pdf")]
-            ActiveViewer::PdfLoading(..) => self.view_image_loading(),
-            #[cfg(feature = "media")]
-            ActiveViewer::Media(player) => self.view_media(player),
-            ActiveViewer::Info(data) => self.view_info(data),
-            ActiveViewer::Text(state) => self.view_text(state),
-            ActiveViewer::Office(state) => office::view::view(state, Message::OfficeSheet),
-            ActiveViewer::Table(t) => table::view(t, content_scroll_id()),
-            ActiveViewer::Archive(l) => archive::view(l, content_scroll_id()),
-            ActiveViewer::ArchiveLoading(..) => self.view_image_loading(),
-        }
-    }
-
-    /// The on-demand service window is not the main window, so it does not
-    /// get the main-window template: give it the same CSD header bar the
-    /// multi-window libcosmic example uses, plus the title and drag wiring
-    /// the standalone template gets from `view_main` (header drag →
-    /// interactive move via `window::drag(id)`, valid for any live window
-    /// id; the standalone's `Action::Drag` resolves `None` to the MAIN
-    /// window, which this daemon-mode process does not have) and a forced
-    /// opaque backing: the app background is transparent and compositor
-    /// blur never reaches a non-main window, so the letterbox regions
-    /// would show the desktop through the ARGB surface otherwise
-    /// (`service_window_backing`).
-    fn view_window(&self, id: window::Id) -> Element<'_, Message> {
-        let focused = self.core.focused_window().is_some_and(|f| f == id);
-        widget::container(
-            widget::column::with_capacity(2)
-                .push(
-                    widget::header_bar()
-                        .title(window_title(self.path.as_deref()))
-                        .on_close(Message::Close)
-                        .on_drag(Message::WindowDrag(id))
-                        .focused(focused),
-                )
-                .push(widget::container(self.view()).height(Length::Fill))
-                .width(Length::Fill)
-                .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .class(service_window_backing())
-        .into()
-    }
 }
 
 impl App {
@@ -1464,13 +1833,24 @@ impl App {
     /// Point `self.path`/`self.active` at a new file (shared by standalone
     /// Navigate and dbus OpenOrReplace) and dispatch viewer loads.
     fn activate_path(&mut self, path: &Path) -> Task<Message> {
+        self.show_file(path);
+        self.shown_file_tasks(path)
+    }
+
+    /// Points `self.path`/`self.active` at a new file.
+    fn show_file(&mut self, path: &Path) {
         self.path = Some(path.to_path_buf());
         switch_viewer(&mut self.active, path, &self.registry);
+        self.fit.file_shown();
         // Any in-flight mesh drag died with the old viewer; drop its
         // tracker state so a later gesture doesn't compare against it.
         self.drag.reset();
+    }
+
+    /// The new file's loads, and its title in the window.
+    fn shown_file_tasks(&mut self, path: &Path) -> Task<Message> {
         let Some(id) = self.window_id() else {
-            return Task::none();
+            return self.viewer_load_task();
         };
         let title = file_name_or(path, crate::BIN_NAME);
         self.set_header_title(title.clone());
@@ -1484,7 +1864,84 @@ impl App {
                 },
             ),
         ]);
-        Task::batch([self.viewer_load_task(), title_task])
+        Task::batch([self.viewer_load_task(), title_task, self.monitor_task()])
+    }
+
+    /// Writes the monitor and scale to disk when they differ from what is
+    /// remembered there, so the next window opens at its file's size.
+    fn remember_display(&mut self) {
+        let Some(monitor) = self.monitor.filter(|_| !self.resizes_at_runtime) else {
+            return;
+        };
+        let now = window_fit::memory::Seen {
+            monitor,
+            scale: self.window_scale,
+        };
+        if self.seen != Some(now) {
+            window_fit::memory::store(now);
+            self.seen = Some(now);
+        }
+    }
+
+    /// Asks for the monitor's size; the answer arrives as `MonitorSize`.
+    fn monitor_task(&self) -> Task<Message> {
+        match self.window_id() {
+            Some(id) if self.window_ready => window::monitor_size(id)
+                .map(|size| cosmic::Action::from(Message::MonitorSize(size))),
+            _ => Task::none(),
+        }
+    }
+
+    /// Resizes the window to suit the file on show, when the file may
+    /// still size it (see `window_fit::Tracker`). A file still loading
+    /// gives a fresh window its kind's stand-in size and otherwise leaves
+    /// the window alone until its own size is known.
+    fn fit_task(&mut self) -> Task<Message> {
+        let now = std::time::Instant::now();
+        let Some(id) = self.window_id() else {
+            return Task::none();
+        };
+        if !self.window_ready || self.awaiting_monitor || !self.fit.wants_fit(now) {
+            return Task::none();
+        }
+        let Some((content, chrome, known)) = content_size(&self.active, self.path.as_deref())
+        else {
+            return Task::none();
+        };
+        if !known && !self.fresh_window {
+            return Task::none();
+        }
+        self.fresh_window = false;
+        let display = window_fit::Display {
+            monitor: self.monitor,
+            scale: self.px_per_unit(),
+        };
+        let size = window_fit::fitted_window(content, display, chrome);
+        let send = self.fit.ask(size, known, now);
+        crate::trace(
+            "window",
+            &format!(
+                "fit {content:?} -> {}x{} ({}{})",
+                size.width,
+                size.height,
+                if known { "final" } else { "stand-in" },
+                if send { "" } else { ", already that size" }
+            ),
+        );
+        if !send {
+            return Task::none();
+        }
+        if !self.resizes_at_runtime {
+            crate::trace("window", "not sent: the window keeps its opening size here");
+            return Task::none();
+        }
+        // `window::resize` takes the backend's logical units, which do not
+        // include the app's own scale.
+        let app_scale = self.core.scale_factor();
+        window::resize(
+            id,
+            cosmic::iced::Size::new(size.width * app_scale, size.height * app_scale),
+        )
     }
 
     /// Off-thread work the freshly chosen viewer needs before it can show
@@ -1511,10 +1968,19 @@ impl App {
         // Headless-safe: window creation failures surface as events, not
         // panics; the service stays up either way.
         if self.dbus_window.is_none() {
-            let (id, spawn) = window::open(dbus_window_settings());
+            self.show_file(&path);
+            self.created = opening_size(
+                &self.active,
+                self.path.as_deref(),
+                self.monitor.map(|monitor| window_fit::memory::Seen {
+                    monitor,
+                    scale: self.px_per_unit(),
+                }),
+            );
+            let (id, spawn) = window::open(dbus_window_settings(self.created));
             self.dbus_window = Some(id);
-            let open = self.activate_path(&path);
             let spawn = spawn.map(|_| cosmic::Action::from(Message::None));
+            let open = self.shown_file_tasks(&path);
             return Task::batch([spawn, open]);
         }
         self.activate_path(&path)
@@ -2481,9 +2947,10 @@ mod tests {
 
     #[test]
     fn dbus_window_settings_mirror_standalone_csd() {
-        let settings = dbus_window_settings();
+        let size = cosmic::iced::Size::new(1024.0, 700.0);
+        let settings = dbus_window_settings(size);
         assert!(!settings.decorations);
-        assert_eq!(settings.size, cosmic::iced::Size::new(480.0, 600.0));
+        assert_eq!(settings.size, size);
         assert_eq!(
             settings.min_size,
             Some(cosmic::iced::Size::new(360.0, 180.0))

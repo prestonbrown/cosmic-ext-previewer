@@ -133,6 +133,15 @@ pub fn source_view<'a, M: 'a>(state: &'a State, dark: bool) -> cosmic::Element<'
         .into()
 }
 
+/// Lines `content` takes on screen `columns` wide: each line, wrapped.
+pub fn screen_lines(content: &str, columns: u32) -> u32 {
+    let columns = columns.max(1) as usize;
+    content
+        .lines()
+        .map(|line| line.chars().count().div_ceil(columns).max(1) as u32)
+        .fold(0u32, u32::saturating_add)
+}
+
 /// Whether the file is longer than what `load` reads.
 pub fn exceeds_read_cap(path: &Path) -> bool {
     path.metadata()

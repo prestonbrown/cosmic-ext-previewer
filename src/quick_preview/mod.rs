@@ -100,16 +100,7 @@ pub fn hold_clipboard() -> Result<(), String> {
 
 /// `COSMIC_EXT_PREVIEWER_TRACE=1`: timestamped quick preview steps on stderr.
 pub fn trace(msg: &str) {
-    use std::sync::OnceLock;
-    static START: OnceLock<std::time::Instant> = OnceLock::new();
-    let start = *START.get_or_init(std::time::Instant::now);
-    if std::env::var_os("COSMIC_EXT_PREVIEWER_TRACE").is_some() {
-        let now = jiff::Zoned::now().strftime("%H:%M:%S%.3f");
-        eprintln!(
-            "[{now} +{:.1}ms] quick_preview: {msg}",
-            start.elapsed().as_secs_f64() * 1000.0
-        );
-    }
+    crate::trace("quick_preview", msg);
 }
 
 #[cfg(test)]

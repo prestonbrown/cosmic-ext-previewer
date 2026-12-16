@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// The private display's screen unless a test asks for another.
+pub const SCREEN: &str = "800x600";
+
 /// A private Xvfb display, torn down on drop.
 pub struct Xvfb {
     child: Child,
@@ -23,6 +26,11 @@ impl Xvfb {
     /// XOpenDisplay fails when it races the harness's own xdpyinfo and
     /// xdotool probes.
     pub fn start() -> Result<Xvfb, String> {
+        Self::start_with_screen(SCREEN)
+    }
+
+    /// `start` with a screen of `screen` (`WIDTHxHEIGHT`).
+    pub fn start_with_screen(screen: &str) -> Result<Xvfb, String> {
         use std::io::BufRead;
         let mut child = Command::new("Xvfb")
             .args([
@@ -33,7 +41,7 @@ impl Xvfb {
                 "tcp",
                 "-screen",
                 "0",
-                "800x600x24",
+                &format!("{screen}x24"),
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -137,7 +145,13 @@ impl Gui {
 
     /// `open` with extra environment variables for the previewer.
     pub fn open_with_env(file: &Path, env: &[(&str, &Path)]) -> Gui {
-        let xvfb = Xvfb::start().unwrap_or_else(|e| panic!("Xvfb is required: {e}"));
+        Self::open_on_screen(file, SCREEN, env)
+    }
+
+    /// `open_with_env` on a screen of `screen` (`WIDTHxHEIGHT`).
+    pub fn open_on_screen(file: &Path, screen: &str, env: &[(&str, &Path)]) -> Gui {
+        let xvfb =
+            Xvfb::start_with_screen(screen).unwrap_or_else(|e| panic!("Xvfb is required: {e}"));
         let stderr = std::env::temp_dir().join(format!(
             "cosmic-ext-previewer-gui-{}-{}.log",
             std::process::id(),
@@ -306,6 +320,50 @@ impl Gui {
             .expect("getconf must be installed");
         let per_sec: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
         Duration::from_secs_f64(ticks as f64 / per_sec as f64)
+    }
+
+    /// The window's size as the X server has it.
+    pub fn geometry(&self) -> (u32, u32) {
+        let out = run(
+            &self.xvfb.display,
+            "xdotool",
+            &["getwindowgeometry", &self.window],
+        );
+        let text = String::from_utf8_lossy(&out.stdout);
+        let size = text
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("Geometry: "))
+            .unwrap_or_else(|| panic!("no geometry in {text:?}"));
+        let (w, h) = size.split_once('x').expect("WxH");
+        (w.parse().unwrap(), h.parse().unwrap())
+    }
+
+    /// Polls the window's size until `ready` accepts it (10 s cap) and
+    /// returns it; for sizes that follow an off-thread load.
+    pub fn wait_for_geometry(&self, what: &str, ready: impl Fn((u32, u32)) -> bool) -> (u32, u32) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let size = self.geometry();
+            if ready(size) {
+                return size;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for {what}; window is {size:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Resizes the window from outside, as a user dragging its edge would.
+    pub fn resize_window(&mut self, width: u32, height: u32) {
+        let (w, h) = (width.to_string(), height.to_string());
+        run(
+            &self.xvfb.display,
+            "xdotool",
+            &["windowsize", "--sync", &self.window, &w, &h],
+        );
+        self.settle();
     }
 
     /// The window's current title.

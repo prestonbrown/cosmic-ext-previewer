@@ -38,6 +38,22 @@ pub mod quick_preview;
 pub mod registry;
 pub mod thumbnail;
 pub mod viewers;
+pub mod window_fit;
+
+/// `COSMIC_EXT_PREVIEWER_TRACE=1`: one timestamped line on stderr, with the
+/// time since the first traced line.
+pub fn trace(area: &str, msg: &str) {
+    use std::sync::OnceLock;
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    let start = *START.get_or_init(std::time::Instant::now);
+    if std::env::var_os("COSMIC_EXT_PREVIEWER_TRACE").is_some() {
+        let now = jiff::Zoned::now().strftime("%H:%M:%S%.3f");
+        eprintln!(
+            "[{now} +{:.1}ms] {area}: {msg}",
+            start.elapsed().as_secs_f64() * 1000.0
+        );
+    }
+}
 
 use cosmic::app::Settings;
 use std::path::PathBuf;
@@ -142,14 +158,32 @@ fn uses_wayland_backend(wayland_display: Option<&str>, wayland_socket: Option<&s
         .is_some_and(|v| !v.is_empty())
 }
 
-/// A transparent main window is only safe on Wayland. On X11 it asks
-/// winit for a depth-32 ARGB visual, and the CPU renderer's softbuffer
-/// backend only accepts depth-24 visuals, so window creation panics.
-fn main_window_transparent() -> bool {
+/// Whether the windows open through winit's Wayland backend.
+pub(crate) fn wayland_session() -> bool {
     uses_wayland_backend(
         std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
         std::env::var("WAYLAND_SOCKET").ok().as_deref(),
     )
+}
+
+/// `~/.cache/cosmic-ext-previewer` (or under `$XDG_CACHE_HOME`).
+pub fn cache_dir() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| std::path::PathBuf::from(h).join(".cache"))
+        })?;
+    Some(base.join("cosmic-ext-previewer"))
+}
+
+/// A transparent main window is only safe on Wayland. On X11 it asks
+/// winit for a depth-32 ARGB visual, and the CPU renderer's softbuffer
+/// backend only accepts depth-24 visuals, so window creation panics.
+fn main_window_transparent() -> bool {
+    wayland_session()
 }
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -188,44 +222,32 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         _ => None,
     };
+    // The file is opened before the window, so the window is created at
+    // the file's size.
+    let (opening, dbus_service, quick_preview) = match args {
+        Args::Standalone(path) => (app::Opening::new(Some(path)), false, false),
+        Args::QuickPreview => (app::Opening::new(quick_preview_path), false, true),
+        // Service mode: no window until the first ShowFile method call.
+        Args::Service => (app::Opening::new(None), true, false),
+        Args::Thumbnail { .. }
+        | Args::InstallShortcut(_)
+        | Args::RemoveShortcut
+        | Args::HoldClipboard
+        | Args::Help => unreachable!("handled before the window settings"),
+    };
     let settings = Settings::default()
         .transparent(main_window_transparent())
-        .size(cosmic::iced::Size::new(480.0, 600.0))
+        .size(opening.size)
         .size_limits(
             cosmic::iced::Limits::NONE
-                .min_width(360.0)
-                .min_height(180.0),
-        );
-    let (settings, flags) = match args {
-        Args::Standalone(path) => (
-            settings,
-            app::Flags {
-                path: Some(path),
-                dbus_service: false,
-                quick_preview: false,
-            },
-        ),
-        Args::Thumbnail { .. } => unreachable!("handled before the window settings"),
-        Args::QuickPreview => (
-            settings,
-            app::Flags {
-                path: quick_preview_path,
-                dbus_service: false,
-                quick_preview: true,
-            },
-        ),
-        Args::InstallShortcut(_) | Args::RemoveShortcut | Args::HoldClipboard | Args::Help => {
-            unreachable!("handled before the window settings")
-        }
-        // Service mode: no window until the first ShowFile method call.
-        Args::Service => (
-            settings.no_main_window(true),
-            app::Flags {
-                path: None,
-                dbus_service: true,
-                quick_preview: false,
-            },
-        ),
+                .min_width(window_fit::MIN_WINDOW.width)
+                .min_height(window_fit::MIN_WINDOW.height),
+        )
+        .no_main_window(dbus_service);
+    let flags = app::Flags {
+        opening,
+        dbus_service,
+        quick_preview,
     };
     cosmic::app::run::<app::App>(settings, flags)?;
     Ok(())

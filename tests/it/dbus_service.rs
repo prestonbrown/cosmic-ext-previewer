@@ -188,3 +188,99 @@ async fn owns_name_and_toggles() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
+
+/// A one-page blank PDF of `w`x`h` points.
+fn write_pdf(path: &std::path::Path, w: u32, h: u32) {
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_string(),
+        format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]>>"),
+    ];
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj{body}endobj\n", i + 1).as_bytes());
+    }
+    let xref_at = out.len();
+    out.extend_from_slice(b"xref\n0 4\n0000000000 65535 f \n");
+    for offset in offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer<</Size 4/Root 1 0 R>>\nstartxref\n{xref_at}\n%%EOF").as_bytes(),
+    );
+    std::fs::write(path, out).unwrap();
+}
+
+/// Runs xdotool on `display`; its stdout.
+fn xdotool(display: &str, args: &[&str]) -> String {
+    let out = Command::new("xdotool")
+        .args(args)
+        .env("DISPLAY", display)
+        .output()
+        .expect("xdotool is required");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The window titled `name` on `display`, once it is mapped: its size and
+/// the share of it that is pure white (a rendered blank page).
+fn window_shown(display: &str, name: &str) -> Option<((u32, u32), f64)> {
+    let found = xdotool(
+        display,
+        &["search", "--onlyvisible", "--name", &format!("^{name}$")],
+    );
+    let id = found.lines().next()?.to_string();
+    let geometry = xdotool(display, &["getwindowgeometry", &id]);
+    let (w, h) = geometry
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Geometry: "))?
+        .split_once('x')?;
+    let out = Command::new("import")
+        .args(["-window", &id, "png:-"])
+        .env("DISPLAY", display)
+        .output()
+        .expect("ImageMagick is required");
+    let img = image::load_from_memory(&out.stdout).ok()?.to_rgba8();
+    let white = img.pixels().filter(|p| p.0 == [255, 255, 255, 255]).count();
+    let share = white as f64 / (img.width() * img.height()) as f64;
+    Some(((w.parse().ok()?, h.parse().ok()?), share))
+}
+
+#[tokio::test]
+async fn the_first_show_file_opens_a_window_shaped_for_the_file_and_loads_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    let bus = required("dbus-daemon", PrivateBus::start());
+    let xvfb = required("Xvfb", Xvfb::start());
+    let session = connection::Builder::address(bus.address.as_str())?
+        .build()
+        .await?;
+    let _child = Service::spawn(&xvfb.display, &bus);
+    for _ in 0..50 {
+        if name_has_owner(&session, BUS_NAME).await? {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("landscape.pdf");
+    write_pdf(&file, 792, 612);
+    let proxy = Proxy::new(&session, BUS_NAME, OBJECT_PATH, INTERFACE_NAME).await?;
+    let uri = format!("file://{}", file.display());
+    proxy.call_method("ShowFile", &(uri.as_str(), "")).await?;
+
+    // The page loads off the UI thread: the window must start that load
+    // and come out landscape, like the page.
+    let mut last = None;
+    for _ in 0..100 {
+        last = window_shown(&xvfb.display, "landscape.pdf");
+        if let Some(((w, h), white)) = last
+            && w > h
+            && white > 0.3
+        {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("no landscape window showing the page: (size, white share) {last:?}");
+}

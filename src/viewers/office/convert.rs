@@ -78,15 +78,7 @@ fn worker_for(soffice: &Path) -> PathBuf {
 
 /// `~/.cache/cosmic-ext-previewer/office` (or under `$XDG_CACHE_HOME`).
 pub fn default_cache_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .filter(|v| !v.is_empty())
-                .map(|h| PathBuf::from(h).join(".cache"))
-        })?;
-    Some(base.join("cosmic-ext-previewer").join("office"))
+    Some(crate::cache_dir()?.join("office"))
 }
 
 /// Kills a running conversion's process group from any thread. The view

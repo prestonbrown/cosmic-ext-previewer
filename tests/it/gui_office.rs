@@ -144,6 +144,21 @@ fn page_left_edge(img: &image::RgbaImage) -> u32 {
         .expect("a page on the middle row")
 }
 
+/// The leftmost dark pixel on a white page, below the header bar and above
+/// the page footer: where the text starts.
+fn ink_left_edge(img: &image::RgbaImage) -> u32 {
+    let (w, h) = img.dimensions();
+    let on_page = |x: u32, y: u32| y > 0 && img.get_pixel(x, y - 1).0 == [255, 255, 255, 255];
+    (0..w)
+        .find(|&x| {
+            (60..h - 40).any(|y| {
+                let p = img.get_pixel(x, y).0;
+                p[0] < 128 && p[1] < 128 && p[2] < 128 && on_page(x, y)
+            })
+        })
+        .expect("text on the page")
+}
+
 #[test]
 fn a_converted_document_opens_as_wide_as_the_window_and_f_shows_the_whole_page() {
     let Some(soffice) = libreoffice() else { return };
@@ -160,8 +175,13 @@ fn a_converted_document_opens_as_wide_as_the_window_and_f_shows_the_whole_page()
     assert!(wide_edge < 16, "fit to width: the page starts at the window's edge, not at x {wide_edge}");
     gui.key("f");
     let whole = gui.capture();
-    let edge = page_left_edge(&whole);
-    assert!(edge > wide_edge + 20, "whole-page fit: the page is narrower, not at x {edge}");
+    // The window is shaped for the width fit's trimmed page, so the whole
+    // page fills it too; its side margins come back, so the text moves in.
+    let (ink_wide, ink_whole) = (ink_left_edge(&wide), ink_left_edge(&whole));
+    assert!(
+        ink_whole > ink_wide + 20,
+        "whole-page fit: the text starts at x {ink_whole}, width fit at x {ink_wide}"
+    );
     gui.key("f");
     assert_eq!(diff_fraction(&wide, &gui.capture()), 0.0, "f again: back to width fit");
 }

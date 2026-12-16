@@ -121,9 +121,13 @@ fn period_and_comma_turn_pages_and_stop_at_the_ends() {
 fn zoom_grows_the_page_past_the_window_and_r_restores_fit() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("zoom.pdf");
-    write_pdf(&file, &[(612, 792)]);
+    // The window takes the first page's shape and keeps it on a page turn,
+    // so the portrait second page leaves room at the sides.
+    write_pdf(&file, &[(792, 612), (612, 792)]);
     let mut gui = Gui::open(&file);
-    let fit = gui.wait_for("the page to render", is_portrait);
+    gui.wait_for("page 1 (landscape)", is_landscape);
+    gui.key("period");
+    let fit = gui.wait_for("page 2 (portrait)", is_portrait);
     assert!(
         page_extent(&fit).0 + 60 < fit.width(),
         "a fitted portrait page leaves room at the sides"

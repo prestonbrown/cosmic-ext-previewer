@@ -337,6 +337,51 @@ pub fn grid<'a, M: 'a>(rows: &[Vec<String>], options: Options) -> cosmic::Elemen
     columns.into()
 }
 
+/// The size `grid` lays `rows` out at, measured with the renderer's fonts:
+/// each column as wide as its widest cell, the columns `space_m` apart, and
+/// one body line per row.
+pub fn grid_extent(rows: &[Vec<String>], options: Options) -> cosmic::iced::Size {
+    use crate::window_fit::measure;
+    use cosmic::iced::Size;
+    use cosmic::iced::widget::text::LineHeight;
+    let spacing = cosmic::theme::spacing();
+    let line = LineHeight::Absolute(measure::BODY_LINE_HEIGHT.into());
+    let header = options.header && !rows.is_empty();
+    let columns = numeric_columns(rows, header).len();
+    let body = &rows[usize::from(header).min(rows.len())..];
+    let measure_column = |cells: Vec<String>| {
+        measure::block(
+            &cells.join("\n"),
+            cosmic::font::default(),
+            measure::BODY_SIZE,
+            line,
+        )
+    };
+    let mut widths = Vec::with_capacity(columns + 1);
+    if options.row_numbers {
+        let first = usize::from(header) + 1;
+        widths.push(measure_column(vec![(first + body.len()).to_string()]).width);
+    }
+    for c in 0..columns {
+        let cells = body
+            .iter()
+            .map(|r| r.get(c).map_or_else(String::new, |cell| clean_cell(cell)))
+            .collect();
+        let mut width = measure_column(cells).width;
+        if header {
+            let title = clean_cell(rows[0].get(c).map_or("", String::as_str));
+            width = width
+                .max(measure::block(&title, cosmic::font::bold(), measure::BODY_SIZE, line).width);
+        }
+        widths.push(width);
+    }
+    let gaps = widths.len().saturating_sub(1) as f32 * f32::from(spacing.space_m);
+    Size::new(
+        widths.iter().sum::<f32>() + gaps,
+        (body.len() + usize::from(header)) as f32 * measure::BODY_LINE_HEIGHT,
+    )
+}
+
 /// The delimited-text table, scrolling both ways when it outgrows the
 /// window, with the "…and N more" lines under it.
 pub fn view<'a, M: 'a>(

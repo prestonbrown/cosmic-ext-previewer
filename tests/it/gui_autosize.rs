@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The window sizes itself to each file, read back from the X server on a
+//! private Xvfb display (see `common::Gui`). Most tests use a 1920x1080
+//! screen, where the cap (90%: 1728x972) leaves room for uncapped sizes.
+
+use crate::common::Gui;
+use std::path::{Path, PathBuf};
+
+const HD: &str = "1920x1080";
+/// The header bar's height: 39 at compact density, 47 at standard; the
+/// tests run under whichever the desktop config says.
+const HEADER: std::ops::RangeInclusive<u32> = 39..=47;
+
+fn write_png(path: &Path, w: u32, h: u32) {
+    let img = image::RgbaImage::from_fn(w, h, |x, y| {
+        image::Rgba([(255 * x / w) as u8, (255 * y / h) as u8, 200, 255])
+    });
+    img.save(path).unwrap();
+}
+
+/// A one-page blank PDF of `w`x`h` points.
+fn write_pdf(path: &Path, w: u32, h: u32) {
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_string(),
+        format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]>>"),
+    ];
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj{body}endobj\n", i + 1).as_bytes());
+    }
+    let xref_at = out.len();
+    out.extend_from_slice(b"xref\n0 4\n0000000000 65535 f \n");
+    for offset in offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer<</Size 4/Root 1 0 R>>\nstartxref\n{xref_at}\n%%EOF").as_bytes(),
+    );
+    std::fs::write(path, out).unwrap();
+}
+
+/// A Rust file of `lines` short lines.
+fn write_source(path: &Path, lines: usize) {
+    let text: String = (0..lines)
+        .map(|i| format!("fn f{i}() -> u32 {{ {i} }}\n"))
+        .collect();
+    std::fs::write(path, text).unwrap();
+}
+
+fn file(dir: &tempfile::TempDir, name: &str) -> PathBuf {
+    dir.path().join(name)
+}
+
+#[test]
+fn a_wide_image_that_fits_opens_at_its_own_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let wide = file(&dir, "wide.png");
+    write_png(&wide, 1600, 400);
+    let gui = Gui::open_on_screen(&wide, HD, &[]);
+    let (w, h) = gui.wait_for_geometry("the window to fit the image", |(w, _)| w == 1600);
+    assert!(
+        HEADER.contains(&(h - 400)),
+        "1600x400 plus the header bar, got {w}x{h}"
+    );
+}
+
+#[test]
+fn a_tall_image_is_held_to_the_screen_height_and_the_minimum_width() {
+    let dir = tempfile::tempdir().unwrap();
+    let tall = file(&dir, "tall.png");
+    write_png(&tall, 300, 1200);
+    let gui = Gui::open_on_screen(&tall, HD, &[]);
+    // 90% of 1080 tall; the shrunk image (about 233 wide) is raised to the
+    // 360 minimum.
+    gui.wait_for_geometry("the window to fit the image", |size| size == (360, 972));
+}
+
+#[test]
+fn a_tiny_image_opens_at_the_minimum_short_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let tiny = file(&dir, "tiny.png");
+    write_png(&tiny, 16, 16);
+    let gui = Gui::open_on_screen(&tiny, HD, &[]);
+    let (w, h) = gui.wait_for_geometry("the window to fit the image", |(w, _)| w == 360);
+    assert!(
+        HEADER.contains(&(h - 360)),
+        "360x360 plus the header bar, got {w}x{h}"
+    );
+}
+
+#[test]
+fn a_huge_image_is_scaled_into_the_cap_with_its_shape_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let huge = file(&dir, "huge.png");
+    write_png(&huge, 4000, 3000);
+    // The default 800x600 screen: the cap is 720x540.
+    let gui = Gui::open(&huge);
+    let (w, h) = gui.wait_for_geometry("the window to reach the cap", |(_, h)| h == 540);
+    assert!(w <= 720, "{w}x{h} is wider than the cap");
+    let shapes: Vec<f32> = HEADER.map(|hb| w as f32 / (h - hb) as f32).collect();
+    assert!(
+        shapes.iter().any(|s| (s - 4.0 / 3.0).abs() < 0.01),
+        "the picture area keeps 4:3, got {w}x{h}"
+    );
+}
+
+#[test]
+fn a_pdf_opens_most_of_the_screen_tall_and_page_shaped() {
+    let dir = tempfile::tempdir().unwrap();
+    let pdf = file(&dir, "letter.pdf");
+    write_pdf(&pdf, 612, 792);
+    let gui = Gui::open_on_screen(&pdf, HD, &[]);
+    // 85% of 1080; the page area under the header and above the footer is
+    // letter-shaped (8.5:11).
+    let (w, h) = gui.wait_for_geometry("the page-shaped window", |(w, h)| h == 918 && w < 800);
+    assert!(
+        (600..720).contains(&w),
+        "letter width for a 918-tall window, got {w}x{h}"
+    );
+}
+
+#[test]
+fn a_long_source_file_is_a_hundred_columns_wide_and_three_quarters_tall() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = file(&dir, "long.rs");
+    write_source(&long, 400);
+    let gui = Gui::open_on_screen(&long, HD, &[]);
+    let (w, h) = gui.wait_for_geometry("the text window", |(_, h)| h == 810);
+    // 100 columns of a 14 px monospace font (7.5 to 9 px each) plus padding.
+    assert!((750..=950).contains(&w), "100 columns wide, got {w}x{h}");
+}
+
+#[test]
+fn a_short_text_file_is_as_wide_but_only_as_tall_as_its_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = file(&dir, "long.rs");
+    let short = file(&dir, "short.rs");
+    write_source(&long, 400);
+    write_source(&short, 3);
+    let long_size = Gui::open_on_screen(&long, HD, &[])
+        .wait_for_geometry("the long file's window", |(_, h)| h == 810);
+    let gui = Gui::open_on_screen(&short, HD, &[]);
+    let (w, h) = gui.wait_for_geometry("the short file's window", |(w, _)| w == long_size.0);
+    assert_eq!(
+        h, 240,
+        "three lines get the minimum text height, got {w}x{h}"
+    );
+}
+
+#[test]
+fn down_from_a_wide_image_to_a_tall_one_changes_the_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 1600, 400);
+    write_png(&file(&dir, "b.png"), 300, 1200);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    let (w, h) = gui.wait_for_geometry("the wide window", |(w, _)| w == 1600);
+    assert!(w > h);
+    gui.key("Down");
+    gui.wait_for_geometry("the tall window", |size| size == (360, 972));
+    gui.key("Up");
+    gui.wait_for_geometry("the wide window again", |(w, _)| w == 1600);
+}
+
+#[test]
+fn a_user_resize_stands_and_the_next_file_is_sized_again() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 1600, 400);
+    write_png(&file(&dir, "b.png"), 300, 1200);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    gui.wait_for_geometry("the wide window", |(w, _)| w == 1600);
+    gui.resize_window(900, 700);
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    assert_eq!(gui.geometry(), (900, 700), "the user's size stands");
+    gui.key("Down");
+    gui.wait_for_geometry("the next file's own size", |size| size == (360, 972));
+}

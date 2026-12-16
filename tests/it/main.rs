@@ -10,6 +10,7 @@ mod common;
 
 mod dbus_service;
 mod gui_archive;
+mod gui_autosize;
 mod gui_font;
 mod gui_image;
 mod gui_mesh;
