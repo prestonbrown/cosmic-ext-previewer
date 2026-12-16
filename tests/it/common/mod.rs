@@ -351,6 +351,41 @@ impl Gui {
         (w.parse().unwrap(), h.parse().unwrap())
     }
 
+    /// The window's position on the screen, from xdotool.
+    pub fn position(&self) -> (i32, i32) {
+        let out = run(
+            &self.xvfb.display,
+            "xdotool",
+            &["getwindowgeometry", &self.window],
+        );
+        let text = String::from_utf8_lossy(&out.stdout);
+        let at = text
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("Position: "))
+            .unwrap_or_else(|| panic!("no position in {text:?}"));
+        let at = at.split_whitespace().next().expect("X,Y");
+        let (x, y) = at.split_once(',').expect("X,Y");
+        (x.parse().unwrap(), y.parse().unwrap())
+    }
+
+    /// The window's centre on the screen.
+    pub fn centre(&self) -> (i32, i32) {
+        let (x, y) = self.position();
+        let (w, h) = self.geometry();
+        (x + w as i32 / 2, y + h as i32 / 2)
+    }
+
+    /// Moves the window from outside, as a user dragging it would.
+    pub fn move_window(&mut self, x: i32, y: i32) {
+        let (x, y) = (x.to_string(), y.to_string());
+        run(
+            &self.xvfb.display,
+            "xdotool",
+            &["windowmove", "--sync", &self.window, &x, &y],
+        );
+        self.settle();
+    }
+
     /// Polls the window's size until `ready` accepts it (10 s cap) and
     /// returns it; for sizes that follow an off-thread load.
     pub fn wait_for_geometry(&self, what: &str, ready: impl Fn((u32, u32)) -> bool) -> (u32, u32) {

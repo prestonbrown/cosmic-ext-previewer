@@ -139,6 +139,7 @@ opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
 - A user resize holds until the next file.
 - A compositor that answers a request with a size of its own (a tile, a snapped half) owns the size for the rest of that file. After two files in a row it owns the window, and the app stops asking until the next window.
 - A size trimmed to fit the screen (the request's, or a new window's) is the app's, not an override. On Wayland the vendored winit trims requests to the screen's free area itself.
+- On X11 the window grows and shrinks about its centre and stays on its monitor (the vendored `iced_winit`). Wayland gives a client no way to place its window, so there it resizes from its top-left corner, where the compositor put it.
 - On Wayland, resizing at run time needs the vendored `iced_winit` and `winit-wayland` (see their `README.md`): cosmic-comp marks floating windows tiled (`clip_floating_windows`), which stock winit treats as a reason to ignore size requests. The patched winit still refuses while the layout sizes the window, which it reads from changes in the configured size.
 - On Wayland the monitor and scale are kept in `~/.cache/cosmic-ext-previewer/display`, so the first window opens at its file's size instead of resizing in view. Until the backend reports the window's monitor the app keeps asking; a different monitor or scale resizes the file and rewrites the file.
 - The monitor size ignores output rotation: winit reports the panel's native mode, with no transform.

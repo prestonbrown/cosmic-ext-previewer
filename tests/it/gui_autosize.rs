@@ -196,6 +196,58 @@ fn stepping_from_a_large_file_to_small_ones_shrinks_the_window_each_time() {
     );
 }
 
+/// Whether two points are within a few pixels (odd sizes halve unevenly).
+fn near(a: (i32, i32), b: (i32, i32)) -> bool {
+    (a.0 - b.0).abs() <= 2 && (a.1 - b.1).abs() <= 2
+}
+
+#[test]
+fn the_window_grows_and_shrinks_about_its_centre() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 400, 200);
+    write_png(&file(&dir, "b.png"), 1000, 600);
+    write_png(&file(&dir, "c.png"), 16, 16);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    gui.wait_for_geometry("the first image", |(w, _)| w == 400);
+    gui.move_window(700, 400);
+    let centre = gui.centre();
+    gui.key("Down");
+    gui.wait_for_geometry("the larger image", |(w, _)| w == 1000);
+    gui.settle();
+    assert!(
+        near(gui.centre(), centre),
+        "grown about {centre:?}, now {:?}",
+        gui.centre()
+    );
+    gui.key("Down");
+    gui.wait_for_geometry("the minimum window", |size| size == (360, 180));
+    gui.settle();
+    assert!(
+        near(gui.centre(), centre),
+        "shrunk about {centre:?}, now {:?}",
+        gui.centre()
+    );
+}
+
+#[test]
+fn a_window_near_the_screens_corner_grows_onto_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 16, 16);
+    write_png(&file(&dir, "b.png"), 1000, 600);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    gui.wait_for_geometry("the minimum window", |size| size == (360, 180));
+    gui.move_window(1500, 850);
+    gui.key("Down");
+    let (w, h) = gui.wait_for_geometry("the larger image", |(w, _)| w == 1000);
+    gui.settle();
+    let (x, y) = gui.position();
+    assert_eq!(
+        (x + w as i32, y + h as i32),
+        (1920, 1080),
+        "pushed against the bottom-right corner, at {x},{y} {w}x{h}"
+    );
+}
+
 #[test]
 fn a_user_resize_stands_and_the_next_file_is_sized_again() {
     let dir = tempfile::tempdir().unwrap();

@@ -19,6 +19,7 @@
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod centre;
 #[path = "application/drag_resize.rs"]
 mod drag_resize;
 
@@ -2199,6 +2200,7 @@ where
                     // The backend's own size, not iced's: iced lags it while
                     // an earlier resize event is still queued.
                     let before = window.raw.surface_size();
+                    let outer = window.raw.outer_size();
                     let applied = window.raw.request_surface_size(
                         winit::dpi::LogicalSize {
                             width: size.width,
@@ -2220,6 +2222,39 @@ where
                                 WindowEvent::SurfaceResized(applied),
                             ))
                             .expect("Send resize event");
+                    }
+                    // A backend that lets the client place its window (X11:
+                    // Wayland has no position) moves it so that it grows
+                    // and shrinks about its centre, on its monitor.
+                    if applied.is_none()
+                        && let Ok(position) = window.raw.outer_position()
+                        && let Some(monitor) = window.raw.current_monitor()
+                        && let Some(monitor_at) = monitor.position()
+                        && let Some(mode) = monitor.current_video_mode()
+                    {
+                        let frame = PhysicalSize::new(
+                            outer.width.saturating_sub(before.width),
+                            outer.height.saturating_sub(before.height),
+                        );
+                        let wanted: PhysicalSize<u32> = winit::dpi::LogicalSize {
+                            width: size.width,
+                            height: size.height,
+                        }
+                        .to_physical(window.raw.scale_factor());
+                        let new_outer = PhysicalSize::new(
+                            wanted.width + frame.width,
+                            wanted.height + frame.height,
+                        );
+                        window.raw.set_outer_position(
+                            centre::kept_centred(
+                                position,
+                                outer,
+                                new_outer,
+                                monitor_at,
+                                mode.size(),
+                            )
+                            .into(),
+                        );
                     }
                 }
             }
