@@ -18,6 +18,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | aligned-vec | 0.6.4 | MIT | [f3d5a6ab65e6](#text-f3d5a6ab65e6) |
 | alloc-no-stdlib | 2.0.4 | BSD-3-Clause | [6c91ec82929f](#text-6c91ec82929f) |
 | alloc-stdlib | 0.2.4 | BSD-3-Clause | - |
+| allocator-api2 | 0.2.22 | MIT OR Apache-2.0 | [85ad950cce87](#text-85ad950cce87), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | almost | 0.2.0 | CC0-1.0 | [6d489af62926](#text-6d489af62926) |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | [85ad950cce87](#text-85ad950cce87), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | apply | 0.3.0 | see license text | [79d0fc447160](#text-79d0fc447160) |
@@ -28,6 +29,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [92c666480f81](#text-92c666480f81) |
 | as-raw-xcb-connection | 1.0.1 | MIT OR Apache-2.0 | [283ea6cc2997](#text-283ea6cc2997), [5de94d6e6075](#text-5de94d6e6075) |
 | as-slice | 0.2.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [42926e590380](#text-42926e590380) |
+| ash | 0.38.0+1.3.281 | MIT OR Apache-2.0 | [d1c73a99eb11](#text-d1c73a99eb11), [14bcf8625560](#text-14bcf8625560) |
 | async-broadcast | 0.7.2 | MIT OR Apache-2.0 | [a7c537a25fc8](#text-a7c537a25fc8), [48d36a6709db](#text-48d36a6709db) |
 | async-channel | 2.5.0 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | async-executor | 1.14.0 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -80,6 +82,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | clipboard_wayland | 0.2.2 | Apache-2.0 | [6dc0e068dcf3](#text-6dc0e068dcf3) |
 | clipboard_x11 | 0.4.2 | MIT | [9f16e40166be](#text-9f16e40166be) |
 | codepage | 0.1.3 | Apache-2.0 OR MIT | [283ea6cc2997](#text-283ea6cc2997), [7dc2f6402447](#text-7dc2f6402447) |
+| codespan-reporting | 0.12.0 | Apache-2.0 | [283ea6cc2997](#text-283ea6cc2997) |
 | color_quant | 1.1.0 | MIT | [a24abca538cd](#text-a24abca538cd) |
 | concurrent-queue | 2.5.0 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | configparser | 3.2.0 | MIT OR LGPL-3.0-or-later | [6acdf0497d9d](#text-6acdf0497d9d), [11b95198c88c](#text-11b95198c88c) |
@@ -87,9 +90,11 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | [85ad950cce87](#text-85ad950cce87), [6d489af62926](#text-6d489af62926), [ee3c852dd133](#text-ee3c852dd133) |
 | core_detect | 1.0.0 | MIT/Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [57895cdbc8fe](#text-57895cdbc8fe) |
 | core_maths | 0.1.1 | MIT | [9ebf8c4cc0b7](#text-9ebf8c4cc0b7) |
+| cosmic-client-toolkit | 0.2.0 | GPL-3.0-only | - |
 | cosmic-config | 1.0.0 | see license text | [4b89d4518bd1](#text-4b89d4518bd1) |
 | cosmic-config-derive | 1.0.0 | see license text | [4b89d4518bd1](#text-4b89d4518bd1) |
 | cosmic-freedesktop-icons | 0.4.0 | MIT | [c712d144d41e](#text-c712d144d41e) |
+| cosmic-protocols | 0.2.0 | GPL-3.0-only | - |
 | cosmic-protocols | 0.2.0 | MIT | - |
 | cosmic-settings-daemon | 0.1.0 | see license text | [7114813d37af](#text-7114813d37af) |
 | cosmic-text | 0.19.0 | MIT OR Apache-2.0 | [e07c56fea52c](#text-e07c56fea52c), [1c8b217734ab](#text-1c8b217734ab) |
@@ -99,6 +104,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | crossbeam-deque | 0.8.7 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [5a7d13c6710c](#text-5a7d13c6710c) |
 | crossbeam-epoch | 0.9.20 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [5a7d13c6710c](#text-5a7d13c6710c) |
 | crossbeam-utils | 0.8.22 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [5a7d13c6710c](#text-5a7d13c6710c) |
+| cryoglyph | 0.1.0 | MIT OR Apache-2.0 OR Zlib | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a), [5ae1feeaf0ff](#text-5ae1feeaf0ff) |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 | [e8541ea93f02](#text-e8541ea93f02), [dec912e37f88](#text-dec912e37f88) |
 | css-color | 0.2.8 | MIT OR Apache-2.0 | [9bf84ebbab66](#text-9bf84ebbab66), [d286be0b0a1b](#text-d286be0b0a1b) |
 | csscolorparser | 0.8.3 | MIT OR Apache-2.0 | [66e7130a74bf](#text-66e7130a74bf), [f220c5235e0f](#text-f220c5235e0f) |
@@ -120,6 +126,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | displaydoc | 0.2.7 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | dlib | 0.5.3 | MIT | [10e5daea68c3](#text-10e5daea68c3) |
 | dnd | 0.1.0 | see license text | [87e4bdcaaca3](#text-87e4bdcaaca3) |
+| document-features | 0.2.12 | MIT OR Apache-2.0 | [c274f80372d9](#text-c274f80372d9), [431b0387e5da](#text-431b0387e5da) |
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 | [7e1b38c60796](#text-7e1b38c60796), [32979a7dea17](#text-32979a7dea17) |
 | dpi | 0.1.2 | Apache-2.0 AND MIT | [6dc0e068dcf3](#text-6dc0e068dcf3), [e07664cb9e31](#text-e07664cb9e31) |
 | drm | 0.11.1 | MIT | [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -136,6 +143,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | equator-macro | 0.4.2 | MIT | [fcda9ee8d6c9](#text-fcda9ee8d6c9) |
 | equivalent | 1.0.2 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [4428cd87371a](#text-4428cd87371a) |
 | errno | 0.3.14 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [7f91c2a4eddb](#text-7f91c2a4eddb) |
+| etagere | 0.2.15 | MIT/Apache-2.0 | [ce664ff0221e](#text-ce664ff0221e), [f4a78942160e](#text-f4a78942160e) |
 | euclid | 0.22.14 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [3bfacc197ff2](#text-3bfacc197ff2) |
 | event-listener | 5.4.2 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | event-listener-strategy | 0.5.4 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -155,6 +163,8 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | fluent-langneg | 0.13.1 | Apache-2.0 OR MIT | - |
 | fluent-syntax | 0.12.0 | Apache-2.0 OR MIT | [b362263cd5ea](#text-b362263cd5ea), [3abbb1018df5](#text-3abbb1018df5) |
 | fnv | 1.0.7 | Apache-2.0 / MIT | [954f335b8baf](#text-954f335b8baf), [c48b7333c00b](#text-c48b7333c00b) |
+| foldhash | 0.1.5 | Zlib | [b1181a40b2a7](#text-b1181a40b2a7) |
+| foldhash | 0.2.0 | Zlib | [b1181a40b2a7](#text-b1181a40b2a7) |
 | font-types | 0.11.3 | MIT OR Apache-2.0 | [bfa7ed27d2b0](#text-bfa7ed27d2b0), [163aebd02543](#text-163aebd02543) |
 | font-types | 0.12.3 | MIT OR Apache-2.0 | [af2a770a058a](#text-af2a770a058a), [f03893164caa](#text-f03893164caa) |
 | fontconfig-parser | 0.5.8 | MIT | [d8760bc3517a](#text-d8760bc3517a) |
@@ -182,10 +192,14 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | glib | 0.20.12 | MIT | [21a2121221d2](#text-21a2121221d2) |
 | glib-macros | 0.20.12 | MIT | [21a2121221d2](#text-21a2121221d2) |
 | glib-sys | 0.20.10 | MIT | [21a2121221d2](#text-21a2121221d2) |
+| glow | 0.16.0 | MIT OR Apache-2.0 OR Zlib | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a), [5ae1feeaf0ff](#text-5ae1feeaf0ff) |
 | gltf | 1.4.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [098bafaa5f5d](#text-098bafaa5f5d) |
 | gltf-derive | 1.4.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [7bb56d0eb829](#text-7bb56d0eb829) |
 | gltf-json | 1.4.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [098bafaa5f5d](#text-098bafaa5f5d) |
 | gobject-sys | 0.20.10 | MIT | [21a2121221d2](#text-21a2121221d2) |
+| gpu-allocator | 0.28.0 | MIT OR Apache-2.0 | [a89aa2b64528](#text-a89aa2b64528), [ad41be6cc653](#text-ad41be6cc653) |
+| gpu-descriptor | 0.3.2 | MIT OR Apache-2.0 | - |
+| gpu-descriptor-types | 0.2.0 | MIT OR Apache-2.0 | - |
 | grid | 1.0.1 | MIT | [c1c40cec3387](#text-c1c40cec3387) |
 | gstreamer | 0.23.7 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | gstreamer-app | 0.23.5 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -195,13 +209,17 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | gstreamer-sys | 0.23.6 | MIT | [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | gstreamer-video | 0.23.6 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | gstreamer-video-sys | 0.23.6 | MIT | [30fefc3a7d6a](#text-30fefc3a7d6a) |
+| guillotiere | 0.6.2 | MIT/Apache-2.0 | [17b3cce94720](#text-17b3cce94720) |
 | half | 2.7.1 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [1847e0e06981](#text-1847e0e06981) |
 | harfrust | 0.5.2 | MIT | - |
+| hashbrown | 0.15.5 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [ae9791f02f2b](#text-ae9791f02f2b) |
+| hashbrown | 0.16.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [ae9791f02f2b](#text-ae9791f02f2b) |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [ae9791f02f2b](#text-ae9791f02f2b) |
 | heck | 0.4.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [033a9383ff21](#text-033a9383ff21) |
 | heck | 0.5.0 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [033a9383ff21](#text-033a9383ff21) |
 | hex | 0.4.3 | MIT OR Apache-2.0 | [6dc0e068dcf3](#text-6dc0e068dcf3), [9dde4a6ad496](#text-9dde4a6ad496) |
 | hex_color | 3.0.0 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
+| hexf-parse | 0.2.1 | CC0-1.0 | - |
 | hybrid-array | 0.4.14 | MIT OR Apache-2.0 | [e8541ea93f02](#text-e8541ea93f02), [a1aa15c3898d](#text-a1aa15c3898d) |
 | i18n-config | 0.4.8 | MIT | [a1d2bd096327](#text-a1d2bd096327) |
 | i18n-embed | 0.16.0 | MIT | [a1d2bd096327](#text-a1d2bd096327) |
@@ -218,6 +236,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | iced_renderer | 0.14.0 | MIT | [b02a8907c034](#text-b02a8907c034) |
 | iced_runtime | 0.14.0 | MIT | [b02a8907c034](#text-b02a8907c034) |
 | iced_tiny_skia | 0.14.0 | MIT | [b02a8907c034](#text-b02a8907c034) |
+| iced_wgpu | 0.14.0 | MIT | [b02a8907c034](#text-b02a8907c034) |
 | iced_widget | 0.14.2 | MIT | [b02a8907c034](#text-b02a8907c034) |
 | iced_winit | 0.14.0 | MIT | [b02a8907c034](#text-b02a8907c034) |
 | icu_collections | 2.3.0 | Unicode-3.0 | [cde87abe221f](#text-cde87abe221f) |
@@ -259,6 +278,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | jxl-vardct | 0.11.1 | MIT OR Apache-2.0 | [85ad950cce87](#text-85ad950cce87), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | kamadak-exif | 0.6.1 | BSD-2-Clause | [933c358b539d](#text-933c358b539d) |
 | keyboard-types | 0.8.3 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [31dbbab009f1](#text-31dbbab009f1) |
+| khronos-egl | 6.0.0 | MIT/Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | kurbo | 0.10.4 | MIT OR Apache-2.0 | [283ea6cc2997](#text-283ea6cc2997), [0e297345cbd9](#text-0e297345cbd9) |
 | kurbo | 0.11.3 | Apache-2.0 OR MIT | [283ea6cc2997](#text-283ea6cc2997), [0e297345cbd9](#text-0e297345cbd9) |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -277,9 +297,11 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | linux-raw-sys | 0.4.15 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [2f213ec6b135](#text-2f213ec6b135), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | linux-raw-sys | 0.6.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [2f213ec6b135](#text-2f213ec6b135), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | litemap | 0.8.3 | Unicode-3.0 | [cde87abe221f](#text-cde87abe221f) |
+| litrs | 1.0.0 | MIT OR Apache-2.0 | [85ad950cce87](#text-85ad950cce87), [da6604db16c0](#text-da6604db16c0) |
 | lock_api | 0.4.14 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [8d1f81ea4e87](#text-8d1f81ea4e87) |
 | log | 0.4.35 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [14435fbcd271](#text-14435fbcd271) |
 | loop9 | 0.1.5 | MIT | [e8b343631bd8](#text-e8b343631bd8) |
+| lru | 0.16.4 | MIT | [061dc50af2cd](#text-061dc50af2cd) |
 | lyon_geom | 1.0.19 | MIT OR Apache-2.0 | - |
 | lyon_path | 1.0.19 | MIT OR Apache-2.0 | - |
 | lzma-rust2 | 0.15.8 | Apache-2.0 | [283ea6cc2997](#text-283ea6cc2997) |
@@ -287,6 +309,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | maybe-owned | 0.3.4 | MIT OR Apache-2.0 | [16233b557b61](#text-16233b557b61), [ace289579c42](#text-ace289579c42) |
 | maybe-rayon | 0.1.1 | MIT | [0492c8a4e61d](#text-0492c8a4e61d) |
 | memchr | 2.8.3 | Unlicense OR MIT | [65314a6c9668](#text-65314a6c9668), [154c1af2b38e](#text-154c1af2b38e), [ca2abdf69588](#text-ca2abdf69588) |
+| memmap2 | 0.8.0 | MIT OR Apache-2.0 | [b733dbc79d3d](#text-b733dbc79d3d), [c18ee669bac9](#text-c18ee669bac9) |
 | memmap2 | 0.9.11 | MIT OR Apache-2.0 | [b733dbc79d3d](#text-b733dbc79d3d), [c18ee669bac9](#text-c18ee669bac9) |
 | mime | 0.1.0 | see license text | [87e4bdcaaca3](#text-87e4bdcaaca3) |
 | mime | 0.3.17 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [a302dc760d97](#text-a302dc760d97) |
@@ -298,6 +321,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | muldiv | 1.0.1 | MIT | [c6f57306e031](#text-c6f57306e031) |
 | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT | [283ea6cc2997](#text-283ea6cc2997), [7dc2f6402447](#text-7dc2f6402447) |
 | mutate_once | 0.1.2 | BSD-2-Clause | [ac8a998b4ec5](#text-ac8a998b4ec5) |
+| naga | 28.0.0 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [359c5310b394](#text-359c5310b394) |
 | new_debug_unreachable | 1.0.6 | MIT | [42d8a095dbff](#text-42d8a095dbff) |
 | no_std_io2 | 0.9.4 | Apache-2.0 OR MIT | [6dc0e068dcf3](#text-6dc0e068dcf3), [8b36c5b71ae0](#text-8b36c5b71ae0) |
 | nom | 8.0.0 | MIT | [e9f8a16f9ed6](#text-e9f8a16f9ed6) |
@@ -315,6 +339,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | option-ext | 0.2.0 | MPL-2.0 | [fb72181dd024](#text-fb72181dd024) |
 | option-operations | 0.5.0 | MIT/Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
+| ordered-float | 5.5.1 | MIT | [42d8a095dbff](#text-42d8a095dbff) |
 | ordered-stream | 0.2.0 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | ouroboros | 0.18.5 | MIT OR Apache-2.0 | [e0c03e86fd40](#text-e0c03e86fd40), [8bc96fbaed0a](#text-8bc96fbaed0a) |
 | ouroboros_macro | 0.18.5 | MIT OR Apache-2.0 | [e0c03e86fd40](#text-e0c03e86fd40), [8bc96fbaed0a](#text-8bc96fbaed0a) |
@@ -343,6 +368,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | polling | 3.11.0 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | potential_utf | 0.1.6 | Unicode-3.0 | [cde87abe221f](#text-cde87abe221f) |
 | powerfmt | 0.2.1 | MIT OR Apache-2.0 | [4b05c4b43039](#text-4b05c4b43039), [6e972f314e81](#text-6e972f314e81) |
+| presser | 0.3.1 | MIT OR Apache-2.0 | [7e1b38c60796](#text-7e1b38c60796), [6d182023b788](#text-6d182023b788) |
 | proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 | [1bc86297d032](#text-1bc86297d032), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | proc-macro-error-attr3 | 3.1.0 | MIT OR Apache-2.0 | [2bbedf556bfd](#text-2bbedf556bfd), [c7495b7b3a52](#text-c7495b7b3a52) |
 | proc-macro-error3 | 3.1.0 | MIT OR Apache-2.0 | [fbd4b828865b](#text-fbd4b828865b), [9414fbd5a01d](#text-9414fbd5a01d) |
@@ -372,6 +398,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | reborrow | 0.5.5 | MIT | [f3d5a6ab65e6](#text-f3d5a6ab65e6) |
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [14435fbcd271](#text-14435fbcd271) |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [14435fbcd271](#text-14435fbcd271) |
+| renderdoc-sys | 1.1.0 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [1d0205011bca](#text-1d0205011bca) |
 | resvg | 0.45.1 | Apache-2.0 OR MIT | [4bf96504d6e8](#text-4bf96504d6e8), [bf23df5f4fa1](#text-bf23df5f4fa1) |
 | rgb | 0.8.53 | MIT | [c7d50fa44b04](#text-c7d50fa44b04) |
 | ron | 0.12.2 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [06b501ad24d0](#text-06b501ad24d0) |
@@ -380,6 +407,7 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | rust-embed | 8.12.0 | MIT | [351ed35020f7](#text-351ed35020f7) |
 | rust-embed-impl | 8.12.0 | MIT | [351ed35020f7](#text-351ed35020f7) |
 | rust-embed-utils | 8.12.0 | MIT | [351ed35020f7](#text-351ed35020f7) |
+| rustc-hash | 1.1.0 | Apache-2.0/MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | [85ad950cce87](#text-85ad950cce87), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | rustix | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [2f213ec6b135](#text-2f213ec6b135), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | rustix | 1.1.4 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [2f213ec6b135](#text-2f213ec6b135), [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -415,10 +443,12 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | smol_str | 0.3.6 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | socket2 | 0.6.5 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [84e1bbfebd74](#text-84e1bbfebd74) |
 | softbuffer | 0.4.1 | MIT OR Apache-2.0 | [1fc3bc7f4a1b](#text-1fc3bc7f4a1b), [f8babf2965a4](#text-f8babf2965a4) |
+| spirv | 0.3.0+sdk-1.3.268.0 | Apache-2.0 | - |
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [5e05b024f653](#text-5e05b024f653) |
 | static_assertions | 1.1.0 | MIT OR Apache-2.0 | [283ea6cc2997](#text-283ea6cc2997), [95a6a71a30f3](#text-95a6a71a30f3) |
 | strict-num | 0.1.1 | MIT | [d6629d8c4e7d](#text-d6629d8c4e7d) |
 | strsim | 0.11.1 | MIT | [8fd8980cab89](#text-8fd8980cab89) |
+| svg_fmt | 0.4.5 | MIT/Apache-2.0 | - |
 | svgtypes | 0.15.3 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [0b3a181cccee](#text-0b3a181cccee) |
 | swash | 0.2.10 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [122dadfc2eb4](#text-122dadfc2eb4) |
 | syn | 2.0.119 | MIT OR Apache-2.0 | [85ad950cce87](#text-85ad950cce87), [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -492,9 +522,15 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | wayland-protocols-plasma | 0.3.12 | MIT | [b5c6626f6831](#text-b5c6626f6831) |
 | wayland-protocols-wlr | 0.3.12 | MIT | [b5c6626f6831](#text-b5c6626f6831) |
 | wayland-scanner | 0.31.11 | MIT | [b5c6626f6831](#text-b5c6626f6831) |
+| wayland-server | 0.31.14 | MIT | [b5c6626f6831](#text-b5c6626f6831) |
 | wayland-sys | 0.31.11 | MIT | [b5c6626f6831](#text-b5c6626f6831) |
 | web-time | 1.1.0 | MIT OR Apache-2.0 | [b7bb0c98ad20](#text-b7bb0c98ad20), [32ae0b6c9e4c](#text-32ae0b6c9e4c) |
 | weezl | 0.1.12 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [603c83c4c200](#text-603c83c4c200) |
+| wgpu | 28.0.0 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [359c5310b394](#text-359c5310b394) |
+| wgpu-core | 28.0.1 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [359c5310b394](#text-359c5310b394) |
+| wgpu-core-deps-windows-linux-android | 28.0.0 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [359c5310b394](#text-359c5310b394) |
+| wgpu-hal | 28.0.1 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [359c5310b394](#text-359c5310b394) |
+| wgpu-types | 28.0.0 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [359c5310b394](#text-359c5310b394) |
 | window_clipboard | 0.4.1 | MIT | [87e4bdcaaca3](#text-87e4bdcaaca3) |
 | winit | 0.31.0-beta.2 | Apache-2.0 | [6dc0e068dcf3](#text-6dc0e068dcf3) |
 | winit-common | 0.31.0-beta.2 | Apache-2.0 | [6dc0e068dcf3](#text-6dc0e068dcf3) |
@@ -509,6 +545,8 @@ the default Linux build plus the `step-occt` feature. Components that are not Ru
 | x11rb-protocol | 0.13.2 | MIT OR Apache-2.0 | [283ea6cc2997](#text-283ea6cc2997), [a0b5ebe9ffb2](#text-a0b5ebe9ffb2) |
 | xcursor | 0.3.11 | MIT | [a946b53db313](#text-a946b53db313) |
 | xdg | 3.0.0 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [14435fbcd271](#text-14435fbcd271) |
+| xkbcommon | 0.7.0 | MIT | [9fc7dc87fb29](#text-9fc7dc87fb29) |
+| xkbcommon | 0.8.0 | MIT | [9fc7dc87fb29](#text-9fc7dc87fb29) |
 | xkbcommon-dl | 0.4.2 | MIT | [bddfa77a3498](#text-bddfa77a3498) |
 | xkeysym | 0.2.1 | MIT OR Apache-2.0 OR Zlib | [25b0aac9b4bf](#text-25b0aac9b4bf), [cfbf6a2ee585](#text-cfbf6a2ee585), [92cae7c2e9ac](#text-92cae7c2e9ac) |
 | xmlwriter | 0.1.0 | MIT | [772abf07e583](#text-772abf07e583) |
@@ -634,6 +672,35 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+<a id="text-061dc50af2cd"></a>
+### Text 061dc50af2cd
+
+Used by: lru 0.16.4
+
+```text
+MIT License
+
+Copyright (c) 2016 Jerome Froelich
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 <a id="text-06b501ad24d0"></a>
@@ -1857,6 +1924,39 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+<a id="text-14bcf8625560"></a>
+### Text 14bcf8625560
+
+Used by: ash 0.38.0+1.3.281
+
+```text
+Copyright (c) 2016 ASH
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 <a id="text-153e780a0397"></a>
 ### Text 153e780a0397
 
@@ -2178,6 +2278,35 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-17b3cce94720"></a>
+### Text 17b3cce94720
+
+Used by: guillotiere 0.6.2
+
+```text
+MIT License
+
+Copyright (c) 2019 Nicolas Silva
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 <a id="text-1847e0e06981"></a>
@@ -3030,6 +3159,39 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+<a id="text-1d0205011bca"></a>
+### Text 1d0205011bca
+
+Used by: renderdoc-sys 1.1.0
+
+```text
+Copyright (c) 2022 Eyal Kalderon
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 <a id="text-1f6efa554fb0"></a>
@@ -4124,7 +4286,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <a id="text-283ea6cc2997"></a>
 ### Text 283ea6cc2997
 
-Used by: approx 0.5.1, as-raw-xcb-connection 1.0.1, atomic_refcell 0.1.14, codepage 0.1.3, encoding_rs 0.8.44, imgref 1.12.2, kurbo 0.10.4, kurbo 0.11.3, lzma-rust2 0.15.8, lzma-rust2 0.16.5, multiversion_no_op 1.0.0, self_cell 1.3.0, sevenz-rust2 0.19.4, static_assertions 1.1.0, sys-locale 0.3.2, tinyvec 1.12.0, tridi-step 3.2.0, unicode-linebreak 0.1.5, utf8_iter 1.0.4, x11rb 0.13.2, x11rb-protocol 0.13.2, zeroize 1.9.2, zeroize_derive 1.5.0, zune-core 0.5.3, zune-jpeg 0.5.15
+Used by: approx 0.5.1, as-raw-xcb-connection 1.0.1, atomic_refcell 0.1.14, codepage 0.1.3, codespan-reporting 0.12.0, encoding_rs 0.8.44, imgref 1.12.2, kurbo 0.10.4, kurbo 0.11.3, lzma-rust2 0.15.8, lzma-rust2 0.16.5, multiversion_no_op 1.0.0, self_cell 1.3.0, sevenz-rust2 0.19.4, static_assertions 1.1.0, sys-locale 0.3.2, tinyvec 1.12.0, tridi-step 3.2.0, unicode-linebreak 0.1.5, utf8_iter 1.0.4, x11rb 0.13.2, x11rb-protocol 0.13.2, zeroize 1.9.2, zeroize_derive 1.5.0, zune-core 0.5.3, zune-jpeg 0.5.15
 
 ```text
 Apache License
@@ -4954,7 +5116,7 @@ THE SOFTWARE.
 <a id="text-30fefc3a7d6a"></a>
 ### Text 30fefc3a7d6a
 
-Used by: adler2 2.0.1, anyhow 1.0.104, async-channel 2.5.0, async-executor 1.14.0, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-recursion 1.1.1, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, auto_enums 0.8.10, basic-toml 0.1.10, blocking 1.6.2, concurrent-queue 2.5.0, derive_utils 0.16.0, displaydoc 0.2.7, drm 0.11.1, drm-ffi 0.7.1, drm-sys 0.6.1, endi 1.1.1, enumn 0.1.14, event-listener 5.4.2, event-listener-strategy 0.5.4, fast-float2 0.2.4, fastrand 2.5.0, find-crate 0.6.3, futures-lite 2.6.1, glam 0.25.0, gstreamer 0.23.7, gstreamer-app 0.23.5, gstreamer-app-sys 0.23.5, gstreamer-base 0.23.6, gstreamer-base-sys 0.23.6, gstreamer-sys 0.23.6, gstreamer-video 0.23.6, gstreamer-video-sys 0.23.6, hex_color 3.0.0, itoa 1.0.18, jxl-bitstream 1.1.0, jxl-coding 1.0.1, jxl-color 0.11.0, jxl-frame 0.13.3, jxl-grid 0.6.2, jxl-image 0.13.0, jxl-jbr 0.2.1, jxl-modular 0.11.3, jxl-oxide 0.12.6, jxl-oxide-common 1.0.0, jxl-render 0.12.4, jxl-threadpool 1.0.0, jxl-vardct 0.11.1, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, linux-raw-sys 0.6.5, once_cell 1.21.4, option-operations 0.5.0, ordered-stream 0.2.0, parking 2.2.1, paste 1.0.15, pastey 0.1.1, pin-project-lite 0.2.17, piper 0.2.5, polling 3.11.0, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.3, rustix 0.38.44, rustix 1.1.4, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, serde_repr 0.1.21, smol_str 0.3.6, syn 2.0.119, syn 3.0.3, thiserror 1.0.69, thiserror 2.0.20, thiserror-impl 1.0.69, thiserror-impl 2.0.20, typed-path 0.13.0, typeid 1.0.3, unic-langid 0.9.6, unic-langid-impl 0.9.6, unicode-ident 1.0.24, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.0.0
+Used by: adler2 2.0.1, allocator-api2 0.2.22, anyhow 1.0.104, async-channel 2.5.0, async-executor 1.14.0, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-recursion 1.1.1, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, auto_enums 0.8.10, basic-toml 0.1.10, blocking 1.6.2, concurrent-queue 2.5.0, cryoglyph 0.1.0, derive_utils 0.16.0, displaydoc 0.2.7, drm 0.11.1, drm-ffi 0.7.1, drm-sys 0.6.1, endi 1.1.1, enumn 0.1.14, event-listener 5.4.2, event-listener-strategy 0.5.4, fast-float2 0.2.4, fastrand 2.5.0, find-crate 0.6.3, futures-lite 2.6.1, glam 0.25.0, glow 0.16.0, gstreamer 0.23.7, gstreamer-app 0.23.5, gstreamer-app-sys 0.23.5, gstreamer-base 0.23.6, gstreamer-base-sys 0.23.6, gstreamer-sys 0.23.6, gstreamer-video 0.23.6, gstreamer-video-sys 0.23.6, hex_color 3.0.0, itoa 1.0.18, jxl-bitstream 1.1.0, jxl-coding 1.0.1, jxl-color 0.11.0, jxl-frame 0.13.3, jxl-grid 0.6.2, jxl-image 0.13.0, jxl-jbr 0.2.1, jxl-modular 0.11.3, jxl-oxide 0.12.6, jxl-oxide-common 1.0.0, jxl-render 0.12.4, jxl-threadpool 1.0.0, jxl-vardct 0.11.1, khronos-egl 6.0.0, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, linux-raw-sys 0.6.5, once_cell 1.21.4, option-operations 0.5.0, ordered-stream 0.2.0, parking 2.2.1, paste 1.0.15, pastey 0.1.1, pin-project-lite 0.2.17, piper 0.2.5, polling 3.11.0, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, rustix 0.38.44, rustix 1.1.4, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, serde_repr 0.1.21, smol_str 0.3.6, syn 2.0.119, syn 3.0.3, thiserror 1.0.69, thiserror 2.0.20, thiserror-impl 1.0.69, thiserror-impl 2.0.20, typed-path 0.13.0, typeid 1.0.3, unic-langid 0.9.6, unic-langid-impl 0.9.6, unicode-ident 1.0.24, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.0.0
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -5176,6 +5338,35 @@ Used by: rust-embed 8.12.0, rust-embed-impl 8.12.0, rust-embed-utils 8.12.0
 The MIT License (MIT)
 
 Copyright (c) 2018 pyros2097
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-359c5310b394"></a>
+### Text 359c5310b394
+
+Used by: naga 28.0.0, wgpu 28.0.0, wgpu-core 28.0.1, wgpu-core-deps-windows-linux-android 28.0.0, wgpu-hal 28.0.1, wgpu-types 28.0.0
+
+```text
+MIT License
+
+Copyright (c) 2025 The gfx-rs developers
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -5972,7 +6163,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="text-42d8a095dbff"></a>
 ### Text 42d8a095dbff
 
-Used by: new_debug_unreachable 1.0.6
+Used by: new_debug_unreachable 1.0.6, ordered-float 5.5.1
 
 ```text
 Copyright (c) 2015 Jonathan Reem
@@ -6000,6 +6191,33 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-431b0387e5da"></a>
+### Text 431b0387e5da
+
+Used by: document-features 0.2.12
+
+```text
+Copyright (c) 2020 Olivier Goffart <ogoffart@sixtyfps.io>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 <a id="text-4428cd87371a"></a>
@@ -6898,7 +7116,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 <a id="text-4bf96504d6e8"></a>
 ### Text 4bf96504d6e8
 
-Used by: ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, auto_enums 0.8.10, derive_utils 0.16.0, fdeflate 0.3.7, find-crate 0.6.3, half 2.7.1, image 0.25.10, image-webp 0.2.4, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, owned_ttf_parser 0.25.1, pin-project-lite 0.2.17, raw-window-handle 0.6.2, resvg 0.45.1, simdutf8 0.1.5, time 0.3.55, time-core 0.1.9, tiny-xlib 0.2.5, usvg 0.45.1
+Used by: ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, auto_enums 0.8.10, derive_utils 0.16.0, fdeflate 0.3.7, find-crate 0.6.3, half 2.7.1, image 0.25.10, image-webp 0.2.4, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga 28.0.0, num-conv 0.2.2, owned_ttf_parser 0.25.1, pin-project-lite 0.2.17, raw-window-handle 0.6.2, resvg 0.45.1, simdutf8 0.1.5, time 0.3.55, time-core 0.1.9, tiny-xlib 0.2.5, usvg 0.45.1, wgpu 28.0.0, wgpu-core 28.0.1, wgpu-core-deps-windows-linux-android 28.0.0, wgpu-hal 28.0.1, wgpu-types 28.0.0
 
 ```text
 Apache License
@@ -7489,6 +7707,29 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+<a id="text-5ae1feeaf0ff"></a>
+### Text 5ae1feeaf0ff
+
+Used by: cryoglyph 0.1.0, glow 0.16.0
+
+```text
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
 ```
 
 <a id="text-5b0ae40d1a35"></a>
@@ -9187,6 +9428,39 @@ Redistribution and use in source and binary forms, with or without modification,
 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+<a id="text-6d182023b788"></a>
+### Text 6d182023b788
+
+Used by: presser 0.3.1
+
+```text
+Copyright (c) 2019 Embark Studios
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 <a id="text-6d489af62926"></a>
@@ -11470,7 +11744,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="text-7e1b38c60796"></a>
 ### Text 7e1b38c60796
 
-Used by: bit-set 0.8.0, bit-vec 0.8.0, downcast-rs 1.2.1, linked-hash-map 0.5.6, qoi 0.4.1
+Used by: bit-set 0.8.0, bit-vec 0.8.0, downcast-rs 1.2.1, linked-hash-map 0.5.6, presser 0.3.1, qoi 0.4.1
 
 ```text
 Apache License
@@ -12128,7 +12402,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="text-85ad950cce87"></a>
 ### Text 85ad950cce87
 
-Used by: anyhow 1.0.104, async-trait 0.1.92, basic-toml 0.1.10, constant_time_eq 0.6.2, enumn 0.1.14, itoa 1.0.18, jxl-bitstream 1.1.0, jxl-coding 1.0.1, jxl-color 0.11.0, jxl-frame 0.13.3, jxl-grid 0.6.2, jxl-image 0.13.0, jxl-jbr 0.2.1, jxl-modular 0.11.3, jxl-oxide 0.12.6, jxl-oxide-common 1.0.0, jxl-render 0.12.4, jxl-threadpool 1.0.0, jxl-vardct 0.11.1, libc 0.2.189, paste 1.0.15, pastey 0.1.1, proc-macro2 1.0.107, proc-macro2-diagnostics 0.10.1, quote 1.0.47, rustc-hash 2.1.3, rustversion 1.0.23, ryu 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, serde_repr 0.1.21, syn 2.0.119, syn 3.0.3, thiserror 1.0.69, thiserror 2.0.20, thiserror-impl 1.0.69, thiserror-impl 2.0.20, typed-path 0.13.0, typeid 1.0.3, uncased 0.9.10, unicode-ident 1.0.24
+Used by: allocator-api2 0.2.22, anyhow 1.0.104, async-trait 0.1.92, basic-toml 0.1.10, constant_time_eq 0.6.2, enumn 0.1.14, itoa 1.0.18, jxl-bitstream 1.1.0, jxl-coding 1.0.1, jxl-color 0.11.0, jxl-frame 0.13.3, jxl-grid 0.6.2, jxl-image 0.13.0, jxl-jbr 0.2.1, jxl-modular 0.11.3, jxl-oxide 0.12.6, jxl-oxide-common 1.0.0, jxl-render 0.12.4, jxl-threadpool 1.0.0, jxl-vardct 0.11.1, libc 0.2.189, litrs 1.0.0, paste 1.0.15, pastey 0.1.1, proc-macro2 1.0.107, proc-macro2-diagnostics 0.10.1, quote 1.0.47, rustc-hash 2.1.3, rustversion 1.0.23, ryu 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.151, serde_repr 0.1.21, syn 2.0.119, syn 3.0.3, thiserror 1.0.69, thiserror 2.0.20, thiserror-impl 1.0.69, thiserror-impl 2.0.20, typed-path 0.13.0, typeid 1.0.3, uncased 0.9.10, unicode-ident 1.0.24
 
 ```text
 Apache License
@@ -13725,7 +13999,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="text-954f335b8baf"></a>
 ### Text 954f335b8baf
 
-Used by: ahash 0.8.12, aligned 0.4.3, arc-swap 1.9.2, arrayvec 0.7.8, as-slice 0.2.1, async-channel 2.5.0, async-executor 1.14.0, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-recursion 1.1.1, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, base64 0.22.1, base64 0.23.1, bitflags 1.3.2, bitflags 2.13.1, bitstream-io 4.10.0, blocking 1.6.2, bstr 1.13.1, btoi 0.5.0, bumpalo 3.20.3, by_address 1.2.1, bzip2 0.6.1, cfg-if 1.0.4, concurrent-queue 2.5.0, core_detect 1.0.0, crossbeam-deque 0.8.7, crossbeam-epoch 0.9.20, crossbeam-utils 0.8.22, data-url 0.3.2, displaydoc 0.2.7, either 1.17.0, equivalent 1.0.2, errno 0.3.14, euclid 0.22.14, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, filetime 0.2.30, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.2, four-cc 0.4.0, futures-lite 2.6.1, gethostname 1.1.0, getopts 0.2.24, gif 0.13.3, gif 0.14.2, gltf 1.4.1, gltf-derive 1.4.1, gltf-json 1.4.1, gstreamer 0.23.7, gstreamer-app 0.23.5, gstreamer-base 0.23.6, gstreamer-video 0.23.6, hashbrown 0.17.1, heck 0.4.1, heck 0.5.0, hex_color 3.0.0, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.0, itertools 0.14.0, keyboard-types 0.8.3, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, linux-raw-sys 0.6.5, lock_api 0.4.14, log 0.4.35, mime 0.3.17, num-bigint 0.4.8, num-complex 0.4.6, num-derive 0.4.2, num-integer 0.1.47, num-rational 0.4.2, num-traits 0.2.19, once_cell 1.21.4, option-operations 0.5.0, ordered-stream 0.2.0, palette 0.7.7, palette_derive 0.7.7, palette_math 0.7.7, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, piper 0.2.5, png 0.17.16, png 0.18.1, polling 3.11.0, rayon 1.12.0, rayon-core 1.13.0, regex-automata 0.4.18, regex-syntax 0.8.12, ron 0.12.2, roxmltree 0.20.0, roxmltree 0.21.2, rustix 0.38.44, rustix 1.1.4, scoped-tls 1.0.1, scopeguard 1.2.0, signal-hook-registry 1.4.8, simplecss 0.2.2, smallvec 1.15.2, smol_str 0.3.6, socket2 0.6.5, stable_deref_trait 1.2.1, svgtypes 0.15.3, swash 0.2.10, tar 0.4.46, tempfile 3.27.0, toml 0.5.11, ttf-parser 0.25.1, two-face 0.4.5, unic-langid 0.9.6, unic-langid-impl 0.9.6, unicase 2.9.0, unicode-bidi 0.3.18, unicode-bidi-mirroring 0.4.0, unicode-ccc 0.4.0, unicode-properties 0.1.4, unicode-segmentation 1.13.3, unicode-vo 0.1.0, unicode-width 0.2.2, url 2.5.8, utf16string 0.2.0, uuid 1.24.1, weezl 0.1.12, xdg 3.0.0, yaml-rust 0.4.5, yazi 0.2.1, zeno 0.3.3
+Used by: ahash 0.8.12, aligned 0.4.3, arc-swap 1.9.2, arrayvec 0.7.8, as-slice 0.2.1, async-channel 2.5.0, async-executor 1.14.0, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-recursion 1.1.1, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, base64 0.22.1, base64 0.23.1, bitflags 1.3.2, bitflags 2.13.1, bitstream-io 4.10.0, blocking 1.6.2, bstr 1.13.1, btoi 0.5.0, bumpalo 3.20.3, by_address 1.2.1, bzip2 0.6.1, cfg-if 1.0.4, concurrent-queue 2.5.0, core_detect 1.0.0, crossbeam-deque 0.8.7, crossbeam-epoch 0.9.20, crossbeam-utils 0.8.22, cryoglyph 0.1.0, data-url 0.3.2, displaydoc 0.2.7, either 1.17.0, equivalent 1.0.2, errno 0.3.14, euclid 0.22.14, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, filetime 0.2.30, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.2, four-cc 0.4.0, futures-lite 2.6.1, gethostname 1.1.0, getopts 0.2.24, gif 0.13.3, gif 0.14.2, glow 0.16.0, gltf 1.4.1, gltf-derive 1.4.1, gltf-json 1.4.1, gstreamer 0.23.7, gstreamer-app 0.23.5, gstreamer-base 0.23.6, gstreamer-video 0.23.6, hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.4.1, heck 0.5.0, hex_color 3.0.0, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.0, itertools 0.14.0, keyboard-types 0.8.3, khronos-egl 6.0.0, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, linux-raw-sys 0.6.5, lock_api 0.4.14, log 0.4.35, mime 0.3.17, num-bigint 0.4.8, num-complex 0.4.6, num-derive 0.4.2, num-integer 0.1.47, num-rational 0.4.2, num-traits 0.2.19, once_cell 1.21.4, option-operations 0.5.0, ordered-stream 0.2.0, palette 0.7.7, palette_derive 0.7.7, palette_math 0.7.7, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, piper 0.2.5, png 0.17.16, png 0.18.1, polling 3.11.0, rayon 1.12.0, rayon-core 1.13.0, regex-automata 0.4.18, regex-syntax 0.8.12, renderdoc-sys 1.1.0, ron 0.12.2, roxmltree 0.20.0, roxmltree 0.21.2, rustc-hash 1.1.0, rustix 0.38.44, rustix 1.1.4, scoped-tls 1.0.1, scopeguard 1.2.0, signal-hook-registry 1.4.8, simplecss 0.2.2, smallvec 1.15.2, smol_str 0.3.6, socket2 0.6.5, stable_deref_trait 1.2.1, svgtypes 0.15.3, swash 0.2.10, tar 0.4.46, tempfile 3.27.0, toml 0.5.11, ttf-parser 0.25.1, two-face 0.4.5, unic-langid 0.9.6, unic-langid-impl 0.9.6, unicase 2.9.0, unicode-bidi 0.3.18, unicode-bidi-mirroring 0.4.0, unicode-ccc 0.4.0, unicode-properties 0.1.4, unicode-segmentation 1.13.3, unicode-vo 0.1.0, unicode-width 0.2.2, url 2.5.8, utf16string 0.2.0, uuid 1.24.1, weezl 0.1.12, xdg 3.0.0, yaml-rust 0.4.5, yazi 0.2.1, zeno 0.3.3
 
 ```text
 Apache License
@@ -14512,6 +14786,39 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+<a id="text-9fc7dc87fb29"></a>
+### Text 9fc7dc87fb29
+
+Used by: xkbcommon 0.7.0, xkbcommon 0.8.0
+
+```text
+Copyright (c) 2016 Remi Thebault <remi.thebault@gmail.com>
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 <a id="text-a03d4daa4f46"></a>
 ### Text a03d4daa4f46
 
@@ -15180,6 +15487,215 @@ Apache License
    limitations under the License.
 ```
 
+<a id="text-a89aa2b64528"></a>
+### Text a89aa2b64528
+
+Used by: gpu-allocator 0.28.0
+
+```text
+Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
+
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
+
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
+
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
+
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
+
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
+
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
+
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
+
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
+
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright 2021 Traverse Research B.V.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
 <a id="text-a946b53db313"></a>
 ### Text a946b53db313
 
@@ -15422,10 +15938,25 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+<a id="text-ad41be6cc653"></a>
+### Text ad41be6cc653
+
+Used by: gpu-allocator 0.28.0
+
+```text
+Copyright (c) 2021 Traverse Research B.V.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 <a id="text-ae9791f02f2b"></a>
 ### Text ae9791f02f2b
 
-Used by: hashbrown 0.17.1
+Used by: hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.1
 
 ```text
 Copyright (c) 2016 Amanieu d'Antras
@@ -15533,7 +16064,7 @@ limitations under the License.
 <a id="text-b02a8907c034"></a>
 ### Text b02a8907c034
 
-Used by: iced 0.14.0, iced_core 0.14.0, iced_debug 0.14.0, iced_futures 0.14.0, iced_graphics 0.14.0, iced_highlighter 0.14.0, iced_program 0.14.0, iced_renderer 0.14.0, iced_runtime 0.14.0, iced_tiny_skia 0.14.0, iced_widget 0.14.2, iced_winit 0.14.0
+Used by: iced 0.14.0, iced_core 0.14.0, iced_debug 0.14.0, iced_futures 0.14.0, iced_graphics 0.14.0, iced_highlighter 0.14.0, iced_program 0.14.0, iced_renderer 0.14.0, iced_runtime 0.14.0, iced_tiny_skia 0.14.0, iced_wgpu 0.14.0, iced_widget 0.14.2, iced_winit 0.14.0
 
 ```text
 Copyright 2019 Héctor Ramón, Iced contributors
@@ -15554,6 +16085,33 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-b1181a40b2a7"></a>
+### Text b1181a40b2a7
+
+Used by: foldhash 0.1.5, foldhash 0.2.0
+
+```text
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
 ```
 
 <a id="text-b1d6d97b0476"></a>
@@ -16336,7 +16894,7 @@ Apache License
 <a id="text-b5c6626f6831"></a>
 ### Text b5c6626f6831
 
-Used by: wayland-backend 0.3.17, wayland-client 0.31.15, wayland-cursor 0.31.14, wayland-protocols 0.32.13, wayland-protocols-experimental 20250721.0.1, wayland-protocols-misc 0.3.12, wayland-protocols-plasma 0.3.12, wayland-protocols-wlr 0.3.12, wayland-scanner 0.31.11, wayland-sys 0.31.11
+Used by: wayland-backend 0.3.17, wayland-client 0.31.15, wayland-cursor 0.31.14, wayland-protocols 0.32.13, wayland-protocols-experimental 20250721.0.1, wayland-protocols-misc 0.3.12, wayland-protocols-plasma 0.3.12, wayland-protocols-wlr 0.3.12, wayland-scanner 0.31.11, wayland-server 0.31.14, wayland-sys 0.31.11
 
 ```text
 Copyright (c) 2015 Elinor Berger
@@ -16401,7 +16959,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <a id="text-b733dbc79d3d"></a>
 ### Text b733dbc79d3d
 
-Used by: memmap2 0.9.11
+Used by: memmap2 0.8.0, memmap2 0.9.11
 
 ```text
 Apache License
@@ -17700,7 +18258,7 @@ limitations under the License.
 <a id="text-c18ee669bac9"></a>
 ### Text c18ee669bac9
 
-Used by: memmap2 0.9.11
+Used by: memmap2 0.8.0, memmap2 0.9.11
 
 ```text
 Copyright (c) 2020 Yevhenii Reizner
@@ -17820,6 +18378,87 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+<a id="text-c274f80372d9"></a>
+### Text c274f80372d9
+
+Used by: document-features 0.2.12
+
+```text
+Apache License
+Version 2.0, January 2004
+http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
+
+"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
+
+"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
+
+"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
+
+"Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
+
+"Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
+
+"Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).
+
+"Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
+
+"Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
+
+"Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
+
+     (a) You must give any other recipients of the Work or Derivative Works a copy of this License; and
+
+     (b) You must cause any modified files to carry prominent notices stating that You changed the files; and
+
+     (c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
+
+     (d) If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.
+
+     You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+To apply the Apache License to your work, attach the following boilerplate notice, with the fields enclosed by brackets "[]" replaced with your own identifying information. (Don't include the brackets!)  The text should be enclosed in the appropriate comment syntax for the file format. We also recommend that a file or class name and description of purpose be included on the same "printed page" as the copyright notice for easier identification within third-party archives.
+
+Copyright [yyyy] [name of copyright owner]
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
 ```
 
 <a id="text-c43e20176655"></a>
@@ -18868,6 +19507,27 @@ limitations under the License.
 ~~~~
 ```
 
+<a id="text-ce664ff0221e"></a>
+### Text ce664ff0221e
+
+Used by: etagere 0.2.15
+
+```text
+Copyright 2020 Nicolas Silva
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
 <a id="text-cf798811e9a0"></a>
 ### Text cf798811e9a0
 
@@ -18953,6 +19613,81 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+<a id="text-d1c73a99eb11"></a>
+### Text d1c73a99eb11
+
+Used by: ash 0.38.0+1.3.281
+
+```text
+Apache License
+
+Version 2.0, January 2004
+
+http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
+
+"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
+
+"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
+
+"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
+
+"Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
+
+"Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
+
+"Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).
+
+"Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
+
+"Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
+
+"Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
+
+You must give any other recipients of the Work or Derivative Works a copy of this License; and
+You must cause any modified files to carry prominent notices stating that You changed the files; and
+You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
+If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License. 
+
+You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
+5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+Copyright 2016 Maik Klein
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
 ```
 
 <a id="text-d286be0b0a1b"></a>
@@ -19414,6 +20149,39 @@ Apache License
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+```
+
+<a id="text-da6604db16c0"></a>
+### Text da6604db16c0
+
+Used by: litrs 1.0.0
+
+```text
+Copyright (c) 2020 Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 <a id="text-db11fec99467"></a>
@@ -20849,6 +21617,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+<a id="text-f4a78942160e"></a>
+### Text f4a78942160e
+
+Used by: etagere 0.2.15
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2020 Nicolas Silva
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 <a id="text-f68878c9ca61"></a>

@@ -63,7 +63,10 @@ def _own_license_files(d):
 
 def main():
     wanted = linked_crates()
-    meta = json.loads(run("cargo", "metadata", "--format-version", "1", "--features", "step-occt"))
+    # Only the Linux target's packages: the others are never linked, and
+    # their sources need not be in the registry.
+    meta = json.loads(run("cargo", "metadata", "--format-version", "1", "--features", "step-occt",
+                          "--filter-platform", "x86_64-unknown-linux-gnu"))
     pkgs = sorted((p for p in meta["packages"] if (p["name"], p["version"]) in wanted or p["name"] in LINKED_AT_BUILD),
                   key=lambda p: (p["name"], p["version"]))
     texts = {}
