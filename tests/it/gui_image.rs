@@ -47,10 +47,7 @@ fn zoom_grows_the_image_past_the_window_and_f_refits() {
     let fit = gui.capture();
     let background = *fit.get_pixel(5, fit.height() - 5);
     let covered = |img: &image::RgbaImage| coverage(img, background);
-    assert!(
-        covered(&fit) < 0.4,
-        "a 100x20 image sits inside the window"
-    );
+    assert!(covered(&fit) < 0.4, "a 100x20 image sits inside the window");
     for _ in 0..10 {
         gui.key("plus");
     }
@@ -133,15 +130,18 @@ fn svg_zoom_rerenders_and_f_refits() {
     )
     .unwrap();
     let mut gui = Gui::open(&file);
-    // The first render lands after the file is parsed off-thread.
-    gui.wait_for("the drawing to appear", |img| {
-        let bg = *img.get_pixel(5, img.height() - 5);
-        img.pixels().any(|p| *p != bg)
+    // The drawing lands after the file is parsed off-thread, in the
+    // stand-in window; the window then fits it, and the drawing fills most
+    // of the window.
+    let own_background = |img: &image::RgbaImage| *img.get_pixel(5, img.height() - 5);
+    gui.wait_for("the window to fit the drawing", |img| {
+        coverage(img, own_background(img)) > 0.5
     });
+    // The resize asks for a re-render at the new size; let it land.
+    gui.settle();
     let fit = gui.capture();
-    let background = *fit.get_pixel(5, fit.height() - 5);
+    let background = own_background(&fit);
     let covered = |img: &image::RgbaImage| coverage(img, background);
-    assert!(covered(&fit) > 0.2, "the drawing is shown");
     for _ in 0..9 {
         gui.key("plus");
     }

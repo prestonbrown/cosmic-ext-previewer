@@ -83,8 +83,17 @@ sha2 = "0.10"
 # computed partial damage to softbuffer instead of `Buffer::present`, which
 # full-damages the surface on every commit and makes the compositor flash
 # the whole window. See vendor/iced_tiny_skia/README.md.
+# Also vendored from libcosmic 1f8d878 (iced/winit), so that a window resize
+# requested at runtime reaches the program on Wayland. See
+# vendor/iced_winit/README.md.
 [patch."https://github.com/pop-os/libcosmic.git"]
 iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
+iced_winit = { path = "vendor/iced_winit" }
+
+# Vendored from winit cosmic-0.14 (winit-wayland) so that a floating window
+# marked tiled still takes a size request. See vendor/winit-wayland/README.md.
+[patch."https://github.com/pop-os/winit.git"]
+winit-wayland = { path = "vendor/winit-wayland" }
 
 # Vendored from tridi-step 3.2.0 with one field added to StepMesh (the file's
 # solid count). See vendor/tridi-step/README-VENDORED.md.

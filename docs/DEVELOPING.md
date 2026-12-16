@@ -137,7 +137,8 @@ opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
 - The file is opened before the window, so the window is created at the file's size.
 - Each file resizes the window once, when its size is known. A raster's size comes from its header, before it decodes.
 - A user resize holds until the next file. A resize request answered within 1 s counts as the app's own.
-- On Wayland the window keeps its opening size: cosmic-comp marks floating windows tiled (`clip_floating_windows`), and winit ignores size requests from tiled windows. The monitor and scale are kept in `~/.cache/cosmic-ext-previewer/display` so the next window opens at the right size.
+- On Wayland, resizing at run time needs the vendored `iced_winit` and `winit-wayland` (see their `README.md`): cosmic-comp marks floating windows tiled (`clip_floating_windows`), which stock winit treats as a reason to ignore size requests.
+- On Wayland the monitor and scale are kept in `~/.cache/cosmic-ext-previewer/display`, so the first window opens at its file's size instead of resizing in view.
 - `COSMIC_EXT_PREVIEWER_TRACE=1` logs each size decision and every size the window reports, with timestamps.
 
 ## Image formats

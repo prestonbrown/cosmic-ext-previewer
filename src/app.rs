@@ -29,8 +29,7 @@ pub struct Flags {
 }
 
 /// The file a window opens on, chosen before the window exists so the
-/// window can be created at the file's size: on COSMIC's Wayland that is
-/// the one size a window gets (see `App::resizes_at_runtime`).
+/// window can be created at the file's size rather than resize in view.
 pub struct Opening {
     path: Option<PathBuf>,
     registry: Registry,
@@ -63,8 +62,8 @@ impl Opening {
 }
 
 /// The display remembered from the last run. Only Wayland keeps one: there
-/// the size a window is created at is the size it keeps, while X11 resizes
-/// the window once the monitor is known.
+/// the window draws its first frame at the size it was created at, while on
+/// X11 the resize for the real monitor follows within milliseconds.
 fn remembered_display() -> Option<window_fit::memory::Seen> {
     crate::wayland_session()
         .then(window_fit::memory::recall)
@@ -104,8 +103,8 @@ pub enum Message {
     /// Zoom a drawing by this factor; it is re-rendered sharp.
     SvgZoom(f32),
     SvgFit,
-    /// The window changed size; a drawing may need a render to match.
-    WindowResized,
+    /// The window changed to this size; a drawing may need a render to match.
+    WindowResized(cosmic::iced::Size),
     /// The logical size of the monitor the window is on, when known.
     MonitorSize(Option<cosmic::iced::Size>),
     /// A drawing render finished for this target box.
@@ -938,7 +937,7 @@ fn window_message(event: Event, _status: Status, id: window::Id) -> Option<Messa
     match event {
         Event::Window(window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
         Event::Window(window::Event::Rescaled(scale)) => Some(Message::WindowScale(scale)),
-        Event::Window(window::Event::Resized(_)) => Some(Message::WindowResized),
+        Event::Window(window::Event::Resized(size)) => Some(Message::WindowResized(size)),
         _ => None,
     }
 }
@@ -980,11 +979,6 @@ pub struct App {
     seen: Option<window_fit::memory::Seen>,
     /// The size the current window was created at.
     created: cosmic::iced::Size,
-    /// Size requests reach the window once it exists. Not on Wayland:
-    /// cosmic-comp marks floating windows tiled, and winit ignores size
-    /// requests from a tiled window, so there the window keeps the size it
-    /// was created at.
-    resizes_at_runtime: bool,
     /// A new window's monitor size was asked for and has not been answered:
     /// its first file waits for it rather than resize twice.
     awaiting_monitor: bool,
@@ -1101,7 +1095,6 @@ impl Application for App {
             monitor: seen.map(|s| s.monitor),
             seen,
             created,
-            resizes_at_runtime: !crate::wayland_session(),
             awaiting_monitor: false,
         };
         app.fit.file_shown();
@@ -1168,10 +1161,7 @@ impl Application for App {
             std::time::Instant::now(),
         );
         crate::trace("window", &format!("resized {width}x{height} ({origin:?})"));
-        let scale = self.core.scale_factor();
-        if scale > 0.0 {
-            self.viewport = (width / scale, height / scale);
-        }
+        self.set_viewport(cosmic::iced::Size::new(width, height));
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -1327,7 +1317,10 @@ impl App {
                 }
                 self.svg_render_task()
             }
-            Message::WindowResized => {
+            Message::WindowResized(size) => {
+                // This can arrive before `on_window_resize`, so the render
+                // must not wait for that to update the viewport.
+                self.set_viewport(size);
                 let render = self.svg_render_task();
                 // Wayland names the window's output only once it is shown.
                 let monitor = if self.monitor.is_none() {
@@ -1867,10 +1860,18 @@ impl App {
         Task::batch([self.viewer_load_task(), title_task, self.monitor_task()])
     }
 
+    /// Records the window's size, in iced logical units, as the viewport.
+    fn set_viewport(&mut self, size: cosmic::iced::Size) {
+        let scale = self.core.scale_factor();
+        if scale > 0.0 {
+            self.viewport = (size.width / scale, size.height / scale);
+        }
+    }
+
     /// Writes the monitor and scale to disk when they differ from what is
     /// remembered there, so the next window opens at its file's size.
     fn remember_display(&mut self) {
-        let Some(monitor) = self.monitor.filter(|_| !self.resizes_at_runtime) else {
+        let Some(monitor) = self.monitor.filter(|_| crate::wayland_session()) else {
             return;
         };
         let now = window_fit::memory::Seen {
@@ -1929,10 +1930,6 @@ impl App {
             ),
         );
         if !send {
-            return Task::none();
-        }
-        if !self.resizes_at_runtime {
-            crate::trace("window", "not sent: the window keeps its opening size here");
             return Task::none();
         }
         // `window::resize` takes the backend's logical units, which do not
