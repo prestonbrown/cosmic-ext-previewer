@@ -240,6 +240,19 @@ impl Gui {
         );
     }
 
+    /// Sends several keys back to back, as fast as xdotool can, without
+    /// waiting for the window in between.
+    pub fn keys_at_once(&mut self, keys: &[&str]) {
+        let mut args = vec!["key", "--clearmodifiers", "--delay", "0"];
+        args.extend_from_slice(keys);
+        run(&self.xvfb.display, "xdotool", &args);
+    }
+
+    /// What the previewer has written to stderr so far.
+    pub fn log(&self) -> String {
+        std::fs::read_to_string(&self.stderr).unwrap_or_default()
+    }
+
     /// Scrolls the wheel down `clicks` times with the pointer at window
     /// coordinate (`x`, `y`).
     pub fn wheel_down(&mut self, x: u32, y: u32, clicks: u32) {

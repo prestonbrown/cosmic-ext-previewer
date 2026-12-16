@@ -24,8 +24,13 @@ heard of the resize.
 
 ## The patch
 
-When `request_surface_size` returns a size different from the current one,
-`run_action` sends `WindowEvent::SurfaceResized(size)` into the event loop's
-own control channel. The usual resize path then updates the viewport,
-rebuilds the surface and the layout, and tells the program, exactly as for a
+When `request_surface_size` returns a size different from the backend's own
+size just before the request, `run_action` sends
+`WindowEvent::SurfaceResized(size)` into the event loop's own control
+channel. The usual resize path then updates the viewport, rebuilds the
+surface and the layout, and tells the program, exactly as for a
 compositor-driven resize.
+
+The comparison is with the backend's size, not iced's: iced's lags while an
+earlier resize event is still queued, so two requests in a row (A, then back
+to the size on screen) would otherwise leave iced drawing at A.

@@ -145,6 +145,10 @@ pub struct WindowState {
     /// sends `None` for the new size in the configure.
     stateless_size: LogicalSize<u32>,
 
+    /// Who sizes the window: the client and the user, or the compositor's
+    /// layout. See [`Sizing`].
+    sizing: Sizing,
+
     /// Initial window size provided by the user. Removed on the first
     /// configure.
     initial_size: Option<Size>,
@@ -231,6 +235,7 @@ impl WindowState {
             image_pool: winit_state.image_pool.clone(),
             size: initial_size.to_logical(1.),
             stateless_size: initial_size.to_logical(1.),
+            sizing: Sizing::default(),
             initial_size: Some(initial_size),
             text_inputs: Vec::new(),
             theme,
@@ -372,6 +377,13 @@ impl WindowState {
             })
             // NOTE: `None` is present for the initial configure, thus we must always resize.
             .unwrap_or(true);
+
+        let configured = (!constrain).then_some(new_size);
+        let (sizing, stale) = self.sizing.configured(configured, configure.is_resizing(), new_size);
+        self.sizing = sizing;
+        if stale {
+            new_size = self.size;
+        }
 
         // NOTE: Set the configure before doing a resize, since we query it during it.
         self.last_configure = Some(configure);
@@ -654,19 +666,25 @@ impl WindowState {
         }
     }
 
-    /// A window that is neither maximized nor fullscreen takes a size request.
-    /// Tiled states alone do not refuse it: a compositor may mark a floating
-    /// window tiled on every edge (cosmic-comp does so to clip its corners),
-    /// and such a window is still sized by the client.
+    /// A window that is neither maximized nor fullscreen takes a size request
+    /// unless the compositor's layout sizes it (see [`Sizing`]). Tiled states
+    /// alone do not refuse it: a compositor may mark a floating window tiled
+    /// on every edge (cosmic-comp does so to clip its corners), and such a
+    /// window is still sized by the client.
     #[inline]
-    fn takes_size_requests(configure: &WindowConfigure) -> bool {
-        !(configure.is_maximized() || configure.is_fullscreen())
+    fn takes_size_requests(&self) -> bool {
+        self.last_configure
+            .as_ref()
+            .is_none_or(|c| !(c.is_maximized() || c.is_fullscreen()))
+            && !self.sizing.laid_out
     }
 
     /// Try to resize the window when the user can do so.
     pub fn request_surface_size(&mut self, surface_size: Size) -> PhysicalSize<u32> {
-        if self.last_configure.as_ref().map(Self::takes_size_requests).unwrap_or(true) {
-            self.resize(surface_size.to_logical(self.scale_factor()))
+        if self.takes_size_requests() {
+            let size = surface_size.to_logical(self.scale_factor());
+            self.sizing.requested(size);
+            self.resize(size)
         }
 
         logical_to_physical_rounded(self.surface_size(), self.scale_factor())
@@ -1270,4 +1288,140 @@ fn create_sctk_adwaita_config(theme: Option<Theme>) -> sctk_adwaita::FrameConfig
     #[cfg(feature = "csd-adwaita-notitlebar")]
     let config = config.hide_titlebar(true);
     config
+}
+
+/// Who sizes a window. A floating window's configure repeats the size the
+/// client (or the user, by dragging its edge) chose; a configure with any
+/// other size is the compositor's layout placing it: a tile, a snapped half.
+/// A tiled or snapped window takes no size request, so it never fights the
+/// layout, until a configure gives back the size the client chose (the
+/// window floats again).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Sizing {
+    /// The size the client or the user last chose.
+    chosen: Option<LogicalSize<u32>>,
+    /// The size chosen before the client's last request, until a configure
+    /// repeats the new one: configures sent before the compositor saw the
+    /// request still carry it.
+    replaced: Option<LogicalSize<u32>>,
+    /// The last configure set a size the client did not choose.
+    laid_out: bool,
+}
+
+impl Sizing {
+    /// The client asked for `size` and applied it.
+    fn requested(&mut self, size: LogicalSize<u32>) {
+        if self.chosen != Some(size) {
+            self.replaced = self.chosen;
+            self.chosen = Some(size);
+        }
+    }
+
+    /// After a configure: `configured` is the size it set, `None` when it
+    /// let the client pick (and the client picked `picked`); `resizing`
+    /// when the user is dragging an edge. Also returns whether the
+    /// configure is stale, repeating the size the client's last request
+    /// replaced, so the window keeps its size.
+    fn configured(
+        self,
+        configured: Option<LogicalSize<u32>>,
+        resizing: bool,
+        picked: LogicalSize<u32>,
+    ) -> (Self, bool) {
+        match configured {
+            None => (Self { chosen: Some(picked), replaced: None, laid_out: false }, false),
+            // A drag on a floating window is the user's choice; a drag on a
+            // tile's border leaves the layout in charge.
+            Some(size) if resizing => {
+                if self.laid_out {
+                    (self, false)
+                } else {
+                    (Self { chosen: Some(size), replaced: None, laid_out: false }, false)
+                }
+            },
+            Some(size) if self.chosen == Some(size) => {
+                (Self { replaced: None, laid_out: false, ..self }, false)
+            },
+            Some(size) if !self.laid_out && self.replaced == Some(size) => (self, true),
+            Some(_) => (Self { replaced: None, laid_out: true, ..self }, false),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sizing_tests {
+    use super::*;
+
+    fn sz(w: u32, h: u32) -> LogicalSize<u32> {
+        LogicalSize::new(w, h)
+    }
+
+    /// Applies a configure of `size` (not a drag), returning whether it was
+    /// stale.
+    fn configure(s: &mut Sizing, size: LogicalSize<u32>) -> bool {
+        let (next, stale) = s.configured(Some(size), false, size);
+        *s = next;
+        stale
+    }
+
+    /// The first configure (0, 0) lets the client pick its opening size.
+    fn opened(at: LogicalSize<u32>) -> Sizing {
+        Sizing::default().configured(None, false, at).0
+    }
+
+    #[test]
+    fn a_floating_window_echoed_at_its_own_size_takes_requests() {
+        let mut s = opened(sz(480, 600));
+        assert!(!configure(&mut s, sz(480, 600)));
+        assert!(!s.laid_out);
+    }
+
+    #[test]
+    fn a_tile_or_snap_size_is_the_layouts_and_refuses_requests() {
+        let mut s = opened(sz(480, 600));
+        configure(&mut s, sz(958, 1040));
+        assert!(s.laid_out);
+        // Focus changes repeat the tile's size: still the layout's.
+        configure(&mut s, sz(958, 1040));
+        assert!(s.laid_out);
+        // Dragging the tile's border keeps it the layout's.
+        s = s.configured(Some(sz(900, 1040)), true, sz(900, 1040)).0;
+        assert!(s.laid_out);
+        // Floating again at the size the client chose.
+        configure(&mut s, sz(480, 600));
+        assert!(!s.laid_out);
+    }
+
+    #[test]
+    fn the_users_drag_on_a_floating_window_is_a_chosen_size() {
+        let mut s = opened(sz(480, 600));
+        s = s.configured(Some(sz(520, 640)), true, sz(520, 640)).0;
+        s = s.configured(Some(sz(700, 640)), true, sz(700, 640)).0;
+        configure(&mut s, sz(700, 640));
+        assert!(!s.laid_out);
+        assert_eq!(s.chosen, Some(sz(700, 640)));
+    }
+
+    #[test]
+    fn a_window_mapped_straight_into_a_tile_is_laid_out() {
+        let mut s = Sizing::default();
+        configure(&mut s, sz(958, 1040));
+        assert!(s.laid_out);
+    }
+
+    #[test]
+    fn configures_sent_before_a_request_was_seen_are_stale() {
+        let mut s = opened(sz(1022, 720));
+        configure(&mut s, sz(1022, 720));
+        s.requested(sz(960, 679));
+        // Two configures already in flight with the old size.
+        assert!(configure(&mut s, sz(1022, 720)));
+        assert!(configure(&mut s, sz(1022, 720)));
+        assert!(!s.laid_out);
+        // The compositor catches up.
+        assert!(!configure(&mut s, sz(960, 679)));
+        // Now the old size is a different size: the layout's.
+        assert!(!configure(&mut s, sz(1022, 720)));
+        assert!(s.laid_out);
+    }
 }

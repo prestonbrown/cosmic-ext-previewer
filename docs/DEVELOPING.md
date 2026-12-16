@@ -127,18 +127,20 @@ opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
 | Content | Window |
 |---------|--------|
 | Image, animation, video frame, G-code picture, SVG | Its own size (physical pixels / display scale) when it fits, else scaled down with its shape kept; a banner gets a short, wide window |
-| PDF, converted document | 85% of the screen tall, page-shaped (the trimmed page for documents read at full width) |
+| PDF, converted document | 85% of the screen tall, shaped like the whole page (a width fit then trims the side margins inside it) |
 | Text, code | 100 columns of the monospace font wide (Markdown 80), the lines' height between 240 and 75% of the screen |
 | CSV, spreadsheet | The table's laid-out size, at most 75% of the screen tall |
 | 3D model | 4:3, 60% of the screen tall |
 | Font, archive, info card, audio | 640x560 |
 
-- Every window stays within 90% of the monitor and at least 360x180. An unknown monitor counts as 1280x800.
+- Every window stays within 90% of the monitor and at least 360x180. An unknown monitor counts as 1280x800; one reported under 640x480 counts as 640x480.
 - The file is opened before the window, so the window is created at the file's size.
-- Each file resizes the window once, when its size is known. A raster's size comes from its header, before it decodes.
-- A user resize holds until the next file. A resize request answered within 1 s counts as the app's own.
-- On Wayland, resizing at run time needs the vendored `iced_winit` and `winit-wayland` (see their `README.md`): cosmic-comp marks floating windows tiled (`clip_floating_windows`), which stock winit treats as a reason to ignore size requests.
-- On Wayland the monitor and scale are kept in `~/.cache/cosmic-ext-previewer/display`, so the first window opens at its file's size instead of resizing in view.
+- Each file resizes the window once, when its size is known. A raster's size comes from its header, before it decodes; a camera RAW's header does not count, so a RAW is sized by its decoded preview.
+- A user resize holds until the next file.
+- A compositor that answers a request with a size of its own (a tile, a snapped half) owns that window's size: the app stops asking until the next window.
+- On Wayland, resizing at run time needs the vendored `iced_winit` and `winit-wayland` (see their `README.md`): cosmic-comp marks floating windows tiled (`clip_floating_windows`), which stock winit treats as a reason to ignore size requests. The patched winit still refuses while the layout sizes the window.
+- On Wayland the monitor and scale are kept in `~/.cache/cosmic-ext-previewer/display`, so the first window opens at its file's size instead of resizing in view. Until the backend reports the window's monitor the app keeps asking; a different monitor or scale resizes the file and rewrites the file.
+- The monitor size ignores output rotation: winit reports the panel's native mode, with no transform.
 - `COSMIC_EXT_PREVIEWER_TRACE=1` logs each size decision and every size the window reports, with timestamps.
 
 ## Image formats

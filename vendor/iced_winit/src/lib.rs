@@ -2196,6 +2196,9 @@ where
             }
             window::Action::Resize(id, size) => {
                 if let Some(window) = window_manager.get_mut(id) {
+                    // The backend's own size, not iced's: iced lags it while
+                    // an earlier resize event is still queued.
+                    let before = window.raw.surface_size();
                     let applied = window.raw.request_surface_size(
                         winit::dpi::LogicalSize {
                             width: size.width,
@@ -2208,10 +2211,8 @@ where
                     // system (X11) returns None and reports the size later.
                     // Feed an immediate size through the usual resize path so
                     // the surface, the layout and the program all follow it.
-                    let current = window.state.physical_size();
                     if let Some(applied) = applied
-                        && (applied.width, applied.height)
-                            != (current.width, current.height)
+                        && applied != before
                     {
                         control_sender
                             .start_send(Control::Winit(

@@ -17,6 +17,11 @@ pub const OPENING_WINDOW: Size = Size::new(480.0, 600.0);
 pub const MIN_WINDOW: Size = Size::new(360.0, 180.0);
 /// Assumed when the monitor's size is not known (yet).
 pub const FALLBACK_MONITOR: Size = Size::new(1280.0, 800.0);
+/// A monitor reported smaller than this counts as this size: smaller is a
+/// broken report, not a screen.
+pub const SMALLEST_MONITOR: Size = Size::new(640.0, 480.0);
+/// A monitor reported larger than this is a broken report.
+pub const LARGEST_MONITOR: Size = Size::new(32768.0, 32768.0);
 /// A page's window is this share of the monitor's height.
 pub const PAGE_HEIGHT: f32 = 0.85;
 /// A text or table window is at most this share of the monitor's height.
@@ -90,18 +95,12 @@ pub struct Display {
 pub fn fitted_window(content: ContentSize, display: Display, chrome: Chrome) -> Size {
     let monitor = display
         .monitor
-        .filter(|m| {
-            m.width >= 1.0 && m.height >= 1.0 && m.width.is_finite() && m.height.is_finite()
-        })
+        .and_then(sane_monitor)
         .unwrap_or(FALLBACK_MONITOR);
     let cap = Size::new(monitor.width * CAP, monitor.height * CAP);
     let wanted = match content {
         ContentSize::Pixels { width, height } => {
-            let scale = if display.scale.is_finite() && display.scale > 0.0 {
-                display.scale
-            } else {
-                1.0
-            };
+            let scale = sane_scale(display.scale).unwrap_or(1.0);
             picture(
                 Size::new(width as f32 / scale, height as f32 / scale),
                 cap,
@@ -138,6 +137,23 @@ pub fn fitted_window(content: ContentSize, display: Display, chrome: Chrome) -> 
         clamp(wanted.width, MIN_WINDOW.width, cap.width.floor()),
         clamp(wanted.height, MIN_WINDOW.height, cap.height.floor()),
     )
+}
+
+/// A monitor size as reported, raised to [`SMALLEST_MONITOR`]; `None` for
+/// a report that is no size at all.
+pub fn sane_monitor(m: Size) -> Option<Size> {
+    let ok = |v: f32, max: f32| v.is_finite() && v >= 1.0 && v <= max;
+    (ok(m.width, LARGEST_MONITOR.width) && ok(m.height, LARGEST_MONITOR.height)).then(|| {
+        Size::new(
+            m.width.max(SMALLEST_MONITOR.width),
+            m.height.max(SMALLEST_MONITOR.height),
+        )
+    })
+}
+
+/// A display scale as reported; `None` for one no display has.
+pub fn sane_scale(scale: f32) -> Option<f32> {
+    (scale.is_finite() && (0.25..=8.0).contains(&scale)).then_some(scale)
 }
 
 /// A picture's window: its own size when that fits inside the cap,
@@ -189,15 +205,22 @@ fn text_height(content: f32, monitor: Size) -> f32 {
 pub enum Origin {
     /// The answer to a size the app asked for.
     Ours,
-    /// The user (or the compositor on the user's behalf) resized it.
+    /// The user resized it.
     User,
     /// The size did not change.
     Same,
+    /// Soon after a request, the compositor chose a size of its own: it lays
+    /// the window out (a tile, a snapped half), and the app stops asking.
+    Overridden,
 }
 
-/// Window size reports this soon after a request are its answer, even when
-/// the compositor gave a different size than asked.
+/// A request unanswered for this long is not coming back; a size reported
+/// while one is outstanding is the compositor's answer to it.
 pub const ANSWER_TIME: Duration = Duration::from_millis(1000);
+/// A size this soon after a request the window applied, other than the one
+/// asked for, is the compositor's layout taking the window back. Later, it
+/// is the user's.
+pub const OVERRIDE_TIME: Duration = Duration::from_millis(250);
 /// A user resize this recent may still be in progress.
 pub const USER_RESIZING: Duration = Duration::from_millis(400);
 /// Sizes this close (logical units) are the same size.
@@ -207,21 +230,26 @@ fn same(a: Size, b: Size) -> bool {
     (a.width - b.width).abs() <= SAME && (a.height - b.height).abs() <= SAME
 }
 
-/// Tells the app's own resizes from the user's, and decides when the file on
-/// show may still resize the window. A user resize holds for the file it
-/// happened on; the next file is sized again.
+/// Tells the app's own resizes from the user's and the compositor's, and
+/// decides when the file on show may still resize the window. A user resize
+/// holds for the file it happened on; the next file is sized again. A
+/// compositor that overrides a request owns the window's size from then on.
 #[derive(Clone, Debug, Default)]
 pub struct Tracker {
     /// The window's size as last reported (or as created).
     current: Option<Size>,
-    /// The size last asked for and when, until the window reports it.
-    asked: Option<(Size, Instant)>,
+    /// Sizes asked for and not yet reported, with when, oldest first.
+    asked: Vec<(Size, Instant)>,
+    /// When the last request was sent.
+    last_ask: Option<Instant>,
     /// The user resized the window while the current file was on show.
     user_resized: bool,
     /// When the user last resized the window.
     last_user_resize: Option<Instant>,
     /// The current file's final size has been asked for.
     fitted: bool,
+    /// The compositor answered a request with a size of its own.
+    overridden: bool,
 }
 
 impl Tracker {
@@ -251,7 +279,7 @@ impl Tracker {
     /// has not been asked for, the user has not resized it, and no user
     /// resize is under way.
     pub fn wants_fit(&self, now: Instant) -> bool {
-        !self.fitted && !self.user_resized && !self.user_resizing(now)
+        !self.fitted && !self.overridden && !self.user_resized && !self.user_resizing(now)
     }
 
     fn user_resizing(&self, now: Instant) -> bool {
@@ -266,34 +294,112 @@ impl Tracker {
         if final_size {
             self.fitted = true;
         }
-        if self.current.is_some_and(|c| same(c, size)) {
-            self.asked = None;
+        self.asked
+            .retain(|&(_, at)| now.saturating_duration_since(at) < ANSWER_TIME);
+        // The size the window is headed for: the last one asked for while
+        // it is in flight, else the size it reported.
+        let headed = self.asked.last().map(|&(want, _)| want).or(self.current);
+        if headed.is_some_and(|c| same(c, size)) {
             return false;
         }
-        self.asked = Some((size, now));
+        self.asked.push((size, now));
+        self.last_ask = Some(now);
         true
     }
 
     /// The window reported `size`; says whose change it was.
     pub fn observed(&mut self, size: Size, now: Instant) -> Origin {
         let previous = self.current.replace(size);
-        if let Some((want, at)) = self.asked {
-            if same(size, want) {
-                self.asked = None;
-                return Origin::Ours;
-            }
-            if now.saturating_duration_since(at) < ANSWER_TIME {
-                return Origin::Ours;
-            }
-            self.asked = None;
+        if let Some(i) = self.asked.iter().position(|&(want, _)| same(size, want)) {
+            // Sizes asked for before this one were passed over.
+            self.asked.drain(..=i);
+            return Origin::Ours;
         }
         // The first report of a window is its opening size, not a resize.
         if previous.is_none_or(|p| same(p, size)) {
             return Origin::Same;
         }
+        let since = |at: Instant| now.saturating_duration_since(at);
+        let answering = self.asked.iter().any(|&(_, at)| since(at) < ANSWER_TIME);
+        let just_asked = self.last_ask.is_some_and(|at| since(at) < OVERRIDE_TIME);
+        self.asked.clear();
+        if answering || just_asked {
+            self.overridden = true;
+            return Origin::Overridden;
+        }
         self.user_resized = true;
         self.last_user_resize = Some(now);
         Origin::User
+    }
+}
+
+/// The monitor and scale a window is sized for: remembered from an earlier
+/// run until the backend reports them for this window. A report that
+/// changes either means the file on show is sized again.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screen {
+    /// The monitor's logical size, when known or remembered.
+    pub monitor: Option<Size>,
+    /// The window's display scale (physical pixels per logical unit,
+    /// without the app's own scale).
+    pub scale: f32,
+    /// The backend has reported the monitor for the current window.
+    confirmed: bool,
+}
+
+impl Screen {
+    /// Starts from what an earlier run saw, if anything.
+    pub fn new(seen: Option<memory::Seen>) -> Self {
+        Self {
+            monitor: seen.map(|s| s.monitor),
+            scale: seen.map_or(1.0, |s| s.scale),
+            confirmed: false,
+        }
+    }
+
+    /// A new window: its monitor is not known until the backend says.
+    pub fn window_opened(&mut self) {
+        self.confirmed = false;
+    }
+
+    /// Whether the backend has reported this window's monitor; until it
+    /// has, the app keeps asking.
+    pub fn confirmed(&self) -> bool {
+        self.confirmed
+    }
+
+    /// The backend answered a monitor query (`None`: it cannot tell yet).
+    /// Returns whether the monitor changed.
+    pub fn monitor_reported(&mut self, answer: Option<Size>) -> bool {
+        let Some(size) = answer.and_then(sane_monitor) else {
+            return false;
+        };
+        self.confirmed = true;
+        let changed = self.monitor.is_none_or(|m| {
+            (m.width - size.width).abs() > 1.0 || (m.height - size.height).abs() > 1.0
+        });
+        self.monitor = Some(size);
+        changed
+    }
+
+    /// The backend reported the window's scale. Returns whether it changed.
+    pub fn scale_reported(&mut self, scale: f32) -> bool {
+        let Some(scale) = sane_scale(scale) else {
+            return false;
+        };
+        let changed = (scale - self.scale).abs() > f32::EPSILON;
+        self.scale = scale;
+        changed
+    }
+
+    /// What to remember for the next window: only a monitor the backend
+    /// reported.
+    pub fn to_remember(&self) -> Option<memory::Seen> {
+        let monitor = self.monitor.filter(|_| self.confirmed)?;
+        Some(memory::Seen {
+            monitor,
+            scale: self.scale,
+        })
     }
 }
 
@@ -331,11 +437,18 @@ pub mod memory {
         parse(&std::fs::read_to_string(path).ok()?)
     }
 
+    /// Writes a temporary file and renames it over `path`, so a reader
+    /// sees the old contents or the new, never part of them.
     pub fn store_at(path: &Path, seen: Seen) {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(path, format(seen));
+        let mut tmp = path.as_os_str().to_owned();
+        tmp.push(format!(".{}.tmp", std::process::id()));
+        let tmp = PathBuf::from(tmp);
+        if std::fs::write(&tmp, format(seen)).is_ok() && std::fs::rename(&tmp, path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
     }
 
     /// `"width height scale"`.
@@ -353,11 +466,9 @@ pub mod memory {
             fields.next()?.ok()?,
             fields.next()?.ok()?,
         );
-        let sane = |v: f32| v.is_finite() && v > 0.0;
-        (sane(w) && sane(h) && sane(scale) && w >= 1.0 && h >= 1.0).then(|| Seen {
-            monitor: Size::new(w, h),
-            scale,
-        })
+        let monitor = Size::new(w, h);
+        (super::sane_monitor(monitor) == Some(monitor) && super::sane_scale(scale).is_some())
+            .then_some(Seen { monitor, scale })
     }
 
     #[cfg(test)]
@@ -374,6 +485,18 @@ pub mod memory {
             };
             store_at(&path, seen);
             assert_eq!(recall_from(&path), Some(seen));
+            // Stored again over the old one, with nothing left beside it.
+            let moved = Seen {
+                monitor: Size::new(1280.0, 800.0),
+                scale: 1.0,
+            };
+            store_at(&path, moved);
+            assert_eq!(recall_from(&path), Some(moved));
+            let names: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect();
+            assert_eq!(names, ["display"]);
         }
 
         #[test]
@@ -389,6 +512,10 @@ pub mod memory {
                 "0 1080 1",
                 "1920 1080 -1",
                 "NaN 1 1",
+                "1e30 1e30 1",
+                "1920 1080 0.0001",
+                "1920 1080 1e9",
+                "100 50 1",
             ] {
                 std::fs::write(&path, junk).unwrap();
                 assert_eq!(recall_from(&path), None, "{junk:?}");
@@ -581,7 +708,7 @@ mod tests {
             HD,
             Size::new(3840.0, 2160.0),
             Size::new(1080.0, 1920.0),
-            Size::new(300.0, 200.0),
+            SMALLEST_MONITOR,
         ];
         let contents = [
             px(1, 1),
@@ -607,14 +734,10 @@ mod tests {
             for content in contents {
                 let s = fitted_window(content, on(monitor), HEADER);
                 assert_within_cap(s, monitor);
-                if monitor.width * CAP >= MIN_WINDOW.width
-                    && monitor.height * CAP >= MIN_WINDOW.height
-                {
-                    assert!(
-                        s.width >= MIN_WINDOW.width && s.height >= MIN_WINDOW.height,
-                        "{content:?} on {monitor:?} gave {s:?}, under the minimum"
-                    );
-                }
+                assert!(
+                    s.width >= MIN_WINDOW.width && s.height >= MIN_WINDOW.height,
+                    "{content:?} on {monitor:?} gave {s:?}, under the minimum"
+                );
             }
         }
     }
@@ -637,6 +760,16 @@ mod tests {
             scale: 1.0,
         };
         assert_eq!(fitted_window(px(4000, 4000), zero, NO_CHROME), s);
+    }
+
+    #[test]
+    fn a_tiny_or_absurd_monitor_report_still_gives_a_usable_window() {
+        // 1x1 counts as the smallest monitor: 90% of 640x480.
+        let tiny = fitted_window(px(4000, 4000), on(Size::new(1.0, 1.0)), NO_CHROME);
+        assert_eq!(tiny, Size::new(432.0, 432.0));
+        // Beyond any screen counts as unknown.
+        let absurd = fitted_window(px(4000, 4000), on(Size::new(1e30, 1e30)), NO_CHROME);
+        assert_eq!(absurd, Size::new(720.0, 720.0));
     }
 
     #[test]
@@ -760,14 +893,82 @@ mod tests {
     }
 
     #[test]
-    fn the_compositors_answer_counts_as_ours_even_when_it_differs() {
+    fn a_compositor_that_answers_with_its_own_size_owns_the_window() {
+        let now = t0();
+        let mut t = Tracker::default();
+        t.window_opened(Size::new(480.0, 600.0));
+        t.file_shown();
+        assert!(t.ask(Size::new(800.0, 547.0), true, now));
+        // A tile's size instead of the one asked for.
+        let soon = now + Duration::from_millis(50);
+        assert_eq!(
+            t.observed(Size::new(958.0, 1040.0), soon),
+            Origin::Overridden
+        );
+        // No later file asks again in this window.
+        let later = soon + Duration::from_secs(5);
+        t.file_shown();
+        assert!(!t.wants_fit(later));
+        // A new window is sized again.
+        t.window_opened(Size::new(480.0, 600.0));
+        t.file_shown();
+        assert!(t.wants_fit(later));
+    }
+
+    #[test]
+    fn the_compositor_overriding_our_answered_request_owns_the_window() {
         let now = t0();
         let mut t = Tracker::default();
         t.window_opened(Size::new(480.0, 600.0));
         t.file_shown();
         t.ask(Size::new(800.0, 547.0), true, now);
-        let soon = now + Duration::from_millis(50);
-        assert_eq!(t.observed(Size::new(790.0, 540.0), soon), Origin::Ours);
+        let applied = now + Duration::from_millis(5);
+        assert_eq!(t.observed(Size::new(800.0, 547.0), applied), Origin::Ours);
+        // The layout's configure follows the size the window applied.
+        let configured = now + Duration::from_millis(40);
+        assert_eq!(
+            t.observed(Size::new(958.0, 1040.0), configured),
+            Origin::Overridden
+        );
+        t.file_shown();
+        assert!(!t.wants_fit(configured + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_drag_soon_after_an_answered_request_is_the_users() {
+        let now = t0();
+        let mut t = Tracker::default();
+        t.window_opened(Size::new(480.0, 600.0));
+        t.file_shown();
+        t.ask(Size::new(800.0, 547.0), true, now);
+        let applied = now + Duration::from_millis(5);
+        assert_eq!(t.observed(Size::new(800.0, 547.0), applied), Origin::Ours);
+        let drag = now + OVERRIDE_TIME + Duration::from_millis(50);
+        assert_eq!(t.observed(Size::new(820.0, 560.0), drag), Origin::User);
+        // The next file is sized again.
+        t.file_shown();
+        assert!(t.wants_fit(drag + USER_RESIZING));
+    }
+
+    #[test]
+    fn going_back_before_the_window_answers_returns_to_the_first_size() {
+        // A shown and fitted, Down to B, Up to A before B's size arrives.
+        let now = t0();
+        let mut t = Tracker::default();
+        let (a, b) = (Size::new(800.0, 547.0), Size::new(360.0, 972.0));
+        t.window_opened(a);
+        t.file_shown();
+        assert!(!t.ask(a, true, now));
+        t.file_shown();
+        assert!(t.ask(b, true, now));
+        t.file_shown();
+        assert!(t.ask(a, true, now + Duration::from_millis(30)));
+        let reports = now + Duration::from_millis(60);
+        assert_eq!(t.observed(b, reports), Origin::Ours);
+        assert_eq!(t.observed(a, reports), Origin::Ours);
+        // A's window, and nothing taken for the user's.
+        t.file_shown();
+        assert!(t.wants_fit(reports + USER_RESIZING));
     }
 
     #[test]
@@ -869,6 +1070,78 @@ mod tests {
         t.observed(Size::new(500.0, 500.0), later);
         t.monitor_changed();
         assert!(!t.wants_fit(later + Duration::from_secs(1)));
+    }
+
+    const UHD: Size = Size::new(3840.0, 2160.0);
+    const LAPTOP: Size = Size::new(1280.0, 800.0);
+
+    fn remembered_4k() -> Screen {
+        Screen::new(Some(memory::Seen {
+            monitor: UHD,
+            scale: 1.0,
+        }))
+    }
+
+    #[test]
+    fn a_remembered_monitor_is_corrected_by_the_backend_and_the_file_refit() {
+        let now = t0();
+        let mut screen = remembered_4k();
+        let display = |s: &Screen| Display {
+            monitor: s.monitor,
+            scale: s.scale,
+        };
+        let photo = px(4000, 3000);
+        // Created for the remembered 4K monitor before the backend can tell.
+        let first = fitted_window(photo, display(&screen), HEADER);
+        // 90% of 2160 tall; (1944 - header) x 4/3 wide.
+        assert_eq!(first, Size::new(2529.0, 1944.0));
+        let mut t = Tracker::default();
+        screen.window_opened();
+        t.window_opened(first);
+        t.file_shown();
+        assert!(!t.ask(first, true, now));
+        // Not mapped yet: no answer, so the app keeps asking.
+        assert!(!screen.monitor_reported(None));
+        assert!(!screen.confirmed());
+        assert_eq!(screen.to_remember(), None);
+        // The backend names the laptop's screen.
+        assert!(screen.monitor_reported(Some(LAPTOP)));
+        assert!(screen.confirmed());
+        t.monitor_changed();
+        assert!(t.wants_fit(now));
+        let refit = fitted_window(photo, display(&screen), HEADER);
+        assert_within_cap(refit, LAPTOP);
+        assert!(t.ask(refit, true, now));
+        // And the next window opens for the laptop.
+        assert_eq!(
+            screen.to_remember(),
+            Some(memory::Seen {
+                monitor: LAPTOP,
+                scale: 1.0
+            })
+        );
+    }
+
+    #[test]
+    fn a_changed_scale_is_a_change_and_the_same_report_is_not() {
+        let mut screen = remembered_4k();
+        assert!(screen.scale_reported(2.0));
+        assert!(!screen.scale_reported(2.0));
+        assert!(!screen.scale_reported(f32::NAN));
+        assert!(!screen.scale_reported(0.0));
+        assert_eq!(screen.scale, 2.0);
+        assert!(screen.monitor_reported(Some(Size::new(1920.0, 1080.0))));
+        assert!(!screen.monitor_reported(Some(Size::new(1920.5, 1080.0))));
+    }
+
+    #[test]
+    fn a_new_window_asks_for_its_monitor_again() {
+        let mut screen = remembered_4k();
+        screen.monitor_reported(Some(UHD));
+        assert!(screen.confirmed());
+        screen.window_opened();
+        assert!(!screen.confirmed());
+        assert_eq!(screen.to_remember(), None);
     }
 
     #[test]

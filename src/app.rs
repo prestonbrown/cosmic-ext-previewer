@@ -51,7 +51,7 @@ impl Opening {
                 ..info::InfoData::default()
             }),
         };
-        let size = opening_size(&active, path.as_deref(), remembered_display());
+        let size = opening_size(&active, remembered_display());
         Self {
             path,
             registry,
@@ -74,17 +74,21 @@ fn remembered_display() -> Option<window_fit::memory::Seen> {
 /// last seen, or the fallback monitor when none was.
 fn opening_size(
     active: &ActiveViewer,
-    path: Option<&Path>,
     seen: Option<window_fit::memory::Seen>,
 ) -> cosmic::iced::Size {
     let display = window_fit::Display {
         monitor: seen.map(|s| s.monitor),
         scale: seen.map_or(1.0, |s| s.scale),
     };
-    content_size(active, path).map_or(window_fit::OPENING_WINDOW, |(content, chrome, _)| {
+    content_size(active).map_or(window_fit::OPENING_WINDOW, |(content, chrome, _)| {
         window_fit::fitted_window(content, display, chrome)
     })
 }
+
+/// How often, and how many times, a window asks for a monitor the backend
+/// cannot name yet (on Wayland, until the surface has entered an output).
+const MONITOR_ASK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+const MONITOR_ASKS: u32 = 30;
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -107,6 +111,8 @@ pub enum Message {
     WindowResized(cosmic::iced::Size),
     /// The logical size of the monitor the window is on, when known.
     MonitorSize(Option<cosmic::iced::Size>),
+    /// Ask again for the monitor the backend could not name.
+    AskMonitor,
     /// A drawing render finished for this target box.
     SvgRendered(PathBuf, (u32, u32), Result<(u32, u32, Vec<u8>), String>),
     /// Orbit drag: the marquee from press point to cursor, or `None` once
@@ -179,7 +185,9 @@ pub enum ActiveViewer {
     /// A G-code file's embedded picture with the slicer's summary.
     Gcode(gcode::State),
     Svg(svg::State),
-    ImageLoading(PathBuf, load::LoadGuard),
+    /// A picture decoding off-thread, with the size its header promises
+    /// for the picture shown, when it promises one.
+    ImageLoading(PathBuf, load::LoadGuard, Option<image::Dimensions>),
     Mesh(mesh::State),
     /// The guard cancels the load when this state is replaced or dropped.
     MeshLoading(PathBuf, load::LoadGuard),
@@ -195,6 +203,9 @@ pub enum ActiveViewer {
         /// Pixel dims of the current render (base page size · scale); the
         /// zoom layout displays it 1:1 via `Length::Fixed`.
         dims: image::Dimensions,
+        /// The first page's whole size at scale 1.0, margins and all: the
+        /// window takes its shape.
+        page_size: image::Dimensions,
         loaded: Option<cosmic::widget::image::Handle>,
         loading: bool,
     },
@@ -273,6 +284,10 @@ fn pdf_viewer(
 ) -> ActiveViewer {
     match result {
         Ok((pages, w, h, rgba)) => {
+            let page_size = image::Dimensions {
+                width: w,
+                height: h,
+            };
             let (w, h, rgba) = shown_page(fit, 1.0, w, h, rgba);
             ActiveViewer::Pdf {
                 path,
@@ -284,6 +299,7 @@ fn pdf_viewer(
                     width: w,
                     height: h,
                 },
+                page_size,
                 loaded: Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba)),
                 loading: false,
             }
@@ -314,8 +330,9 @@ fn header_height() -> f32 {
 
 /// What the active viewer shows, the chrome around it in the window,
 /// and whether that is the file's real size (`false`: a stand-in for
-/// its kind while it loads). `None` while no file is shown.
-fn content_size(active: &ActiveViewer, path: Option<&Path>) -> Option<(ContentSize, Chrome, bool)> {
+/// its kind while it loads). `None` when it has nothing to size by.
+/// Cheap: it reads no files, so it can run after every message.
+fn content_size(active: &ActiveViewer) -> Option<(ContentSize, Chrome, bool)> {
     use window_fit::measure;
     let spacing = cosmic::theme::spacing();
     let header = Chrome {
@@ -369,8 +386,8 @@ fn content_size(active: &ActiveViewer, path: Option<&Path>) -> Option<(ContentSi
                 true,
             )
         }
-        // A raster's header gives its size before it decodes.
-        ActiveViewer::ImageLoading(p, _) => match image::header_dimensions(p) {
+        // A raster's header gives its size before it decodes; a RAW's does not.
+        ActiveViewer::ImageLoading(_, _, promised) => match promised {
             Some(dims) => (
                 ContentSize::Pixels {
                     width: dims.width,
@@ -396,9 +413,11 @@ fn content_size(active: &ActiveViewer, path: Option<&Path>) -> Option<(ContentSi
             false,
         ),
         #[cfg(feature = "pdf")]
-        ActiveViewer::Pdf { dims, .. } => (
+        // The whole page's shape, even when the width fit shows it with
+        // its side margins trimmed.
+        ActiveViewer::Pdf { page_size, .. } => (
             ContentSize::Page {
-                aspect: dims.width as f32 / dims.height.max(1) as f32,
+                aspect: page_size.width as f32 / page_size.height.max(1) as f32,
             },
             page_footer,
             true,
@@ -416,11 +435,7 @@ fn content_size(active: &ActiveViewer, path: Option<&Path>) -> Option<(ContentSi
                     true,
                 ),
                 // Audio never has a frame; a video's first one is coming.
-                None => {
-                    let audio =
-                        path.is_some_and(|p| crate::filetype::detect(p).type_() == mime::AUDIO);
-                    (ContentSize::Card, header, audio)
-                }
+                None => (ContentSize::Card, header, player.audio_only),
             }
         }
         ActiveViewer::Text(state) => {
@@ -557,6 +572,14 @@ fn build_registry() -> Registry {
     viewers
 }
 
+/// A picture to decode off-thread, read by the `kind` viewer.
+fn image_loading(path: &Path, kind: &str) -> ActiveViewer {
+    let header = image::header_promises_shown_size(kind)
+        .then(|| image::header_dimensions(path))
+        .flatten();
+    ActiveViewer::ImageLoading(path.to_path_buf(), Default::default(), header)
+}
+
 fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
     let mime = crate::filetype::detect(path);
     match registry.select(&mime, path).map(|(id, _)| id) {
@@ -577,11 +600,11 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
             }
             let len = path.metadata().map(|m| m.len()).unwrap_or(0);
             if len > image::DECODE_ASYNC_ABOVE || jxl::is_jxl(mime.essence_str(), path) {
-                return ActiveViewer::ImageLoading(path.to_path_buf(), Default::default());
+                return image_loading(path, "image");
             }
             image_viewer(path, decode_image(path, &mime))
         }
-        Some("svg" | "raw") => ActiveViewer::ImageLoading(path.to_path_buf(), Default::default()),
+        Some(kind @ ("svg" | "raw")) => image_loading(path, kind),
         Some("mesh") => {
             let len = path.metadata().map(|m| m.len()).unwrap_or(0);
             if mesh::loader::prefers_async(path, len) {
@@ -605,7 +628,10 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
         Some("pdf") => ActiveViewer::PdfLoading(path.to_path_buf(), Default::default()),
         #[cfg(feature = "media")]
         Some("media") => match media::Player::open(path) {
-            Ok(player) => ActiveViewer::Media(Box::new(player)),
+            Ok(mut player) => {
+                player.audio_only = mime.type_() == mime::AUDIO;
+                ActiveViewer::Media(Box::new(player))
+            }
             Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
         },
         Some("office") => match office::Kind::of(mime.essence_str(), path) {
@@ -688,7 +714,7 @@ fn awaits(
     load: &load::CancelToken,
 ) -> bool {
     let (loading, guard) = match active {
-        ActiveViewer::ImageLoading(p, g)
+        ActiveViewer::ImageLoading(p, g, _)
         | ActiveViewer::MeshLoading(p, g)
         | ActiveViewer::ArchiveLoading(p, g) => (p, g),
         #[cfg(feature = "pdf")]
@@ -950,9 +976,6 @@ pub struct App {
     /// Logical window size, updated via on_window_resize; sized to the
     /// default window until the first resize event arrives.
     viewport: (f32, f32),
-    /// The display's pixels per logical unit (a 125% output gives 1.25),
-    /// not counting the app's own scale; meshes render at physical pixels.
-    window_scale: f32,
     /// Orbit-drag cursor tracker for the active mesh gesture; reset on drag
     /// end and whenever the active viewer is switched away mid-gesture.
     drag: DragTracker,
@@ -972,9 +995,14 @@ pub struct App {
     /// No file has sized the window yet, so a loading file may give it its
     /// kind's stand-in size rather than leave it at the opening size.
     fresh_window: bool,
-    /// Logical size of the window's monitor: the backend's report, or the
-    /// one remembered from the last run until it reports.
-    monitor: Option<cosmic::iced::Size>,
+    /// The window's monitor and display scale (pixels per logical unit, a
+    /// 125% output gives 1.25, not counting the app's own scale; meshes
+    /// render at physical pixels): the backend's report, or what the last
+    /// run saw until it reports.
+    screen: window_fit::Screen,
+    /// Monitor queries left before a window whose monitor the backend
+    /// cannot name gives up asking.
+    monitor_asks_left: u32,
     /// The monitor and scale remembered on disk, rewritten when they change.
     seen: Option<window_fit::memory::Seen>,
     /// The size the current window was created at.
@@ -1082,7 +1110,6 @@ impl Application for App {
             path: path.clone(),
             registry,
             viewport: (created.width, created.height),
-            window_scale: seen.map_or(1.0, |s| s.scale),
             drag: DragTracker::default(),
             quick_preview: flags.quick_preview,
             dbus_service: flags.dbus_service,
@@ -1092,7 +1119,8 @@ impl Application for App {
             fit: window_fit::Tracker::default(),
             window_ready: false,
             fresh_window: true,
-            monitor: seen.map(|s| s.monitor),
+            screen: window_fit::Screen::new(seen),
+            monitor_asks_left: 0,
             seen,
             created,
             awaiting_monitor: false,
@@ -1323,26 +1351,38 @@ impl App {
                 self.set_viewport(size);
                 let render = self.svg_render_task();
                 // Wayland names the window's output only once it is shown.
-                let monitor = if self.monitor.is_none() {
-                    self.monitor_task()
-                } else {
+                let monitor = if self.screen.confirmed() {
                     Task::none()
+                } else {
+                    self.monitor_task()
                 };
                 Task::batch([render, monitor])
             }
             Message::MonitorSize(size) => {
                 self.awaiting_monitor = false;
-                if let Some(size) = size.filter(|s| s.width >= 1.0 && s.height >= 1.0)
-                    && self.monitor.is_none_or(|m| {
-                        (m.width - size.width).abs() > 1.0 || (m.height - size.height).abs() > 1.0
-                    })
-                {
-                    crate::trace("window", &format!("monitor {}x{}", size.width, size.height));
-                    self.monitor = Some(size);
+                if self.screen.monitor_reported(size) {
+                    if let Some(m) = self.screen.monitor {
+                        crate::trace("window", &format!("monitor {}x{}", m.width, m.height));
+                    }
                     self.fit.monitor_changed();
                 }
                 self.remember_display();
-                Task::none()
+                if self.screen.confirmed() || self.monitor_asks_left == 0 {
+                    return Task::none();
+                }
+                // The backend cannot name the monitor yet: ask again shortly.
+                self.monitor_asks_left -= 1;
+                cosmic::task::future(async {
+                    tokio::time::sleep(MONITOR_ASK_INTERVAL).await;
+                    Message::AskMonitor
+                })
+            }
+            Message::AskMonitor => {
+                if self.screen.confirmed() {
+                    Task::none()
+                } else {
+                    self.monitor_task()
+                }
             }
             Message::SvgRendered(path, wanted, result) => {
                 if self.path.as_deref() != Some(path.as_path()) {
@@ -1463,14 +1503,18 @@ impl App {
                 self.fresh_window = true;
                 self.fit.window_opened(self.created);
                 self.fit.file_shown();
+                self.screen.window_opened();
+                self.monitor_asks_left = MONITOR_ASKS;
                 self.awaiting_monitor = true;
                 let scale =
                     window::scale_factor(id).map(|s| cosmic::Action::from(Message::WindowScale(s)));
                 Task::batch([scale, self.monitor_task()])
             }
             Message::WindowScale(scale) => {
-                if scale.is_finite() && scale > 0.0 && scale != self.window_scale {
-                    self.window_scale = scale;
+                if self.screen.scale_reported(scale) {
+                    crate::trace("window", &format!("scale {scale}"));
+                    // Pictures are sized in physical pixels.
+                    self.fit.monitor_changed();
                     self.remember_display();
                     // The monitor's logical size moves with the scale.
                     return self.monitor_task();
@@ -1871,12 +1915,12 @@ impl App {
     /// Writes the monitor and scale to disk when they differ from what is
     /// remembered there, so the next window opens at its file's size.
     fn remember_display(&mut self) {
-        let Some(monitor) = self.monitor.filter(|_| crate::wayland_session()) else {
+        let Some(now) = self
+            .screen
+            .to_remember()
+            .filter(|_| crate::wayland_session())
+        else {
             return;
-        };
-        let now = window_fit::memory::Seen {
-            monitor,
-            scale: self.window_scale,
         };
         if self.seen != Some(now) {
             window_fit::memory::store(now);
@@ -1905,8 +1949,7 @@ impl App {
         if !self.window_ready || self.awaiting_monitor || !self.fit.wants_fit(now) {
             return Task::none();
         }
-        let Some((content, chrome, known)) = content_size(&self.active, self.path.as_deref())
-        else {
+        let Some((content, chrome, known)) = content_size(&self.active) else {
             return Task::none();
         };
         if !known && !self.fresh_window {
@@ -1914,7 +1957,7 @@ impl App {
         }
         self.fresh_window = false;
         let display = window_fit::Display {
-            monitor: self.monitor,
+            monitor: self.screen.monitor,
             scale: self.px_per_unit(),
         };
         let size = window_fit::fitted_window(content, display, chrome);
@@ -1945,7 +1988,7 @@ impl App {
     /// its file.
     fn viewer_load_task(&self) -> Task<Message> {
         match &self.active {
-            ActiveViewer::ImageLoading(p, guard) => decode_async(p.clone(), guard.token()),
+            ActiveViewer::ImageLoading(p, guard, _) => decode_async(p.clone(), guard.token()),
             ActiveViewer::MeshLoading(p, guard) => parse_async(p.clone(), guard.token()),
             ActiveViewer::ArchiveLoading(p, guard) => list_archive_async(p.clone(), guard.token()),
             #[cfg(feature = "pdf")]
@@ -1968,8 +2011,7 @@ impl App {
             self.show_file(&path);
             self.created = opening_size(
                 &self.active,
-                self.path.as_deref(),
-                self.monitor.map(|monitor| window_fit::memory::Seen {
+                self.screen.monitor.map(|monitor| window_fit::memory::Seen {
                     monitor,
                     scale: self.px_per_unit(),
                 }),
@@ -2201,7 +2243,7 @@ impl App {
     }
 
     fn view_mesh<'a>(&'a self, state: &'a mesh::State) -> Element<'a, Message> {
-        let scale = self.window_scale * self.core.scale_factor();
+        let scale = self.screen.scale * self.core.scale_factor();
         // Sized to the space the view really gets, so a resting frame maps
         // one to one onto the screen's pixels. While dragging, render()
         // returns a reduced-resolution handle (LOD_SCALE × that size);
@@ -2264,7 +2306,7 @@ impl App {
 
     /// Physical pixels per logical unit of this window.
     fn px_per_unit(&self) -> f32 {
-        self.window_scale * self.core.scale_factor()
+        self.screen.scale * self.core.scale_factor()
     }
 
     /// The size, in logical units, the current drawing frame occupies at
@@ -2474,7 +2516,7 @@ mod tests {
     fn opened(path: &Path) -> ActiveViewer {
         let registry = build_registry();
         match choose(path, &registry) {
-            ActiveViewer::ImageLoading(p, _) => {
+            ActiveViewer::ImageLoading(p, _, _) => {
                 let Message::ImageDecoded(_, _, result) = decode_job(p.clone(), Default::default())
                 else {
                     panic!("decode job must answer with ImageDecoded");
@@ -2543,6 +2585,37 @@ mod tests {
             }
             other => panic!("not a still: {}", describe(&other)),
         }
+    }
+
+    #[test]
+    fn a_raw_files_header_size_does_not_size_the_window() {
+        // A TIFF header like a camera RAW's, which describes a thumbnail.
+        let dir = tempfile::tempdir().unwrap();
+        let nef = dir.path().join("photo.nef");
+        ::image::DynamicImage::new_rgb8(160, 120)
+            .save_with_format(&nef, ::image::ImageFormat::Tiff)
+            .unwrap();
+        assert!(image::header_dimensions(&nef).is_some());
+        let loading = choose(&nef, &build_registry());
+        assert!(
+            matches!(loading, ActiveViewer::ImageLoading(_, _, None)),
+            "a RAW promises no size: {}",
+            describe(&loading)
+        );
+        // Its kind's stand-in until the upright preview decodes.
+        let (_, _, known) = content_size(&loading).unwrap();
+        assert!(!known);
+        // The same header read by the image viewer is the picture's size.
+        let shown = image_loading(&nef, "image");
+        let (content, _, known) = content_size(&shown).unwrap();
+        assert!(known);
+        assert_eq!(
+            content,
+            ContentSize::Pixels {
+                width: 160,
+                height: 120
+            }
+        );
     }
 
     #[test]
@@ -2659,7 +2732,7 @@ mod tests {
     fn image_and_pdf_results_from_an_earlier_visit_are_stale() {
         let p = Path::new("/pics/a.png");
         let states: [fn(PathBuf, load::LoadGuard) -> ActiveViewer; 2] = [
-            ActiveViewer::ImageLoading,
+            |p, g| ActiveViewer::ImageLoading(p, g, None),
             #[cfg(feature = "pdf")]
             ActiveViewer::PdfLoading,
             #[cfg(not(feature = "pdf"))]

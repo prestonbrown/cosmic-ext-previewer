@@ -4,7 +4,7 @@
 //! private Xvfb display (see `common::Gui`). Most tests use a 1920x1080
 //! screen, where the cap (90%: 1728x972) leaves room for uncapped sizes.
 
-use crate::common::Gui;
+use crate::common::{Gui, diff_fraction};
 use std::path::{Path, PathBuf};
 
 const HD: &str = "1920x1080";
@@ -180,11 +180,38 @@ fn a_user_resize_stands_and_the_next_file_is_sized_again() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 1600, 400);
     write_png(&file(&dir, "b.png"), 300, 1200);
-    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    let trace = [("COSMIC_EXT_PREVIEWER_TRACE", Path::new("1"))];
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &trace);
     gui.wait_for_geometry("the wide window", |(w, _)| w == 1600);
+    // Well after the app's own request (its answer time is 1 s), so the
+    // app cannot take it for the compositor answering one.
+    std::thread::sleep(std::time::Duration::from_millis(1200));
     gui.resize_window(900, 700);
     std::thread::sleep(std::time::Duration::from_millis(800));
     assert_eq!(gui.geometry(), (900, 700), "the user's size stands");
+    let log = gui.log();
+    assert!(
+        log.contains("resized 900x700 (User)"),
+        "the resize is recorded as the user's:\n{log}"
+    );
     gui.key("Down");
     gui.wait_for_geometry("the next file's own size", |size| size == (360, 972));
+}
+
+#[test]
+fn going_back_before_the_window_answers_ends_at_the_first_files_size() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 1600, 400);
+    write_png(&file(&dir, "b.png"), 300, 1200);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    let a = gui.wait_for_geometry("the wide window", |(w, _)| w == 1600);
+    gui.settle();
+    let shown = gui.capture();
+    // Down to the tall file and straight back, before its size lands.
+    gui.keys_at_once(&["Down", "Up"]);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert_eq!(gui.geometry(), a, "the first file's window");
+    gui.wait_for("the first file drawn as before", |img| {
+        img.dimensions() == shown.dimensions() && diff_fraction(&shown, img) == 0.0
+    });
 }

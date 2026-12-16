@@ -164,6 +164,8 @@ pub struct Player {
     cover_tried: bool,
     /// Most recent video frame; stays `None` for audio-only media.
     pub frame: Option<Frame>,
+    /// The file is sound only, by its type: no frame will come.
+    pub audio_only: bool,
 }
 
 /// Cover art bytes as a drawable image; `None` when they do not decode.
@@ -279,6 +281,7 @@ impl Player {
             cover: None,
             cover_tried: false,
             frame: None,
+            audio_only: false,
         };
         // On failure `player` drops here and releases the half-built pipeline.
         if player.pipeline.set_state(gst::State::Playing).is_err() {

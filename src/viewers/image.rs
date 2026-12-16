@@ -109,6 +109,14 @@ pub fn header_dimensions(path: &Path) -> Option<Dimensions> {
     Some(Dimensions { width, height })
 }
 
+/// Whether a file's header gives the size of the picture the `viewer`
+/// shows. An image's does. A camera RAW's describes a thumbnail or an
+/// unrotated preview, not the upright preview shown, and a drawing has no
+/// raster header.
+pub fn header_promises_shown_size(viewer: &str) -> bool {
+    viewer == "image"
+}
+
 pub fn to_handle(img: &DynamicImage) -> cosmic::widget::image::Handle {
     let rgba = img.to_rgba8();
     cosmic::widget::image::Handle::from_rgba(rgba.width(), rgba.height(), rgba.into_raw())
@@ -159,6 +167,13 @@ pub fn decode_heic(path: &Path) -> Result<(DynamicImage, Dimensions), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_images_header_gives_the_size_shown() {
+        assert!(header_promises_shown_size("image"));
+        assert!(!header_promises_shown_size("raw"));
+        assert!(!header_promises_shown_size("svg"));
+    }
 
     #[test]
     fn decodes_generated_png() {
