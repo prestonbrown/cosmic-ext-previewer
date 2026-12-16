@@ -160,7 +160,7 @@ fn ink_left_edge(img: &image::RgbaImage) -> u32 {
 }
 
 #[test]
-fn a_converted_document_opens_as_wide_as_the_window_and_f_shows_the_whole_page() {
+fn a_converted_document_opens_as_the_whole_page_and_f_fits_its_width() {
     let Some(soffice) = libreoffice() else { return };
     let dir = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
@@ -170,20 +170,64 @@ fn a_converted_document_opens_as_wide_as_the_window_and_f_shows_the_whole_page()
     let mut gui = Gui::open_with_env(&file, &env);
     wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
     gui.settle();
+    let whole = gui.capture();
+    gui.key("f");
     let wide = gui.capture();
     let wide_edge = page_left_edge(&wide);
-    assert!(wide_edge < 16, "fit to width: the page starts at the window's edge, not at x {wide_edge}");
-    gui.key("f");
-    let whole = gui.capture();
-    // The window is shaped for the width fit's trimmed page, so the whole
-    // page fills it too; its side margins come back, so the text moves in.
+    assert!(
+        wide_edge < 16,
+        "f, fit to width: the page starts at the window's edge, not at x {wide_edge}"
+    );
+    // The width fit trims the side margins, so the text moves out.
     let (ink_wide, ink_whole) = (ink_left_edge(&wide), ink_left_edge(&whole));
     assert!(
         ink_whole > ink_wide + 20,
         "whole-page fit: the text starts at x {ink_whole}, width fit at x {ink_wide}"
     );
     gui.key("f");
-    assert_eq!(diff_fraction(&wide, &gui.capture()), 0.0, "f again: back to width fit");
+    assert_eq!(
+        diff_fraction(&whole, &gui.capture()),
+        0.0,
+        "f again: back to the whole page"
+    );
+}
+
+/// The page's white span on the window's middle row: its left edge and width.
+fn page_span(img: &image::RgbaImage) -> (u32, u32) {
+    let y = img.height() / 2;
+    let white = |x: u32| img.get_pixel(x, y).0 == [255, 255, 255, 255];
+    let left = page_left_edge(img);
+    let right = (left..img.width()).rev().find(|&x| white(x)).unwrap();
+    (left, right - left + 1)
+}
+
+#[test]
+fn a_one_page_document_shows_the_whole_page_with_its_margins_and_no_scrolling() {
+    let Some(soffice) = libreoffice() else { return };
+    let file =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/samples/office/workshop-plan.docx");
+    let cache = tempfile::tempdir().unwrap();
+    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_EXT_PREVIEWER_SOFFICE", &soffice)];
+    let mut gui = Gui::open_with_env(&file, &env);
+    wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
+    gui.settle();
+    let page = gui.capture();
+    let (left, width) = page_span(&page);
+    let margin = ink_left_edge(&page) - left;
+    // This page's own margin is about 9% of its width; the width fit's
+    // trimmed page keeps about 3%.
+    assert!(
+        margin as f64 > 0.06 * width as f64,
+        "the page's own left margin shows: {margin} px of a {width} px page"
+    );
+    // Nothing to scroll: the whole page is in the window.
+    let (w, h) = page.dimensions();
+    gui.wheel_down(w / 2, h / 2, 5);
+    assert_eq!(
+        diff_fraction(&page, &gui.capture()),
+        0.0,
+        "the wheel moves nothing"
+    );
 }
 
 /// Opens a DOCX with a cold LibreOffice profile and waits until LibreOffice

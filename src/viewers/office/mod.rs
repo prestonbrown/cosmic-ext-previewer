@@ -107,9 +107,9 @@ impl Kind {
         !matches!(self, Kind::Spreadsheet(_))
     }
 
-    /// Whether its converted pages open as wide as the window: text pages
-    /// read better large and scrolled; slides are seen whole.
-    pub fn reads_fit_to_width(self) -> bool {
+    /// Whether its converted pages are text pages, shaped like a letter
+    /// page until the real page size is known; the rest are wide slides.
+    pub fn has_letter_pages(self) -> bool {
         matches!(self, Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf)
     }
 }

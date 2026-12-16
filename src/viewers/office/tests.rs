@@ -466,11 +466,11 @@ fn an_ods_cell_repeated_across_columns_fills_each_column() {
 }
 
 #[test]
-fn text_documents_open_fit_to_width_and_slides_whole() {
+fn text_documents_have_letter_pages_and_presentations_slides() {
     for kind in [Kind::Docx, Kind::Doc, Kind::Odt, Kind::Rtf] {
-        assert!(kind.reads_fit_to_width(), "{kind:?}");
+        assert!(kind.has_letter_pages(), "{kind:?}");
     }
     for kind in [Kind::Pptx, Kind::Ppt, Kind::Odp] {
-        assert!(!kind.reads_fit_to_width(), "{kind:?}");
+        assert!(!kind.has_letter_pages(), "{kind:?}");
     }
 }

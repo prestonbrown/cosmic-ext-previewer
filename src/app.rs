@@ -516,7 +516,7 @@ fn content_size(active: &ActiveViewer) -> Option<(ContentSize, Chrome, bool)> {
 fn office_content_size(state: &office::State, header: Chrome) -> (ContentSize, Chrome, bool) {
     let spacing = cosmic::theme::spacing();
     let page = ContentSize::Page {
-        aspect: if state.kind.reads_fit_to_width() {
+        aspect: if state.kind.has_letter_pages() {
             window_fit::LETTER_ASPECT
         } else {
             window_fit::SLIDE_ASPECT
@@ -1828,12 +1828,9 @@ impl App {
                 {
                     match result {
                         Ok((pdf, pages, w, h, rgba)) => {
-                            let fit = if state.kind.reads_fit_to_width() {
-                                pdf::Fit::Width
-                            } else {
-                                pdf::Fit::Page
-                            };
-                            self.active = pdf_viewer(pdf, fit, Ok((pages, w, h, rgba)));
+                            // The whole page with its margins, as a PDF
+                            // opens; `f` switches to the width fit.
+                            self.active = pdf_viewer(pdf, pdf::Fit::Page, Ok((pages, w, h, rgba)));
                         }
                         Err(reason) => {
                             state.conversion_failed(reason);
