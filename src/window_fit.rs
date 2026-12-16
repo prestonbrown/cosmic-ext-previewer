@@ -332,20 +332,14 @@ impl Drag {
     /// that puts the held edge under the pointer, within `min` and `max`.
     pub fn moved(&mut self, point: (f32, f32), size: Size, min: Size, max: Size) -> Size {
         let from = |s: Size| (point.0 - s.width / 2.0, point.1 - s.height / 2.0);
-        let inside = |o: (f32, f32)| {
-            (-size.width / 2.0..size.width / 2.0).contains(&o.0)
-                && (-size.height / 2.0..size.height / 2.0).contains(&o.1)
-        };
-        // Over the window as it is now, or away from it and measured from
-        // where it was.
+        // From the surface as the app has it now, or from the one the
+        // compositor last placed under the pointer. Containment cannot
+        // tell them apart: between the configure that spreads the surface
+        // and the commit that moves it, both readings fall inside it.
         let now = from(size);
         let then = from(self.located);
         let distance = |o: (f32, f32)| (o.0 - self.last.0).hypot(o.1 - self.last.1);
-        let over = match (inside(now), !inside(then)) {
-            (true, false) => true,
-            (false, true) => false,
-            _ => distance(now) <= distance(then),
-        };
+        let over = distance(now) <= distance(then);
         let offset = if over {
             self.located = size;
             now
@@ -1613,21 +1607,68 @@ mod tests {
     const FREE: Size = Size::new(1800.0, 1100.0);
 
     /// Drags `edge` along `path` (screen positions) on a window of `size`
-    /// centred at (1000, 600). The drag takes its grip at the first report;
-    /// the surface spreads over [`FREE`] `lag` reports later. Returns, for
-    /// each report, the window size the drag gives.
-    fn drag(edge: Edge, size: Size, path: &[(f32, f32)], lag: usize) -> Vec<Size> {
+    /// centred at (1000, 600). The drag takes its grip at the first report.
+    /// The app learns the spread over [`FREE`] `lag` reports later, and the
+    /// compositor moves the surface `gap` reports after that (the
+    /// configure arrives before the spread buffer is committed). Returns,
+    /// for each report, the window size the drag gives.
+    fn drag_with_gap(
+        edge: Edge,
+        size: Size,
+        path: &[(f32, f32)],
+        lag: usize,
+        gap: usize,
+    ) -> Vec<Size> {
         let mut screen = Centred::new((1000.0, 600.0), size);
         let mut drag = Drag::new(edge, size, screen.pointer(path[0]));
+        let mut app_size = size;
         let mut sizes = Vec::new();
         for (i, &at) in path.iter().enumerate().skip(1) {
             if i == lag + 1 {
+                app_size = FREE;
+            }
+            if i == lag + 1 + gap {
                 screen.size = FREE;
             }
             let local = screen.pointer(at);
-            sizes.push(drag.moved(local, screen.size, ANY, FREE));
+            sizes.push(drag.moved(local, app_size, ANY, FREE));
         }
         sizes
+    }
+
+    fn drag(edge: Edge, size: Size, path: &[(f32, f32)], lag: usize) -> Vec<Size> {
+        drag_with_gap(edge, size, path, lag, 0)
+    }
+
+    #[test]
+    fn reports_between_the_spread_configure_and_its_commit_keep_the_edge() {
+        // Gripped at the right edge, then moving in: the app already has
+        // the spread size while the compositor still measures from the
+        // window.
+        let path: Vec<_> = (0..=12).map(|i| (1398.0 - 2.0 * i as f32, 600.0)).collect();
+        for lag in 0..2 {
+            for gap in 1..4 {
+                let sizes = drag_with_gap(Edge::Right, Size::new(800.0, 600.0), &path, lag, gap);
+                for (size, at) in sizes.iter().zip(&path[1..]) {
+                    assert_eq!(
+                        size.width,
+                        2.0 * (at.0 + 2.0 - 1000.0),
+                        "lag {lag} gap {gap} at {at:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_reviewers_replay_gives_784_not_the_minimum() {
+        // An 800x600 window in a 1600x900 room, right edge gripped at 798
+        // (window coordinates); the app holds the spread size, and the
+        // report at 790 is still measured from the window.
+        let mut d = Drag::new(Edge::Right, Size::new(800.0, 600.0), (798.0, 300.0));
+        let room = Size::new(1600.0, 900.0);
+        let size = d.moved((790.0, 300.0), room, MIN_WINDOW, room);
+        assert_eq!(size.width, 784.0);
     }
 
     #[test]
