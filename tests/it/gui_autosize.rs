@@ -176,6 +176,27 @@ fn down_from_a_wide_image_to_a_tall_one_changes_the_shape() {
 }
 
 #[test]
+fn stepping_from_a_large_file_to_small_ones_shrinks_the_window_each_time() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 1600, 900);
+    write_png(&file(&dir, "b.png"), 16, 16);
+    write_source(&file(&dir, "c.rs"), 3);
+    write_png(&file(&dir, "d.png"), 600, 400);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    gui.wait_for_geometry("the large window", |(w, _)| w == 1600);
+    gui.key("Down");
+    gui.wait_for_geometry("the minimum window", |size| size == (360, 180));
+    gui.key("Down");
+    gui.wait_for_geometry("three lines of text", |(w, h)| h == 240 && w > 360);
+    gui.key("Down");
+    let (w, h) = gui.wait_for_geometry("the small image", |(w, _)| w == 600);
+    assert!(
+        HEADER.contains(&(h - 400)),
+        "600x400 plus the header bar, got {w}x{h}"
+    );
+}
+
+#[test]
 fn a_user_resize_stands_and_the_next_file_is_sized_again() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 1600, 400);

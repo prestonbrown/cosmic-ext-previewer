@@ -39,9 +39,12 @@ window opened at.
 - A configure that repeats the previous configure's size, or carries a size
   the client chose before its latest request, changes nothing: the window
   keeps the size it chose.
-- The first configure after the pick may trim the client's size to the
-  configure bounds (cosmic-comp keeps a new floating window inside the
-  screen's free area): the window takes the trimmed size as its own.
+- The first configure after the pick may trim the client's size to fit
+  where the compositor placed the window: the window takes the trimmed size
+  as its own. cosmic-comp keeps a new floating window inside the screen's
+  free area (both axes, at the configure bounds), and cuts the height of
+  one it cascades below the last window opened (one axis). A tile is
+  shorter on both axes at no bound, and stays the layout's.
 - Any other configure with a new size that is not the one the client chose
   is the layout placing the window (a tile, a snapped half): the window
   takes no size request until a configure gives back the size the client

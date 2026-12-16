@@ -1315,8 +1315,8 @@ fn create_sctk_adwaita_config(theme: Option<Theme>) -> sctk_adwaita::FrameConfig
 ///   does one at a size the client chose and has since replaced, sent
 ///   before the compositor saw the newer request.
 /// - The first configure after the client picked its size may trim it to
-///   the bounds (cosmic-comp keeps a new window inside the screen's free
-///   area): the window takes the trimmed size as its own.
+///   fit where the compositor placed it (see [`trims`]): the window takes
+///   the trimmed size as its own.
 /// - Any other configure with a new size that is not the one the client
 ///   chose is the layout placing the window (a tile, a snap, maximize): the
 ///   window is laid out and takes no size request.
@@ -1393,13 +1393,15 @@ impl Sizing {
         };
         let user = !c.held && (c.resizing || self.dragging);
         let placing = self.configured.is_none() && !self.laid_out;
+        let stale = self.replaced.contains(&size);
         let trimmed = placing
+            && !stale
             && self
                 .chosen
                 .is_some_and(|chosen| trims(chosen, size, c.bounds));
         let floating_size =
             self.chosen == Some(size) || (self.laid_out && self.before_layout == Some(size));
-        let repeat = self.configured == Some(size) || self.replaced.contains(&size);
+        let repeat = self.configured == Some(size) || stale;
         let laid_out = self.laid_out;
         let before = self.configured;
         let next = Self {
@@ -1434,16 +1436,21 @@ impl Sizing {
     }
 }
 
-/// Whether `got` is `chosen` trimmed to `bounds`: on each axis either the
-/// chosen length or a shorter one at the bound.
+/// Whether `got` is `chosen` trimmed to fit where the compositor placed a
+/// new window: no larger on either axis, and shorter on one axis only
+/// (cosmic-comp cuts a window's height to fit below the one opened before
+/// it) or on both only at the bounds (it keeps a window inside the free
+/// area). A tile is shorter on both axes, at no bound.
 fn trims(
     chosen: LogicalSize<u32>,
     got: LogicalSize<u32>,
     bounds: Option<LogicalSize<u32>>,
 ) -> bool {
-    let Some(bounds) = bounds else { return false };
-    let axis = |want: u32, got: u32, bound: u32| got == want || (got < want && got == bound);
-    axis(chosen.width, got.width, bounds.width) && axis(chosen.height, got.height, bounds.height)
+    let (w, h) = (chosen.width, chosen.height);
+    if got.width > w || got.height > h {
+        return false;
+    }
+    got.width == w || got.height == h || bounds.is_some_and(|b| got == b)
 }
 
 #[cfg(test)]
@@ -1570,7 +1577,8 @@ mod sizing_tests {
             let mut w = picked(OPENED);
             let mut last = OPENED;
             for i in 0..requests {
-                last = sz(900 + 10 * i, 600);
+                // The first as tall as the window opened, wider only.
+                last = sz(900 + 10 * i, 560 + 40 * i);
                 assert!(w.request(last));
             }
             w.configure(OPENED);
@@ -1712,6 +1720,21 @@ mod sizing_tests {
             w.configure(mapped);
             assert_eq!(w.size, sz(1000, 339));
         }
+    }
+
+    #[test]
+    fn a_new_window_cut_to_fit_below_the_last_one_opened_takes_requests() {
+        // floating/mod.rs: a new window cascades below the last one opened
+        // (a Files window not moved since), its height cut to end 16 above
+        // the free area's bottom.
+        let mut w = picked(sz(700, 900));
+        w.configure(sz(700, 636));
+        w.configure(sz(700, 636));
+        assert_eq!(w.size, sz(700, 636));
+        assert!(w.takes_requests());
+        assert!(w.request(sz(360, 180)));
+        w.configure(sz(700, 636));
+        assert_eq!(w.size, sz(360, 180));
     }
 
     #[test]
