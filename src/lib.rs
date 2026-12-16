@@ -34,6 +34,7 @@ pub mod filetype;
 mod drag_tracker;
 pub mod keys;
 pub mod mouse_area;
+pub mod overlay;
 pub mod quick_preview;
 pub mod registry;
 pub mod thumbnail;

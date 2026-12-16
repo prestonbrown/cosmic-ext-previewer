@@ -250,6 +250,35 @@ fn every_file_is_centred_on_the_screen_until_the_user_moves_the_window() {
 }
 
 #[test]
+fn ctrl_plus_grows_the_window_about_its_centre_and_later_files_follow() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 800, 400);
+    write_png(&file(&dir, "b.png"), 400, 600);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    let (w, h) = gui.wait_for_geometry("the image's own size", |(w, _)| w == 800);
+    gui.settle();
+    gui.key("ctrl+equal");
+    let grown = gui.wait_for_geometry("a tenth larger", |(gw, _)| gw == 880);
+    assert_eq!(grown.1, (h as f64 * 1.1).round() as u32, "from {w}x{h}");
+    gui.settle();
+    assert!(near(gui.centre(), SCREEN_CENTRE), "at {:?}", gui.centre());
+    // The next file opens a tenth larger than its own size too.
+    gui.key("Down");
+    // The image's height plus the same header.
+    let own_h = 600 + (h - 400);
+    gui.wait_for_geometry("the next file a tenth larger", |size| {
+        size == (440, (own_h as f64 * 1.1).round() as u32)
+    });
+    gui.key("ctrl+0");
+    gui.wait_for_geometry("the file's own size", |size| size == (400, own_h));
+    // Ctrl+- with the image's zoom keys left alone: the window shrinks.
+    gui.key("ctrl+minus");
+    gui.wait_for_geometry("a tenth smaller", |size| {
+        size == (364, (own_h as f64 / 1.1).round() as u32)
+    });
+}
+
+#[test]
 fn a_window_near_the_screens_corner_grows_onto_the_screen() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 16, 16);
@@ -269,13 +298,13 @@ fn a_window_near_the_screens_corner_grows_onto_the_screen() {
 }
 
 #[test]
-fn a_user_resize_stands_and_the_next_file_is_sized_again() {
+fn a_user_resize_stands_and_the_next_file_opens_at_the_users_scale() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 1600, 400);
     write_png(&file(&dir, "b.png"), 300, 1200);
     let trace = [("COSMIC_EXT_PREVIEWER_TRACE", Path::new("1"))];
     let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &trace);
-    gui.wait_for_geometry("the wide window", |(w, _)| w == 1600);
+    let (_, fitted_h) = gui.wait_for_geometry("the wide window", |(w, _)| w == 1600);
     // Well after the app's own request (its answer time is 1 s), so the
     // app cannot take it for the compositor answering one.
     std::thread::sleep(std::time::Duration::from_millis(1200));
@@ -284,11 +313,16 @@ fn a_user_resize_stands_and_the_next_file_is_sized_again() {
     assert_eq!(gui.geometry(), (900, 700), "the user's size stands");
     let log = gui.log();
     assert!(
-        log.contains("resized 900x700 (User)"),
+        log.contains("resized 900x700 (User"),
         "the resize is recorded as the user's:\n{log}"
     );
+    // One factor for both axes, the geometric mean of the two ratios; the
+    // tall file's own window is 360x972, and 360 is the narrowest window.
+    let scale = ((900.0 / 1600.0) * (700.0 / fitted_h as f64)).sqrt();
+    let tall = (360, (972.0 * scale).round() as u32);
+    assert!(scale < 0.95 && tall.1 < 972, "{scale}");
     gui.key("Down");
-    gui.wait_for_geometry("the next file's own size", |size| size == (360, 972));
+    gui.wait_for_geometry("the next file at the user's scale", |size| size == tall);
 }
 
 #[test]

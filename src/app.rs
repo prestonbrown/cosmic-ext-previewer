@@ -1,6 +1,7 @@
 use crate::dbus::{self, Cmd, Out};
 use crate::drag_tracker::DragTracker;
 use crate::keys;
+use crate::overlay;
 use crate::registry::{self, Registry};
 #[cfg(feature = "media")]
 use crate::viewers::media;
@@ -11,6 +12,7 @@ use crate::viewers::{
 };
 use crate::window_fit::{self, Chrome, ContentSize};
 use cosmic::app::{ApplicationExt, Task};
+use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::event::{self, Event, Status};
 use cosmic::iced::keyboard::{self, Key, key::Named};
 use cosmic::iced::{Length, Rectangle, window};
@@ -95,6 +97,21 @@ pub enum Message {
     None,
     AnimTick,
     Close,
+    /// Esc: leaves full screen, else closes.
+    Escape,
+    /// F11: fills the screen with the preview, or goes back.
+    FullScreen,
+    /// Ctrl+=, Ctrl+- or Ctrl+0: the user's resize keys.
+    WindowSizeKey(SizeKey),
+    /// The pointer is over an overlay edge, at this point of the overlay.
+    EdgeHover(cosmic::iced::Point),
+    /// The pointer pressed an overlay edge or corner.
+    EdgePressed(window_fit::Edge),
+    /// The pointer moved during an overlay edge drag, to this point of the
+    /// overlay surface.
+    EdgeMoved(cosmic::iced::Point),
+    /// The button came up, ending an overlay edge drag.
+    EdgeReleased,
     /// Header-bar drag on a non-main (service) window; starts an
     /// interactive compositor move, mirroring the standalone template's
     /// `Action::Drag` wiring in libcosmic's `view_main`.
@@ -108,7 +125,7 @@ pub enum Message {
     SvgZoom(f32),
     SvgFit,
     /// The window changed to this size; a drawing may need a render to match.
-    WindowResized(cosmic::iced::Size),
+    WindowResized(window::Id, cosmic::iced::Size),
     /// The logical size of the monitor the window is on, when known.
     MonitorSize(Option<cosmic::iced::Size>),
     /// Ask again for the monitor the backend could not name.
@@ -121,8 +138,8 @@ pub enum Message {
     MeshZoom(f32),
     MeshReset,
     MeshWireframe,
-    /// A window opened; its display scale is asked for next.
-    WindowOpened(window::Id),
+    /// A window opened at this size; its display scale is asked for next.
+    WindowOpened(window::Id, cosmic::iced::Size),
     /// The display's pixels per logical unit for the window, before the
     /// app's own scale.
     WindowScale(f32),
@@ -918,6 +935,9 @@ fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Mess
     if !matches!(status, Status::Ignored) {
         return None;
     }
+    if modifiers.control() && !modifiers.alt() && !modifiers.logo() {
+        return size_key(key.as_ref(), physical_key).map(Message::WindowSizeKey);
+    }
     // `+` arrives as Shift+`=` on QWERTY, so Shift alone is allowed for
     // character keys; every other key requires no modifiers at all.
     let shift_for_character =
@@ -926,7 +946,8 @@ fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Mess
         return None;
     }
     match key.as_ref() {
-        Key::Named(Named::Escape) => Some(Message::Close),
+        Key::Named(Named::Escape) => Some(Message::Escape),
+        Key::Named(Named::F11) => Some(Message::FullScreen),
         Key::Named(Named::ArrowUp) => Some(Message::Navigate(-1)),
         Key::Named(Named::ArrowDown) => Some(Message::Navigate(1)),
         Key::Named(Named::PageUp) => Some(Message::Navigate(-5)),
@@ -958,12 +979,125 @@ fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Mess
     }
 }
 
+/// The user's window resize keys, pressed with Ctrl: `=` (or `+`) grows the
+/// window, `-` shrinks it, `0` gives it back its fitted size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SizeKey {
+    Grow,
+    Shrink,
+    Reset,
+}
+
+/// The resize key `key` is with Ctrl held, if any; the physical key decides
+/// for layouts whose `=`, `-` or `0` sit elsewhere.
+fn size_key(key: Key<&str>, physical: keyboard::key::Physical) -> Option<SizeKey> {
+    use keyboard::key::{Code, Physical};
+    match key {
+        Key::Character("=" | "+") => Some(SizeKey::Grow),
+        Key::Character("-") => Some(SizeKey::Shrink),
+        Key::Character("0") => Some(SizeKey::Reset),
+        _ => match physical {
+            Physical::Code(Code::Equal | Code::NumpadAdd) => Some(SizeKey::Grow),
+            Physical::Code(Code::Minus | Code::NumpadSubtract) => Some(SizeKey::Shrink),
+            Physical::Code(Code::Digit0 | Code::Numpad0) => Some(SizeKey::Reset),
+            _ => None,
+        },
+    }
+}
+
+/// The pointer shape over an edge or corner.
+fn edge_cursor(edge: window_fit::Edge) -> cosmic::iced::mouse::Interaction {
+    use cosmic::iced::mouse::Interaction;
+    use window_fit::Edge;
+    match edge {
+        Edge::Left | Edge::Right => Interaction::ResizingHorizontally,
+        Edge::Top | Edge::Bottom => Interaction::ResizingVertically,
+        Edge::TopLeft | Edge::BottomRight => Interaction::ResizingDiagonallyDown,
+        Edge::TopRight | Edge::BottomLeft => Interaction::ResizingDiagonallyUp,
+    }
+}
+
+/// `window` with a grab band along each edge of an overlay of `size`, and
+/// a larger one at each corner, laid over it.
+fn overlay_edges(window: Element<'_, Message>, size: cosmic::iced::Size) -> Element<'_, Message> {
+    use window_fit::Edge;
+    let corner = 2.0 * EDGE_BAND;
+    let bands = [
+        (Edge::Top, Length::Fill, Length::Fixed(EDGE_BAND)),
+        (Edge::Bottom, Length::Fill, Length::Fixed(EDGE_BAND)),
+        (Edge::Left, Length::Fixed(EDGE_BAND), Length::Fill),
+        (Edge::Right, Length::Fixed(EDGE_BAND), Length::Fill),
+        (Edge::TopLeft, Length::Fixed(corner), Length::Fixed(corner)),
+        (Edge::TopRight, Length::Fixed(corner), Length::Fixed(corner)),
+        (
+            Edge::BottomLeft,
+            Length::Fixed(corner),
+            Length::Fixed(corner),
+        ),
+        (
+            Edge::BottomRight,
+            Length::Fixed(corner),
+            Length::Fixed(corner),
+        ),
+    ];
+    let mut layers = cosmic::iced::widget::Stack::with_capacity(1 + bands.len()).push(window);
+    for (edge, width, height) in bands {
+        // The band's top-left corner in the overlay, for its pointer
+        // positions, which are the band's own.
+        let right = |w: f32| size.width - w;
+        let bottom = |h: f32| size.height - h;
+        let origin = match edge {
+            Edge::Top | Edge::Left | Edge::TopLeft => (0.0, 0.0),
+            Edge::Bottom => (0.0, bottom(EDGE_BAND)),
+            Edge::Right => (right(EDGE_BAND), 0.0),
+            Edge::TopRight => (right(corner), 0.0),
+            Edge::BottomLeft => (0.0, bottom(corner)),
+            Edge::BottomRight => (right(corner), bottom(corner)),
+        };
+        let (align_x, align_y) = match edge {
+            Edge::Top | Edge::TopLeft => (Horizontal::Left, Vertical::Top),
+            Edge::Bottom | Edge::BottomLeft => (Horizontal::Left, Vertical::Bottom),
+            Edge::Left => (Horizontal::Left, Vertical::Top),
+            Edge::Right | Edge::TopRight => (Horizontal::Right, Vertical::Top),
+            Edge::BottomRight => (Horizontal::Right, Vertical::Bottom),
+        };
+        let band = widget::mouse_area(widget::Space::new().width(width).height(height))
+            .interaction(edge_cursor(edge))
+            .on_move(move |p| {
+                Message::EdgeHover(cosmic::iced::Point::new(origin.0 + p.x, origin.1 + p.y))
+            })
+            .on_press(Message::EdgePressed(edge));
+        layers = layers.push(
+            widget::container(band)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(align_x)
+                .align_y(align_y),
+        );
+    }
+    layers.into()
+}
+
+/// Pointer events of an overlay edge drag: where the pointer went, and the
+/// button coming up.
+fn edge_drag_message(event: Event, _status: Status, _id: window::Id) -> Option<Message> {
+    match event {
+        Event::Mouse(cosmic::iced::mouse::Event::CursorMoved { position }) => {
+            Some(Message::EdgeMoved(position))
+        }
+        Event::Mouse(cosmic::iced::mouse::Event::ButtonReleased(
+            cosmic::iced::mouse::Button::Left,
+        )) => Some(Message::EdgeReleased),
+        _ => None,
+    }
+}
+
 /// Window events the mesh view's pixel size depends on.
 fn window_message(event: Event, _status: Status, id: window::Id) -> Option<Message> {
     match event {
-        Event::Window(window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
+        Event::Window(window::Event::Opened { size, .. }) => Some(Message::WindowOpened(id, size)),
         Event::Window(window::Event::Rescaled(scale)) => Some(Message::WindowScale(scale)),
-        Event::Window(window::Event::Resized(size)) => Some(Message::WindowResized(size)),
+        Event::Window(window::Event::Resized(size)) => Some(Message::WindowResized(id, size)),
         _ => None,
     }
 }
@@ -1010,7 +1144,45 @@ pub struct App {
     /// A new window's monitor size was asked for and has not been answered:
     /// its first file waits for it rather than resize twice.
     awaiting_monitor: bool,
+    /// The service window is a layer-shell overlay (see [`crate::overlay`]).
+    overlay: bool,
+    /// The overlay's measuring surface, while it is open.
+    measuring: Option<window::Id>,
+    /// The window's size as last reported (or as created).
+    window_size: cosmic::iced::Size,
+    /// How much larger than fitted the user wants windows, from their last
+    /// resize; each file opens at its fitted size times this.
+    user_scale: f32,
+    /// The file on show's fitted size, before the user's scale.
+    fitted: Option<cosmic::iced::Size>,
+    /// Where the pointer last was over an overlay edge.
+    edge_hover: Option<cosmic::iced::Point>,
+    /// The overlay edge drag under way.
+    edge_drag: Option<EdgeDrag>,
+    /// Full screen, with the size to go back to.
+    full_screen: Option<cosmic::iced::Size>,
+    /// Leaving full screen, until the window is back at this size.
+    restoring: Option<cosmic::iced::Size>,
+    /// The window's size in full screen, as reported.
+    full_screen_size: Option<cosmic::iced::Size>,
 }
+
+/// An overlay edge drag. The overlay is spread over the free area for the
+/// drag and draws the window at `size`, centred, inside it.
+#[derive(Clone, Copy, Debug)]
+struct EdgeDrag {
+    drag: window_fit::Drag,
+    /// The window's size as the drag has it.
+    size: cosmic::iced::Size,
+    /// The overlay surface's size as last reported.
+    surface: cosmic::iced::Size,
+    /// The free area the window may grow to.
+    room: cosmic::iced::Size,
+}
+
+/// How far into the overlay its edges can be grabbed, in logical units;
+/// corners take twice that along each side.
+const EDGE_BAND: f32 = 6.0;
 
 fn image_scroll_id() -> cosmic::iced::widget::Id {
     cosmic::iced::widget::Id::new("image-zoom")
@@ -1125,6 +1297,16 @@ impl Application for App {
             seen,
             created,
             awaiting_monitor: false,
+            overlay: false,
+            measuring: None,
+            window_size: created,
+            user_scale: 1.0,
+            fitted: None,
+            edge_hover: None,
+            edge_drag: None,
+            full_screen: None,
+            restoring: None,
+            full_screen_size: None,
         };
         app.fit.file_shown();
         // Service mode starts windowless: the preview window is created on
@@ -1170,6 +1352,9 @@ impl Application for App {
         if self.dbus_service {
             subs.push(crate::dbus::subscription());
         }
+        if self.edge_drag.is_some() {
+            subs.push(event::listen_with(edge_drag_message));
+        }
         if self.quick_preview {
             subs.push(crate::quick_preview::toggle::subscription());
         }
@@ -1184,13 +1369,41 @@ impl Application for App {
             .then(|| Message::DbusCmd(Cmd::WindowClosed))
     }
 
-    fn on_window_resize(&mut self, _id: window::Id, width: f32, height: f32) {
-        let origin = self.fit.observed(
-            cosmic::iced::Size::new(width, height),
-            std::time::Instant::now(),
+    fn on_window_resize(&mut self, id: window::Id, width: f32, height: f32) {
+        if self.measuring == Some(id) {
+            return;
+        }
+        let size = cosmic::iced::Size::new(width, height);
+        if let Some(drag) = &mut self.edge_drag {
+            // The overlay is spread for the drag; the window is drawn inside.
+            drag.surface = size;
+            crate::trace("window", &format!("spread {width}x{height}"));
+            return;
+        }
+        self.set_viewport(size);
+        if self.full_screen.is_some() {
+            crate::trace("window", &format!("full screen {width}x{height}"));
+            self.full_screen_size = Some(size);
+            return;
+        }
+        if self.restoring.is_some() {
+            // `restored` settles it.
+            return;
+        }
+        self.window_size = size;
+        let origin = self.fit.observed(size, std::time::Instant::now());
+        if origin == window_fit::Origin::User
+            && let Some(fitted) = self.fitted
+        {
+            self.user_scale = window_fit::user_scale(size, fitted);
+        }
+        crate::trace(
+            "window",
+            &format!(
+                "resized {width}x{height} ({origin:?}, scale {:.3})",
+                self.user_scale
+            ),
         );
-        crate::trace("window", &format!("resized {width}x{height} ({origin:?})"));
-        self.set_viewport(cosmic::iced::Size::new(width, height));
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -1245,25 +1458,55 @@ impl Application for App {
     /// blur never reaches a non-main window, so the letterbox regions
     /// would show the desktop through the ARGB surface otherwise
     /// (`service_window_backing`).
+    ///
+    /// An overlay cannot be moved, so its header bar does not drag; it
+    /// gets grab bands along its edges instead (`overlay_edges`).
     fn view_window(&self, id: window::Id) -> Element<'_, Message> {
-        let focused = self.core.focused_window().is_some_and(|f| f == id);
-        widget::container(
+        if self.measuring == Some(id) {
+            return widget::Space::new()
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
+        // An overlay reports no focus to the app; it has the keyboard
+        // whenever the user is working in it.
+        let focused = self.overlay || self.core.focused_window().is_some_and(|f| f == id);
+        let header = widget::header_bar()
+            .title(window_title(self.path.as_deref()))
+            .on_close(Message::Close)
+            .focused(focused);
+        let header = if self.overlay {
+            header
+        } else {
+            header.on_drag(Message::WindowDrag(id))
+        };
+        let window = widget::container(
             widget::column::with_capacity(2)
-                .push(
-                    widget::header_bar()
-                        .title(window_title(self.path.as_deref()))
-                        .on_close(Message::Close)
-                        .on_drag(Message::WindowDrag(id))
-                        .focused(focused),
-                )
+                .push(header)
                 .push(widget::container(self.view()).height(Length::Fill))
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
         .width(Length::Fill)
         .height(Length::Fill)
-        .class(service_window_backing())
-        .into()
+        .class(service_window_backing());
+        if !self.overlay {
+            return window.into();
+        }
+        if let Some(drag) = &self.edge_drag {
+            let framed = widget::container(window)
+                .width(Length::Fixed(drag.size.width))
+                .height(Length::Fixed(drag.size.height));
+            let spread = widget::container(framed)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(Horizontal::Center)
+                .align_y(Vertical::Center);
+            return widget::mouse_area(spread)
+                .interaction(edge_cursor(drag.drag.edge()))
+                .into();
+        }
+        overlay_edges(window.into(), self.window_size)
     }
 }
 
@@ -1275,10 +1518,38 @@ impl App {
             Message::Close => {
                 release_viewer(&mut self.active);
                 match self.dbus_window.or(self.core.main_window_id()) {
-                    Some(id) => window::close(id),
+                    Some(id) => self.close_window(id),
                     None => Task::none(),
                 }
             }
+            Message::Escape => {
+                if self.full_screen.is_some() {
+                    self.handle(Message::FullScreen)
+                } else {
+                    self.handle(Message::Close)
+                }
+            }
+            Message::FullScreen => self.toggle_full_screen(),
+            Message::WindowSizeKey(key) => self.size_key(key),
+            Message::EdgeHover(point) => {
+                self.edge_hover = Some(point);
+                Task::none()
+            }
+            Message::EdgePressed(edge) => self.edge_pressed(edge),
+            Message::EdgeMoved(point) => {
+                if let Some(drag) = &mut self.edge_drag {
+                    drag.size = drag.drag.moved(
+                        (point.x, point.y),
+                        drag.surface,
+                        window_fit::MIN_WINDOW,
+                        drag.room,
+                    );
+                    let size = drag.size;
+                    self.set_viewport(size);
+                }
+                Task::none()
+            }
+            Message::EdgeReleased => self.edge_released(),
             #[cfg(feature = "media")]
             Message::MediaTick => {
                 if let Some(path) = self.path.clone() {
@@ -1346,7 +1617,15 @@ impl App {
                 }
                 self.svg_render_task()
             }
-            Message::WindowResized(size) => {
+            Message::WindowResized(id, size) => {
+                if self.measuring == Some(id) || self.edge_drag.is_some() {
+                    return Task::none();
+                }
+                if self.restoring.is_some() {
+                    self.set_viewport(size);
+                    self.restored(size);
+                    return Task::none();
+                }
                 // This can arrive before `on_window_resize`, so the render
                 // must not wait for that to update the viewport.
                 self.set_viewport(size);
@@ -1498,11 +1777,22 @@ impl App {
                 }
                 Task::none()
             }
-            Message::WindowOpened(id) => {
+            Message::WindowOpened(id, size) if self.measuring == Some(id) => {
+                // The measuring surface's size is the overlay's room.
+                self.measuring = None;
+                crate::trace(
+                    "window",
+                    &format!("free area {}x{}", size.width, size.height),
+                );
+                let reported = self.handle(Message::MonitorSize(Some(size)));
+                Task::batch([overlay::close(id), reported])
+            }
+            Message::WindowOpened(id, _) => {
                 crate::trace("window", "opened");
                 self.window_ready = true;
                 self.fresh_window = true;
                 self.fit.window_opened(self.created, std::time::Instant::now());
+                self.window_size = self.created;
                 self.fit.file_shown();
                 self.screen.window_opened();
                 self.monitor_asks_left = MONITOR_ASKS;
@@ -1790,22 +2080,33 @@ impl App {
                 _ => Task::none(),
             },
             Message::DbusCmd(cmd) => {
+                let mut close_measuring = Task::none();
                 if matches!(cmd, Cmd::WindowClosed) {
                     self.dbus_window = None;
                     self.window_ready = false;
                     release_viewer(&mut self.active);
+                    if let Some(id) = self.measuring.take() {
+                        close_measuring = overlay::close(id);
+                    }
+                    self.overlay = false;
+                    self.user_scale = 1.0;
+                    self.edge_hover = None;
+                    self.edge_drag = None;
+                    self.full_screen = None;
+                    self.restoring = None;
+                    self.full_screen_size = None;
                 }
                 if let Cmd::ShowFile { parent_handle, .. } = &cmd {
                     // parent_handle is reserved for window parenting (v1:
                     // informational only).
                     eprintln!("cosmic-ext-previewer: ShowFile parent={parent_handle}");
                 }
-                match dbus::step(&mut self.dbus_showing, cmd) {
+                let stepped = match dbus::step(&mut self.dbus_showing, cmd) {
                     Out::OpenOrReplace(uri) => self.dbus_open(&uri),
                     Out::CloseWindow => {
                         release_viewer(&mut self.active);
                         match self.dbus_window {
-                            Some(id) => window::close(id),
+                            Some(id) => self.close_window(id),
                             None => Task::none(),
                         }
                     }
@@ -1843,7 +2144,8 @@ impl App {
                         })
                     }
                     Out::Noop => Task::none(),
-                }
+                };
+                Task::batch([close_measuring, stepped])
             }
             Message::DbusConnected(emitter) => {
                 self.dbus_emitter = Some(emitter);
@@ -1930,7 +2232,16 @@ impl App {
     }
 
     /// Asks for the monitor's size; the answer arrives as `MonitorSize`.
-    fn monitor_task(&self) -> Task<Message> {
+    fn monitor_task(&mut self) -> Task<Message> {
+        if self.overlay {
+            // The overlay's room is measured by a surface of its own.
+            if !self.window_ready || self.measuring.is_some() {
+                return Task::none();
+            }
+            let id = window::Id::unique();
+            self.measuring = Some(id);
+            return overlay::measure(id);
+        }
         match self.window_id() {
             Some(id) if self.window_ready => window::monitor_size(id)
                 .map(|size| cosmic::Action::from(Message::MonitorSize(size))),
@@ -1947,7 +2258,13 @@ impl App {
         let Some(id) = self.window_id() else {
             return Task::none();
         };
-        if !self.window_ready || self.awaiting_monitor || !self.fit.wants_fit(now) {
+        if !self.window_ready
+            || self.awaiting_monitor
+            || self.edge_drag.is_some()
+            || self.full_screen.is_some()
+            || self.restoring.is_some()
+            || !self.fit.wants_fit(now)
+        {
             return Task::none();
         }
         let Some((content, chrome, known)) = content_size(&self.active) else {
@@ -1961,12 +2278,17 @@ impl App {
             monitor: self.screen.monitor,
             scale: self.px_per_unit(),
         };
-        let size = window_fit::fitted_window(content, display, chrome);
+        let fitted = window_fit::fitted_window(content, display, chrome);
+        self.fitted = Some(fitted);
+        let size = window_fit::scaled(fitted, self.user_scale, self.room());
         let send = self.fit.ask(size, known, now);
         crate::trace(
             "window",
             &format!(
-                "fit {content:?} -> {}x{} ({}{})",
+                "fit {content:?} -> {}x{} at scale {:.3}: {}x{} ({}{})",
+                fitted.width,
+                fitted.height,
+                self.user_scale,
                 size.width,
                 size.height,
                 if known { "final" } else { "stand-in" },
@@ -1976,13 +2298,191 @@ impl App {
         if !send {
             return Task::none();
         }
-        // `window::resize` takes the backend's logical units, which do not
-        // include the app's own scale.
+        self.resize_window(id, size)
+    }
+
+    /// Resizes the service or standalone window (the overlay, if it is one).
+    fn resize_window(&self, id: window::Id, size: cosmic::iced::Size) -> Task<Message> {
+        // Both take the backend's logical units, which do not include the
+        // app's own scale.
         let app_scale = self.core.scale_factor();
-        window::resize(
-            id,
-            cosmic::iced::Size::new(size.width * app_scale, size.height * app_scale),
-        )
+        if self.overlay {
+            overlay::resize(id, size, app_scale)
+        } else {
+            window::resize(
+                id,
+                cosmic::iced::Size::new(size.width * app_scale, size.height * app_scale),
+            )
+        }
+    }
+
+    fn close_window(&self, id: window::Id) -> Task<Message> {
+        if self.overlay {
+            overlay::close(id)
+        } else {
+            window::close(id)
+        }
+    }
+
+    /// The most room a window may take: the overlay's free area, else the
+    /// monitor.
+    fn room(&self) -> cosmic::iced::Size {
+        self.screen
+            .monitor
+            .and_then(window_fit::sane_monitor)
+            .unwrap_or(window_fit::FALLBACK_MONITOR)
+    }
+
+    /// Ctrl+= and Ctrl+- resize the window by a step about its centre, and
+    /// the user's scale goes with it to later files; Ctrl+0 drops the scale
+    /// and fits the file on show again.
+    fn size_key(&mut self, key: SizeKey) -> Task<Message> {
+        let Some(id) = self.window_id() else {
+            return Task::none();
+        };
+        if !self.window_ready
+            || self.edge_drag.is_some()
+            || self.full_screen.is_some()
+            || self.restoring.is_some()
+        {
+            return Task::none();
+        }
+        let grow = match key {
+            SizeKey::Reset => {
+                self.user_scale = 1.0;
+                self.fit.refit();
+                crate::trace("window", "scale reset");
+                return Task::none();
+            }
+            SizeKey::Grow => true,
+            SizeKey::Shrink => false,
+        };
+        let size = window_fit::stepped(self.window_size, grow, self.room());
+        if let Some(fitted) = self.fitted {
+            self.user_scale = window_fit::user_scale(size, fitted);
+        }
+        let now = std::time::Instant::now();
+        self.fit.ask(size, true, now);
+        self.fit.user_sized(now);
+        crate::trace(
+            "window",
+            &format!(
+                "{} to {}x{}, scale {:.3}",
+                if grow { "grow" } else { "shrink" },
+                size.width,
+                size.height,
+                self.user_scale
+            ),
+        );
+        self.resize_window(id, size)
+    }
+
+    /// A press on an overlay edge: the overlay spreads over its free area
+    /// and draws the window inside it while the drag lasts.
+    fn edge_pressed(&mut self, edge: window_fit::Edge) -> Task<Message> {
+        let Some(id) = self.window_id() else {
+            return Task::none();
+        };
+        // The free area must be known: the overlay takes a size asked for
+        // as its own at once.
+        if !self.overlay
+            || !self.screen.confirmed()
+            || self.full_screen.is_some()
+            || self.restoring.is_some()
+        {
+            return Task::none();
+        }
+        let size = self.window_size;
+        let point = self
+            .edge_hover
+            .map_or((size.width / 2.0, size.height / 2.0), |p| (p.x, p.y));
+        let room = self.room();
+        self.edge_drag = Some(EdgeDrag {
+            drag: window_fit::Drag::new(edge, size, point),
+            size,
+            surface: size,
+            room,
+        });
+        crate::trace(
+            "window",
+            &format!("drag {edge:?} from {:.0},{:.0}", point.0, point.1),
+        );
+        overlay::spread(id, room, self.core.scale_factor())
+    }
+
+    /// The end of an overlay edge drag: the overlay takes the size the
+    /// window was dragged to, and the user's scale goes with it to later
+    /// files.
+    fn edge_released(&mut self) -> Task<Message> {
+        let Some(drag) = self.edge_drag.take() else {
+            return Task::none();
+        };
+        let Some(id) = self.window_id() else {
+            return Task::none();
+        };
+        let size = drag.size;
+        if let Some(fitted) = self.fitted {
+            self.user_scale = window_fit::user_scale(size, fitted);
+        }
+        let now = std::time::Instant::now();
+        self.fit.ask(size, true, now);
+        self.fit.user_sized(now);
+        self.window_size = size;
+        self.set_viewport(size);
+        crate::trace(
+            "window",
+            &format!(
+                "dragged to {}x{}, scale {:.3}",
+                size.width, size.height, self.user_scale
+            ),
+        );
+        // Asked for even when the tracker has the window at this size: the
+        // spread overlay is not.
+        overlay::resize(id, size, self.core.scale_factor())
+    }
+
+    /// A size reported while the overlay leaves full screen: the first that
+    /// is not the full-screen size ends it.
+    fn restored(&mut self, size: cosmic::iced::Size) {
+        let near = |a: cosmic::iced::Size, b: cosmic::iced::Size| {
+            (a.width - b.width).abs() <= 2.0 && (a.height - b.height).abs() <= 2.0
+        };
+        crate::trace(
+            "window",
+            &format!("leaving full screen: {}x{}", size.width, size.height),
+        );
+        if self.full_screen_size.is_some_and(|full| near(size, full)) {
+            return;
+        }
+        self.restoring = None;
+        self.full_screen_size = None;
+        self.window_size = size;
+    }
+
+    /// F11: the overlay covers its whole output; again, and it is back at
+    /// its size. An ordinary window has the compositor's own full screen
+    /// and maximize instead: cosmic-comp brings a window out of full screen
+    /// at a size of its own, which the window then keeps as the layout's.
+    fn toggle_full_screen(&mut self) -> Task<Message> {
+        let Some(id) = self.window_id() else {
+            return Task::none();
+        };
+        if !self.overlay || !self.window_ready || self.edge_drag.is_some() {
+            return Task::none();
+        }
+        let app_scale = self.core.scale_factor();
+        match self.full_screen.take() {
+            None => {
+                self.full_screen = Some(self.window_size);
+                crate::trace("window", "full screen on");
+                overlay::full_screen(id, true, self.window_size, app_scale)
+            }
+            Some(back) => {
+                self.restoring = Some(back);
+                crate::trace("window", "full screen off");
+                overlay::full_screen(id, false, back, app_scale)
+            }
+        }
     }
 
     /// Off-thread work the freshly chosen viewer needs before it can show
@@ -2017,9 +2517,17 @@ impl App {
                     scale: self.px_per_unit(),
                 }),
             );
-            let (id, spawn) = window::open(dbus_window_settings(self.created));
-            self.dbus_window = Some(id);
-            let spawn = spawn.map(|_| cosmic::Action::from(Message::None));
+            self.window_size = self.created;
+            self.overlay = overlay::available();
+            let spawn = if self.overlay {
+                let id = window::Id::unique();
+                self.dbus_window = Some(id);
+                overlay::open(id, self.created, self.core.scale_factor())
+            } else {
+                let (id, spawn) = window::open(dbus_window_settings(self.created));
+                self.dbus_window = Some(id);
+                spawn.map(|_| cosmic::Action::from(Message::None))
+            };
             let open = self.shown_file_tasks(&path);
             return Task::batch([spawn, open]);
         }
@@ -2458,6 +2966,86 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pressed(
+        key: &str,
+        code: keyboard::key::Code,
+        modifiers: keyboard::Modifiers,
+    ) -> Option<Message> {
+        let key = match key {
+            "F11" => Key::Named(Named::F11),
+            "Escape" => Key::Named(Named::Escape),
+            c => Key::Character(c.into()),
+        };
+        key_message(
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: key.clone(),
+                modified_key: key,
+                physical_key: keyboard::key::Physical::Code(code),
+                location: keyboard::Location::Standard,
+                modifiers,
+                text: None,
+                repeat: false,
+            }),
+            Status::Ignored,
+            window::Id::RESERVED,
+        )
+    }
+
+    #[test]
+    fn ctrl_resize_keys_size_the_window_and_never_reach_the_viewer() {
+        use keyboard::Modifiers as M;
+        use keyboard::key::Code;
+        let size = |m: Option<Message>| match m {
+            Some(Message::WindowSizeKey(k)) => Some(k),
+            _ => None,
+        };
+        assert_eq!(
+            size(pressed("=", Code::Equal, M::CTRL)),
+            Some(SizeKey::Grow)
+        );
+        assert_eq!(
+            size(pressed("+", Code::Equal, M::CTRL | M::SHIFT)),
+            Some(SizeKey::Grow)
+        );
+        assert_eq!(
+            size(pressed("-", Code::Minus, M::CTRL)),
+            Some(SizeKey::Shrink)
+        );
+        assert_eq!(
+            size(pressed("0", Code::Digit0, M::CTRL)),
+            Some(SizeKey::Reset)
+        );
+        // A layout whose keys there type other characters.
+        assert_eq!(
+            size(pressed("ß", Code::Minus, M::CTRL)),
+            Some(SizeKey::Shrink)
+        );
+        assert!(pressed("f", Code::KeyF, M::CTRL).is_none());
+        // Without Ctrl they stay the viewers' zoom keys.
+        assert!(matches!(
+            pressed("=", Code::Equal, M::empty()),
+            Some(Message::ViewerKey('+'))
+        ));
+        assert!(matches!(
+            pressed("-", Code::Minus, M::empty()),
+            Some(Message::ViewerKey('-'))
+        ));
+    }
+
+    #[test]
+    fn f11_and_escape_have_their_own_messages() {
+        use keyboard::key::Code;
+        let none = keyboard::Modifiers::empty();
+        assert!(matches!(
+            pressed("F11", Code::F11, none),
+            Some(Message::FullScreen)
+        ));
+        assert!(matches!(
+            pressed("Escape", Code::Escape, none),
+            Some(Message::Escape)
+        ));
+    }
 
     /// Writes an animated GIF of `frames` noise frames, each a different
     /// solid band colour on top, large enough to cross the async threshold.

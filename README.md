@@ -148,11 +148,15 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 
 - **From COSMIC Files:** right-click a file → Open With → Previewer.
 - **From a terminal:** `cosmic-ext-previewer <file>`.
-- **Window size:** the window sizes itself to each file you show: a picture at its own size, a page page-shaped, text about 100 columns wide. It never covers more than 90% of the screen.
+- **Window size:** the window sizes itself to each file you show: a picture at its own size, a page page-shaped, text about 100 columns wide. It never covers more than 90% of the screen. Make it bigger or smaller (drag an edge, or `Ctrl+=` / `Ctrl+-`) and the next files open bigger or smaller by the same amount, each in its own shape.
+- **On COSMIC** the preview from COSMIC Files floats in the middle of the screen, above other windows, and stays centred as it resizes. It has no taskbar or Alt+Tab entry and cannot be moved.
 
 | Key | Action |
 |-----|--------|
 | `Space` / `Esc` | Close |
+| `Ctrl+=` / `Ctrl+-` | Make the window bigger / smaller |
+| `Ctrl+0` | Back to the file's own size |
+| `F11` | Fill the screen (the COSMIC Files preview); `Esc` leaves it |
 | `Up` / `Down` | Previous / next file in the folder |
 | `PgUp` / `PgDn` | Jump five files back / ahead |
 | `+` / `-` | Zoom in / out |
