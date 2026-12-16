@@ -161,6 +161,8 @@ pub enum Message {
     PdfRendered(PathBuf, u32, f32, Result<(u32, u32, Vec<u8>), String>),
     /// The office viewer's built-in reader finished.
     OfficeLoaded(PathBuf, load::CancelToken, Result<office::Preview, String>),
+    /// The page shape an office file declares, if any.
+    OfficePage(PathBuf, load::CancelToken, Option<f32>),
     /// LibreOffice converted an office file: the PDF and its first page.
     #[cfg(feature = "pdf")]
     OfficeConverted(
@@ -516,14 +518,13 @@ fn content_size(active: &ActiveViewer) -> Option<(ContentSize, Chrome, bool)> {
 fn office_content_size(state: &office::State, header: Chrome) -> (ContentSize, Chrome, bool) {
     let spacing = cosmic::theme::spacing();
     let page = ContentSize::Page {
-        aspect: if state.kind.has_letter_pages() {
-            window_fit::LETTER_ASPECT
-        } else {
-            window_fit::SLIDE_ASPECT
-        },
+        aspect: state
+            .page
+            .unwrap_or_else(|| office::page::assumed(state.kind)),
     };
+    let page_known = state.page.is_some();
     if state.conversion == office::Conversion::Running {
-        return (page, header, false);
+        return (page, header, page_known);
     }
     match &state.shown {
         office::Shown::Loading => (ContentSize::Card, header, false),
@@ -551,7 +552,7 @@ fn office_content_size(state: &office::State, header: Chrome) -> (ContentSize, C
                 true,
             )
         }
-        office::Shown::Document(_) => (page, header, true),
+        office::Shown::Document(_) => (page, header, page_known),
         office::Shown::Picture(cosmic::widget::image::Handle::Rgba { width, height, .. }) => (
             ContentSize::Pixels {
                 width: *width,
@@ -862,6 +863,17 @@ fn office_tasks(state: &office::State) -> Task<Message> {
             Message::OfficeLoaded(path, token, result)
         })
     };
+    let page = if kind.declares_page() {
+        let (path, token) = (path.clone(), token.clone());
+        off_thread(move || {
+            let budget = office::package::Budget::new(token.clone(), office::page::READ_LIMIT);
+            let declared = no_panic(|| Ok(office::page::declared(&path, kind, &budget)));
+            Message::OfficePage(path, token, declared.ok().flatten())
+        })
+    } else {
+        Task::none()
+    };
+    let read = Task::batch([page, read]);
     #[cfg(feature = "pdf")]
     if let Some(converter) = state.converter.clone() {
         let killer = state.killer.0.clone();
@@ -1644,7 +1656,7 @@ impl App {
                     if let Some(m) = self.screen.monitor {
                         crate::trace("window", &format!("monitor {}x{}", m.width, m.height));
                     }
-                    self.fit.monitor_changed();
+                    self.fit.size_again();
                 }
                 self.remember_display();
                 if self.screen.confirmed() || self.monitor_asks_left == 0 {
@@ -1805,10 +1817,18 @@ impl App {
                 if self.screen.scale_reported(scale) {
                     crate::trace("window", &format!("scale {scale}"));
                     // Pictures are sized in physical pixels.
-                    self.fit.monitor_changed();
+                    self.fit.size_again();
                     self.remember_display();
                     // The monitor's logical size moves with the scale.
                     return self.monitor_task();
+                }
+                Task::none()
+            }
+            Message::OfficePage(path, token, declared) => {
+                if let Some(state) =
+                    awaiting_office(&mut self.active, self.path.as_deref(), &path, &token)
+                {
+                    state.page_read(declared);
                 }
                 Task::none()
             }
@@ -1828,6 +1848,12 @@ impl App {
                 {
                     match result {
                         Ok((pdf, pages, w, h, rgba)) => {
+                            // A page shape guessed before conversion gives
+                            // way to the real one.
+                            let guessed = state.page.unwrap_or(0.0);
+                            if h > 0 && ((w as f32 / h as f32) / guessed - 1.0).abs() > 0.01 {
+                                self.fit.size_again();
+                            }
                             // The whole page with its margins, as a PDF
                             // opens; `f` switches to the width fit.
                             self.active = pdf_viewer(pdf, pdf::Fit::Page, Ok((pages, w, h, rgba)));

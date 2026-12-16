@@ -230,6 +230,44 @@ fn a_one_page_document_shows_the_whole_page_with_its_margins_and_no_scrolling() 
     );
 }
 
+#[test]
+fn down_to_a_document_takes_its_page_shape_at_once_while_it_converts() {
+    let Some(soffice) = libreoffice() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.csv"), "name,qty\nwidget,3\ngadget,12\n").unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/samples/office/workshop-plan.docx"),
+        dir.path().join("b.docx"),
+    )
+    .unwrap();
+    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_EXT_PREVIEWER_SOFFICE", &soffice)];
+    let mut gui = Gui::open_on_screen(&dir.path().join("a.csv"), "1920x1080", &env);
+    gui.settle();
+    let table = gui.geometry();
+    gui.key_no_settle("Down");
+    std::thread::sleep(Duration::from_millis(300));
+    let converting = gui.geometry();
+    assert!(
+        libreoffice_running(cache.path()) > 0,
+        "LibreOffice is still converting at 300 ms"
+    );
+    wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
+    gui.settle();
+    let converted = gui.geometry();
+    assert_ne!(table, converted, "the table and the page differ in shape");
+    assert!(
+        converted.0 > 360 && converted.0 < converted.1,
+        "a portrait page, got {converted:?}"
+    );
+    // The file's A4 page sizes the window before LibreOffice lays it out,
+    // so the converted page needs no second resize.
+    assert_eq!(
+        converting, converted,
+        "the window at 300 ms already has the converted page's size"
+    );
+}
+
 /// Opens a DOCX with a cold LibreOffice profile and waits until LibreOffice
 /// is running for it.
 fn open_while_converting(dir: &Path, cache: &Path, soffice: &Path) -> Gui {

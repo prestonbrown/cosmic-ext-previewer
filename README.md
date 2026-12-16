@@ -64,7 +64,7 @@ Every format below opens in the previewer. **Thumbnail** means the package also 
 | Format | Extensions | Preview | Thumbnail |
 |--------|------------|---------|-----------|
 | Spreadsheets | `.xlsx`, `.xlsm`, `.xls`, `.ods` | Each sheet as a table with tabs (`,` / `.`); formulas show their last computed values; first 200 rows and 40 columns | ✓ (not `.xls`) |
-| Word processing | `.docx`, `.odt`, `.rtf`, `.doc` | With LibreOffice: the real pages, fitted to the window's width. Without: the text with its headings, lists and tables | ✓ (`.docx`, `.odt` carrying a picture of themselves) |
+| Word processing | `.docx`, `.odt`, `.rtf`, `.doc` | With LibreOffice: the real pages, each shown whole (`f` fits the width). Without: the text with its headings, lists and tables | ✓ (`.docx`, `.odt` carrying a picture of themselves) |
 | Presentations | `.pptx`, `.odp`, `.ppt` | With LibreOffice: the real slides, turned with `,` / `.`. Without: each slide's text, or the picture the file carries | ✓ (`.pptx`, `.odp` carrying a picture of themselves) |
 
 LibreOffice is optional and only used for word-processing files and presentations. The first preview of a file takes a few seconds; later ones come from a cache. Without LibreOffice, `.doc`, `.ppt` and `.rtf` files show an info card. Thumbnails never start LibreOffice.

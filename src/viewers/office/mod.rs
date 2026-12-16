@@ -7,6 +7,7 @@
 pub mod convert;
 pub mod document;
 pub mod package;
+pub mod page;
 pub mod sheet;
 pub mod thumb;
 pub mod view;
@@ -107,10 +108,9 @@ impl Kind {
         !matches!(self, Kind::Spreadsheet(_))
     }
 
-    /// Whether its converted pages are text pages, shaped like a letter
-    /// page until the real page size is known; the rest are wide slides.
-    pub fn has_letter_pages(self) -> bool {
-        matches!(self, Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf)
+    /// Whether its package can say what size its pages are.
+    pub fn declares_page(self) -> bool {
+        matches!(self, Kind::Docx | Kind::Odt | Kind::Pptx | Kind::Odp)
     }
 }
 
@@ -202,6 +202,9 @@ pub struct State {
     pub guard: LoadGuard,
     /// Kills a running LibreOffice when the view goes away.
     pub killer: convert::KillOnDrop,
+    /// The page's width over height, once the file has been read for it
+    /// (see [`page`]).
+    pub page: Option<f32>,
 }
 
 impl State {
@@ -221,6 +224,7 @@ impl State {
             converter,
             guard: LoadGuard::default(),
             killer: convert::KillOnDrop::default(),
+            page: (!kind.declares_page()).then(|| page::assumed(kind)),
         }
     }
 
@@ -240,6 +244,11 @@ impl State {
             }
             Err(reason) => Shown::Failed(reason),
         };
+    }
+
+    /// Takes the page shape the file declares, if any.
+    pub fn page_read(&mut self, declared: Option<f32>) {
+        self.page = Some(declared.unwrap_or_else(|| page::assumed(self.kind)));
     }
 
     /// Takes a failed conversion's reason.

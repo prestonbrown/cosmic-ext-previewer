@@ -92,9 +92,13 @@ cached in `~/.cache/cosmic-ext-previewer/office/`, keyed by path, modification t
 size, and the oldest are evicted past 256 MiB. The built-in preview shows while
 LibreOffice works, and stays, with a note, when it fails. Without LibreOffice: DOCX
 shows its text (headings, lists, tables), PPTX its embedded thumbnail or each slide's
-text, ODT and ODP their embedded thumbnail, DOC, PPT and RTF the info card. Converted text
-documents open in the PDF viewer fitted to the window's width (`pdf::Fit::Width`);
-presentations open whole-slide; `f` switches between the two.
+text, ODT and ODP their embedded thumbnail, DOC, PPT and RTF the info card. Converted
+documents open in the PDF viewer as the whole page (`pdf::Fit::Page`), like a PDF; `f`
+switches to the width fit. The window takes the page's shape before LibreOffice finishes:
+`src/viewers/office/page.rs` reads the size the file declares (DOCX `w:pgSz`, PPTX
+`p:sldSz`, ODT and ODP the first master page's layout), and otherwise assumes a 16:9 slide
+for presentations and the locale's paper (Letter or A4) for documents. A converted page of
+another shape sizes the window again.
 
 glTF (`.gltf`, `.glb`) is always built in: geometry only (all scenes and node
 transforms flattened into one gray-shaded mesh; materials and textures are

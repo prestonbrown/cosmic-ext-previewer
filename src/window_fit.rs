@@ -483,9 +483,9 @@ impl Tracker {
         self.last_user_resize = None;
     }
 
-    /// The monitor's size changed: the current file is sized again unless
-    /// the user has sized it.
-    pub fn monitor_changed(&mut self) {
+    /// The monitor's size, or the shape of the file on show, changed: the
+    /// file is sized again unless the user has sized it.
+    pub fn size_again(&mut self) {
         self.fitted = false;
     }
 
@@ -1151,7 +1151,7 @@ mod tests {
         );
         // The rest of this file asks no more.
         let later = soon + Duration::from_secs(5);
-        t.monitor_changed();
+        t.size_again();
         assert!(!t.wants_fit(later));
         // The next file asks, and is overridden as well (another window
         // joined the layout): the window is the compositor's.
@@ -1261,7 +1261,7 @@ mod tests {
         assert_eq!(t.observed(Size::new(720.0, 900.0), mapped), Origin::Same);
         assert_eq!(t.observed(Size::new(720.0, 690.0), mapped), Origin::Ours);
         // Still sized by the app: a new monitor refits the file.
-        t.monitor_changed();
+        t.size_again();
         assert!(t.wants_fit(mapped + Duration::from_secs(1)));
         // A later shrink with nothing asked is the user's.
         let drag = mapped + Duration::from_secs(5);
@@ -1279,7 +1279,7 @@ mod tests {
         // The user shrinks it while the monitor is still being confirmed.
         let drag = now + Duration::from_millis(1500);
         assert_eq!(t.observed(Size::new(600.0, 700.0), drag), Origin::User);
-        t.monitor_changed();
+        t.size_again();
         assert!(!t.wants_fit(drag + Duration::from_secs(1)));
     }
 
@@ -1412,12 +1412,12 @@ mod tests {
         t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         t.ask(Size::new(800.0, 600.0), true, now);
-        t.monitor_changed();
+        t.size_again();
         assert!(t.wants_fit(now));
         let later = now + Duration::from_secs(5);
         t.observed(Size::new(800.0, 600.0), later);
         t.observed(Size::new(500.0, 500.0), later);
-        t.monitor_changed();
+        t.size_again();
         assert!(!t.wants_fit(later + Duration::from_secs(1)));
     }
 
@@ -1456,7 +1456,7 @@ mod tests {
         // The backend names the laptop's screen.
         assert!(screen.monitor_reported(Some(LAPTOP)));
         assert!(screen.confirmed());
-        t.monitor_changed();
+        t.size_again();
         assert!(t.wants_fit(now));
         let refit = fitted_window(photo, display(&screen), HEADER);
         assert_within_cap(refit, LAPTOP);
