@@ -270,6 +270,8 @@ pub struct Tracker {
     overridden_files: u32,
     /// The window has reported a size other than the one it opened at.
     placed: bool,
+    /// When the window opened.
+    opened_at: Option<Instant>,
 }
 
 /// A compositor that overrides this many files in a row lays the window
@@ -279,11 +281,12 @@ pub struct Tracker {
 pub const OVERRIDDEN_FILES: u32 = 2;
 
 impl Tracker {
-    /// A window was created at `size`.
-    pub fn window_opened(&mut self, size: Size) {
+    /// A window was created at `size`, at `now`.
+    pub fn window_opened(&mut self, size: Size, now: Instant) {
         *self = Self {
             current: Some(size),
             last_user_resize: self.last_user_resize,
+            opened_at: Some(now),
             ..Self::default()
         };
     }
@@ -350,12 +353,18 @@ impl Tracker {
         if previous.is_none_or(|p| same(p, size)) {
             return Origin::Same;
         }
+        let since = |at: Instant| now.saturating_duration_since(at);
         let first_placed = !std::mem::replace(&mut self.placed, true);
-        // A new window the compositor kept inside the screen's free area.
-        if first_placed && self.last_ask.is_none() && previous.is_some_and(|p| trimmed(p, size)) {
+        let opening = self.opened_at.is_some_and(|at| since(at) < ANSWER_TIME);
+        // A new window the compositor kept inside the screen's free area,
+        // as it mapped it.
+        if first_placed
+            && opening
+            && self.last_ask.is_none()
+            && previous.is_some_and(|p| trimmed(p, size))
+        {
             return Origin::Ours;
         }
-        let since = |at: Instant| now.saturating_duration_since(at);
         let answering = self.asked.iter().any(|&(_, at)| since(at) < ANSWER_TIME);
         let just_asked = self.last_ask.is_some_and(|at| since(at) < OVERRIDE_TIME);
         let wanted = self.asked.last().map(|&(want, _)| want);
@@ -934,7 +943,7 @@ mod tests {
     fn our_own_resize_is_not_taken_for_the_users() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         assert!(t.ask(Size::new(800.0, 547.0), true, now));
         let later = now + Duration::from_secs(5);
@@ -947,7 +956,7 @@ mod tests {
     fn a_compositor_that_answers_with_its_own_size_owns_the_window() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         assert!(t.ask(Size::new(800.0, 547.0), true, now));
         // A tile's size instead of the one asked for.
@@ -973,7 +982,7 @@ mod tests {
         t.file_shown();
         assert!(!t.wants_fit(answered + Duration::from_secs(5)));
         // A new window is sized again.
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         assert!(t.wants_fit(later));
     }
@@ -982,7 +991,7 @@ mod tests {
     fn the_compositor_overriding_our_answered_request_owns_the_window() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         t.ask(Size::new(800.0, 547.0), true, now);
         let applied = now + Duration::from_millis(5);
@@ -1000,7 +1009,7 @@ mod tests {
     fn a_one_off_override_does_not_stop_the_next_file_resizing_the_window() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         t.ask(Size::new(500.0, 300.0), true, now);
         // A window manager that sizes windows in steps rounds it up.
@@ -1039,7 +1048,7 @@ mod tests {
         // An X11 window manager that keeps windows clear of its panel.
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         for i in 0..4 {
             let at = now + Duration::from_secs(5 * i);
             t.file_shown();
@@ -1061,7 +1070,7 @@ mod tests {
         // cosmic-comp trims a new window to the screen less its panel.
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(720.0, 900.0));
+        t.window_opened(Size::new(720.0, 900.0), now);
         t.file_shown();
         assert!(!t.ask(Size::new(720.0, 900.0), true, now));
         let mapped = now + Duration::from_millis(200);
@@ -1076,10 +1085,25 @@ mod tests {
     }
 
     #[test]
+    fn a_user_shrink_after_the_window_opened_untrimmed_is_the_users() {
+        let now = t0();
+        let mut t = Tracker::default();
+        t.window_opened(Size::new(720.0, 900.0), now);
+        t.file_shown();
+        let mapped = now + Duration::from_millis(200);
+        assert_eq!(t.observed(Size::new(720.0, 900.0), mapped), Origin::Same);
+        // The user shrinks it while the monitor is still being confirmed.
+        let drag = now + Duration::from_millis(1500);
+        assert_eq!(t.observed(Size::new(600.0, 700.0), drag), Origin::User);
+        t.monitor_changed();
+        assert!(!t.wants_fit(drag + Duration::from_secs(1)));
+    }
+
+    #[test]
     fn a_drag_soon_after_an_answered_request_is_the_users() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         t.ask(Size::new(800.0, 547.0), true, now);
         let applied = now + Duration::from_millis(5);
@@ -1097,7 +1121,7 @@ mod tests {
         let now = t0();
         let mut t = Tracker::default();
         let (a, b) = (Size::new(800.0, 547.0), Size::new(360.0, 972.0));
-        t.window_opened(a);
+        t.window_opened(a, now);
         t.file_shown();
         assert!(!t.ask(a, true, now));
         t.file_shown();
@@ -1116,7 +1140,7 @@ mod tests {
     fn a_user_resize_holds_for_that_file_only() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         // A stand-in size while the file loads.
         t.ask(Size::new(640.0, 560.0), false, now);
@@ -1136,7 +1160,7 @@ mod tests {
     fn no_resize_while_the_user_is_dragging_the_edge() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         assert_eq!(t.observed(Size::new(500.0, 600.0), now), Origin::User);
         t.file_shown();
         assert!(!t.wants_fit(now + Duration::from_millis(100)));
@@ -1147,7 +1171,7 @@ mod tests {
     fn a_late_report_of_another_size_is_the_users() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         t.ask(Size::new(800.0, 547.0), false, now);
         let late = now + ANSWER_TIME + Duration::from_millis(1);
@@ -1160,7 +1184,7 @@ mod tests {
         let now = t0();
         let mut t = Tracker::default();
         assert_eq!(t.observed(Size::new(480.0, 600.0), now), Origin::Same);
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         assert!(t.wants_fit(now));
     }
@@ -1169,7 +1193,7 @@ mod tests {
     fn a_repeated_report_of_the_same_size_is_no_resize() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         assert_eq!(t.observed(Size::new(480.0, 600.0), now), Origin::Same);
         assert!(t.wants_fit(now));
@@ -1179,7 +1203,7 @@ mod tests {
     fn a_window_already_that_size_needs_no_request_but_is_fitted() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(640.0, 560.0));
+        t.window_opened(Size::new(640.0, 560.0), now);
         t.file_shown();
         assert!(!t.ask(Size::new(641.0, 560.0), true, now));
         assert!(!t.wants_fit(now));
@@ -1189,7 +1213,7 @@ mod tests {
     fn a_stand_in_size_leaves_the_file_wanting_its_real_size() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         t.ask(Size::new(640.0, 560.0), false, now);
         assert!(t.wants_fit(now));
@@ -1201,7 +1225,7 @@ mod tests {
     fn a_monitor_change_resizes_again_unless_the_user_sized_the_file() {
         let now = t0();
         let mut t = Tracker::default();
-        t.window_opened(Size::new(480.0, 600.0));
+        t.window_opened(Size::new(480.0, 600.0), now);
         t.file_shown();
         t.ask(Size::new(800.0, 600.0), true, now);
         t.monitor_changed();
@@ -1238,7 +1262,7 @@ mod tests {
         assert_eq!(first, Size::new(2529.0, 1944.0));
         let mut t = Tracker::default();
         screen.window_opened();
-        t.window_opened(first);
+        t.window_opened(first, now);
         t.file_shown();
         assert!(!t.ask(first, true, now));
         // Not mapped yet: no answer, so the app keeps asking.

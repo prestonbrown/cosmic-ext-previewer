@@ -1502,7 +1502,7 @@ impl App {
                 crate::trace("window", "opened");
                 self.window_ready = true;
                 self.fresh_window = true;
-                self.fit.window_opened(self.created);
+                self.fit.window_opened(self.created, std::time::Instant::now());
                 self.fit.file_shown();
                 self.screen.window_opened();
                 self.monitor_asks_left = MONITOR_ASKS;

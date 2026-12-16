@@ -42,9 +42,14 @@ window opened at.
 - The first configure after the pick may trim the client's size to fit
   where the compositor placed the window: the window takes the trimmed size
   as its own. cosmic-comp keeps a new floating window inside the screen's
-  free area (both axes, at the configure bounds), and cuts the height of
-  one it cascades below the last window opened (one axis). A tile is
-  shorter on both axes at no bound, and stays the layout's.
+  free area (either axis cut to the configure bounds), and cuts the height,
+  never the width, of one it cascades below the last window opened. A tile
+  narrower than the window at no bound, or shorter on both axes, stays the
+  layout's. A tile exactly as wide as the window and shorter looks like a
+  cascade and is taken as a trim.
+- When the client asked for a new size before that first configure,
+  cosmic-comp trimmed the size it saw committed, an older one: such a
+  configure is stale, and the window keeps the newer size.
 - Any other configure with a new size that is not the one the client chose
   is the layout placing the window (a tile, a snapped half): the window
   takes no size request until a configure gives back the size the client

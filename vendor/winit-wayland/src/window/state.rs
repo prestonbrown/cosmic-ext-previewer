@@ -1393,7 +1393,10 @@ impl Sizing {
         };
         let user = !c.held && (c.resizing || self.dragging);
         let placing = self.configured.is_none() && !self.laid_out;
-        let stale = self.replaced.contains(&size);
+        // A size the client chose before its latest request, or one the
+        // compositor trimmed from it as it mapped the window.
+        let stale = self.replaced.contains(&size)
+            || (placing && self.replaced.iter().any(|&old| trims(old, size, c.bounds)));
         let trimmed = placing
             && !stale
             && self
@@ -1437,20 +1440,24 @@ impl Sizing {
 }
 
 /// Whether `got` is `chosen` trimmed to fit where the compositor placed a
-/// new window: no larger on either axis, and shorter on one axis only
-/// (cosmic-comp cuts a window's height to fit below the one opened before
-/// it) or on both only at the bounds (it keeps a window inside the free
-/// area). A tile is shorter on both axes, at no bound.
+/// new window. cosmic-comp keeps a window inside the free area, cutting
+/// either axis to the bound, and cuts the height, never the width, of one
+/// it cascades below the window opened before it. So: no larger on either
+/// axis, a shorter width only at the bound, and a shorter height at the
+/// bound or with the width kept. A tile shorter on both axes at no bound,
+/// or narrower at no bound, is the layout's; one exactly as wide as the
+/// window and shorter cannot be told from a cascade.
 fn trims(
     chosen: LogicalSize<u32>,
     got: LogicalSize<u32>,
     bounds: Option<LogicalSize<u32>>,
 ) -> bool {
-    let (w, h) = (chosen.width, chosen.height);
-    if got.width > w || got.height > h {
-        return false;
-    }
-    got.width == w || got.height == h || bounds.is_some_and(|b| got == b)
+    let at_bound = |len: u32, bound: Option<u32>| bound == Some(len);
+    let (bw, bh) = (bounds.map(|b| b.width), bounds.map(|b| b.height));
+    let width = got.width == chosen.width || (got.width < chosen.width && at_bound(got.width, bw));
+    let height = got.height == chosen.height
+        || (got.height < chosen.height && (at_bound(got.height, bh) || got.width == chosen.width));
+    width && height
 }
 
 #[cfg(test)]
@@ -1735,6 +1742,39 @@ mod sizing_tests {
         assert!(w.request(sz(360, 180)));
         w.configure(sz(700, 636));
         assert_eq!(w.size, sz(360, 180));
+    }
+
+    #[test]
+    fn a_request_before_a_trimmed_map_keeps_the_requested_size() {
+        // cosmic-comp trims the size it saw committed, the opening one,
+        // while the client has already asked for the file's size.
+        for (opened, request, mapped) in [
+            // Cascaded below the last window opened: height cut.
+            (sz(640, 560), sz(1000, 347), sz(640, 500)),
+            // Kept inside the free area: height cut to the bound.
+            (sz(720, 800), sz(900, 400), sz(720, 712)),
+        ] {
+            let mut w = picked(opened);
+            w.bounds = Some(sz(1280, 712));
+            assert!(w.request(request));
+            w.configure(mapped);
+            w.configure(mapped);
+            assert_eq!(w.size, request, "{opened:?} mapped {mapped:?}");
+            assert!(w.takes_requests(), "{opened:?} mapped {mapped:?}");
+            assert!(w.request(sz(360, 180)));
+            w.configure(mapped);
+            assert_eq!(w.size, sz(360, 180));
+        }
+    }
+
+    #[test]
+    fn a_new_window_given_a_narrower_tile_keeps_the_tile() {
+        // Autotile split side by side: the tile is as tall as the window
+        // happened to open, and narrower at no bound.
+        let mut w = picked(sz(944, 700));
+        w.configure(sz(628, 700));
+        assert_eq!(w.size, sz(628, 700));
+        assert!(!w.takes_requests());
     }
 
     #[test]
