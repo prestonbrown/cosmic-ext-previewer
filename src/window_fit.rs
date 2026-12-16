@@ -445,6 +445,25 @@ pub struct Tracker {
     opened_at: Option<Instant>,
 }
 
+/// Tells which of the user's resizes set their scale: an edge drag does; a
+/// maximize, full screen or tile does not, nor does the size the window
+/// comes back to when one ends.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScaleSource {
+    /// The last size reported was maximized or full screen.
+    held: bool,
+}
+
+impl ScaleSource {
+    /// The window reported a size, `held` (maximized or full screen) or
+    /// not; `dragged` says the user dragged it there. Every report goes
+    /// through here. Returns whether the size sets the user's scale.
+    pub fn sets_scale(&mut self, held: bool, dragged: bool) -> bool {
+        let left = std::mem::replace(&mut self.held, held);
+        dragged && !held && !left
+    }
+}
+
 /// A compositor that overrides this many files in a row lays the window
 /// out: a tiling window manager, where each further request would only
 /// flash the window. Fewer is a one-off adjustment, such as a window
@@ -1765,5 +1784,19 @@ mod tests {
             d.moved((10.0, 10.0), Size::new(800.0, 600.0), MIN_WINDOW, free),
             MIN_WINDOW
         );
+    }
+
+    #[test]
+    fn only_a_drag_outside_a_maximize_or_full_screen_sets_the_scale() {
+        let mut s = ScaleSource::default();
+        assert!(s.sets_scale(false, true), "a drag");
+        assert!(
+            !s.sets_scale(false, false),
+            "a tile or another unasked size"
+        );
+        assert!(!s.sets_scale(true, true), "maximized");
+        assert!(!s.sets_scale(true, false), "still maximized, the next file");
+        assert!(!s.sets_scale(false, true), "the size it comes back to");
+        assert!(s.sets_scale(false, true), "a drag after that");
     }
 }

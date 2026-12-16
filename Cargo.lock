@@ -1286,7 +1286,9 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
+ "winit-wayland",
  "woofwoof",
+ "x11rb",
  "zbus",
  "zip",
 ]

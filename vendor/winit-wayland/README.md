@@ -3,9 +3,10 @@
 Vendored from pop-os/winit tag `cosmic-0.14`
 (`71ce08c043814514a8fd92d9d0599f115ae854e8`, `winit-wayland`) and wired in
 via `[patch."https://github.com/pop-os/winit.git"]` in the root `Cargo.toml`.
-Everything except `Cargo.toml` and `src/window/state.rs` (the `sizing`
-field, set in `configure`, read in `request_surface_size`, and the `Sizing`
-type with its tests at the end) is byte-identical to upstream. Upstream's README is
+Everything except `Cargo.toml`, `src/lib.rs` (`USER_SIZED` and
+`user_sized()`) and `src/window/state.rs` (the `sizing` field, set in
+`configure`, read in `request_surface_size`, and the `Sizing` type with its
+tests at the end) is byte-identical to upstream. Upstream's README is
 `UPSTREAM-README.md`.
 
 `Cargo.toml` is the manifest `cargo vendor` writes for this crate (workspace
@@ -59,6 +60,9 @@ window opened at.
 - Every configure of a drag (the resizing state), and the one after it,
   which ends it, is the user's choice; a maximized or fullscreen configure
   never is. cosmic-comp sets the resizing state only on floating windows.
+  `winit_wayland::user_sized()` reports whether the latest configure was
+  such a choice, so the app can tell a drag from a maximize or tile when it
+  sees the resize.
 - A request is trimmed to the last configure's bounds, the screen's free
   area, as xdg-shell asks of clients.
 

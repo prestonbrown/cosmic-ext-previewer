@@ -326,6 +326,32 @@ fn a_user_resize_stands_and_the_next_file_opens_at_the_users_scale() {
 }
 
 #[test]
+fn a_maximize_and_the_size_it_returns_to_never_become_the_users_scale() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&file(&dir, "a.png"), 1600, 400);
+    write_png(&file(&dir, "b.png"), 300, 1200);
+    write_png(&file(&dir, "c.png"), 600, 400);
+    let mut gui = Gui::open_on_screen(&file(&dir, "a.png"), HD, &[]);
+    let wide = gui.wait_for_geometry("the wide window", |(w, _)| w == 1600);
+    // Past the app's answer time, so each size is the window manager's.
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    // Each key waits out the app's quiet time after a user resize.
+    let quiet = std::time::Duration::from_millis(600);
+    gui.set_maximized(true, (1920, 1080));
+    std::thread::sleep(quiet);
+    gui.key("Down");
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    gui.set_maximized(false, wide);
+    std::thread::sleep(quiet);
+    gui.key("Down");
+    let (w, h) = gui.wait_for_geometry("the small image", |(w, _)| w == 600);
+    assert!(
+        HEADER.contains(&(h - 400)),
+        "600x400 plus the header bar at scale 1, got {w}x{h}"
+    );
+}
+
+#[test]
 fn going_back_before_the_window_answers_ends_at_the_first_files_size() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 1600, 400);

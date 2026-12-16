@@ -126,6 +126,9 @@ pub enum Message {
     SvgFit,
     /// The window changed to this size; a drawing may need a render to match.
     WindowResized(window::Id, cosmic::iced::Size),
+    /// A size the window reported, and whether it was maximized or full
+    /// screen then.
+    WindowHeld(cosmic::iced::Size, bool),
     /// The logical size of the monitor the window is on, when known.
     MonitorSize(Option<cosmic::iced::Size>),
     /// Ask again for the monitor the backend could not name.
@@ -1177,6 +1180,10 @@ pub struct App {
     restoring: Option<cosmic::iced::Size>,
     /// The window's size in full screen, as reported.
     full_screen_size: Option<cosmic::iced::Size>,
+    /// A size the user gave the window, and whether they dragged it there,
+    /// until the window's maximized and full-screen state is known.
+    user_resize: Option<(cosmic::iced::Size, bool)>,
+    scale_source: window_fit::ScaleSource,
 }
 
 /// An overlay edge drag. The overlay is spread over the free area for the
@@ -1319,6 +1326,8 @@ impl Application for App {
             full_screen: None,
             restoring: None,
             full_screen_size: None,
+            user_resize: None,
+            scale_source: window_fit::ScaleSource::default(),
         };
         app.fit.file_shown();
         // Service mode starts windowless: the preview window is created on
@@ -1404,10 +1413,11 @@ impl Application for App {
         }
         self.window_size = size;
         let origin = self.fit.observed(size, std::time::Instant::now());
-        if origin == window_fit::Origin::User
-            && let Some(fitted) = self.fitted
-        {
-            self.user_scale = window_fit::user_scale(size, fitted);
+        if origin == window_fit::Origin::User {
+            // Only the Wayland backend can tell a drag from a maximize or
+            // tile; on X11, `held_task` rules out the maximize.
+            let dragged = !crate::wayland_session() || winit_wayland::user_sized();
+            self.user_resize = Some((size, dragged));
         }
         crate::trace(
             "window",
@@ -1641,7 +1651,7 @@ impl App {
                 // This can arrive before `on_window_resize`, so the render
                 // must not wait for that to update the viewport.
                 self.set_viewport(size);
-                let render = self.svg_render_task();
+                let render = Task::batch([self.svg_render_task(), self.held_task(id, size)]);
                 // Wayland names the window's output only once it is shown.
                 let monitor = if self.screen.confirmed() {
                     Task::none()
@@ -1649,6 +1659,17 @@ impl App {
                     self.monitor_task()
                 };
                 Task::batch([render, monitor])
+            }
+            Message::WindowHeld(size, held) => {
+                let user = self.user_resize.take_if(|(s, _)| *s == size);
+                let dragged = user.is_some_and(|(_, dragged)| dragged);
+                if self.scale_source.sets_scale(held, dragged)
+                    && let Some(fitted) = self.fitted
+                {
+                    self.user_scale = window_fit::user_scale(size, fitted);
+                    crate::trace("window", &format!("scale {:.3}", self.user_scale));
+                }
+                Task::none()
             }
             Message::MonitorSize(size) => {
                 self.awaiting_monitor = false;
@@ -2118,6 +2139,8 @@ impl App {
                     self.full_screen = None;
                     self.restoring = None;
                     self.full_screen_size = None;
+                    self.user_resize = None;
+                    self.scale_source = window_fit::ScaleSource::default();
                 }
                 if let Cmd::ShowFile { parent_handle, .. } = &cmd {
                     // parent_handle is reserved for window parenting (v1:
@@ -2270,6 +2293,22 @@ impl App {
                 .map(|size| cosmic::Action::from(Message::MonitorSize(size))),
             _ => Task::none(),
         }
+    }
+
+    /// Asks whether the xdg window, just reported at `size`, is maximized
+    /// or full screen; the overlay is neither.
+    fn held_task(&self, id: window::Id, size: cosmic::iced::Size) -> Task<Message> {
+        if self.overlay || self.window_id() != Some(id) {
+            return Task::none();
+        }
+        window::is_maximized(id).then(move |maximized| {
+            window::mode(id).map(move |mode| {
+                cosmic::Action::from(Message::WindowHeld(
+                    size,
+                    maximized || mode == window::Mode::Fullscreen,
+                ))
+            })
+        })
     }
 
     /// Resizes the window to suit the file on show, when the file may

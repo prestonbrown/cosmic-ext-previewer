@@ -43,6 +43,17 @@ mod types;
 mod window;
 
 pub use self::event_loop::{ActiveEventLoop, EventLoop};
+
+/// Set by each window configure: whether the user sized the window by
+/// dragging its edge (see `Sizing::by_user` in `window/state.rs`).
+static USER_SIZED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the latest configure of any window was the user dragging its
+/// edge, rather than a maximize, full screen, tile or the client's own
+/// request.
+pub fn user_sized() -> bool {
+    USER_SIZED.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub use self::window::Window;
 
 /// Additional methods on [`ActiveEventLoop`] that are specific to Wayland.

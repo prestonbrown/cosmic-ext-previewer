@@ -382,15 +382,14 @@ impl WindowState {
             (Some(w), Some(h)) => Some(LogicalSize::new(w.get(), h.get())),
             _ => None,
         };
-        let (sizing, keep) = std::mem::take(&mut self.sizing).configured(
-            Configure {
-                size: (!constrain).then_some(new_size),
-                resizing: configure.is_resizing(),
-                held: configure.is_maximized() || configure.is_fullscreen(),
-                bounds,
-            },
-            new_size,
-        );
+        let sized = Configure {
+            size: (!constrain).then_some(new_size),
+            resizing: configure.is_resizing(),
+            held: configure.is_maximized() || configure.is_fullscreen(),
+            bounds,
+        };
+        crate::USER_SIZED.store(self.sizing.by_user(&sized), std::sync::atomic::Ordering::Relaxed);
+        let (sizing, keep) = std::mem::take(&mut self.sizing).configured(sized, new_size);
         self.sizing = sizing;
         if keep {
             new_size = self.size;
@@ -1379,6 +1378,12 @@ impl Sizing {
         size
     }
 
+    /// Whether configure `c` carries a size the user is dragging the window
+    /// to, rather than a maximize, full screen or layout.
+    fn by_user(&self, c: &Configure) -> bool {
+        c.size.is_some() && !c.held && (c.resizing || self.dragging)
+    }
+
     /// After a configure, in which the client picked `picked` if the
     /// configure let it. Also returns whether the window keeps its own size
     /// rather than take the configured one.
@@ -1391,7 +1396,7 @@ impl Sizing {
             };
             return (next, false);
         };
-        let user = !c.held && (c.resizing || self.dragging);
+        let user = self.by_user(&c);
         let placing = self.configured.is_none() && !self.laid_out;
         // A size the client chose before its latest request, or one the
         // compositor trimmed from it as it mapped the window.
@@ -1557,6 +1562,21 @@ mod sizing_tests {
         w.pick();
         w.bounds = Some(SCREEN);
         w
+    }
+
+    #[test]
+    fn only_a_drag_and_the_configure_that_ends_it_are_the_users() {
+        let mut w = Window::mapped(OPENED);
+        let c = |size, resizing, held| Configure { size, resizing, held, bounds: Some(SCREEN) };
+        let by_user = |w: &Window, size, resizing, held| w.sizing.by_user(&c(size, resizing, held));
+        assert!(!by_user(&w, Some(sz(800, 600)), false, false), "a tile or snap");
+        assert!(by_user(&w, Some(sz(800, 600)), true, false), "a drag");
+        assert!(!by_user(&w, Some(sz(800, 600)), true, true), "maximized");
+        assert!(!by_user(&w, None, true, false), "the client picks");
+        w.drag(sz(800, 600));
+        assert!(by_user(&w, Some(sz(810, 600)), false, false), "the drag's last configure");
+        w.configure(sz(810, 600));
+        assert!(!by_user(&w, Some(sz(900, 600)), false, false), "after the drag");
     }
 
     #[test]

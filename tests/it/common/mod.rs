@@ -414,6 +414,41 @@ impl Gui {
         self.settle();
     }
 
+    /// Maximizes the window, or ends that, as a window manager would: sets
+    /// or clears `_NET_WM_STATE`, then gives the window `size`.
+    pub fn set_maximized(&mut self, on: bool, size: (u32, u32)) {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, PropMode};
+        use x11rb::wrapper::ConnectionExt as _;
+        let (conn, _) = x11rb::connect(Some(&self.xvfb.display)).expect("the test display");
+        let atom = |name: &str| {
+            conn.intern_atom(false, name.as_bytes())
+                .unwrap()
+                .reply()
+                .unwrap()
+                .atom
+        };
+        let state = if on {
+            vec![
+                atom("_NET_WM_STATE_MAXIMIZED_VERT"),
+                atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
+            ]
+        } else {
+            Vec::new()
+        };
+        let window: u32 = self.window.parse().unwrap();
+        conn.change_property32(
+            PropMode::REPLACE,
+            window,
+            atom("_NET_WM_STATE"),
+            AtomEnum::ATOM,
+            &state,
+        )
+        .unwrap();
+        conn.sync().unwrap();
+        self.resize_window(size.0, size.1);
+    }
+
     /// The window's current title.
     pub fn title(&self) -> String {
         let out = run(
