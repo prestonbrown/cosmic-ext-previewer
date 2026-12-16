@@ -417,7 +417,6 @@ impl Gui {
     /// Maximizes the window, or ends that, as a window manager would: sets
     /// or clears `_NET_WM_STATE`, then gives the window `size`.
     pub fn set_maximized(&mut self, on: bool, size: (u32, u32)) {
-        use x11rb::connection::Connection;
         use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, PropMode};
         use x11rb::wrapper::ConnectionExt as _;
         let (conn, _) = x11rb::connect(Some(&self.xvfb.display)).expect("the test display");
