@@ -235,12 +235,20 @@ fn same(a: Size, b: Size) -> bool {
     (a.width - b.width).abs() <= SAME && (a.height - b.height).abs() <= SAME
 }
 
+/// Whether `got` is no larger than `want` on either axis: `want` trimmed to
+/// what the compositor or window manager allows.
+fn trimmed(want: Size, got: Size) -> bool {
+    got.width <= want.width + SAME && got.height <= want.height + SAME
+}
+
 /// Tells the app's own resizes from the user's and the compositor's, and
 /// decides when the file on show may still resize the window. A user resize
 /// holds for the file it happened on; the next file is sized again. A
 /// compositor that overrides a request owns the size for the rest of that
 /// file; one that overrides the requests of [`OVERRIDDEN_FILES`] files in a
-/// row owns it until a new window opens.
+/// row owns it until a new window opens. A size trimmed to fit the screen
+/// (the request's, or a new window's) is not an override: the window took
+/// what it asked for, as far as it fits.
 #[derive(Clone, Debug, Default)]
 pub struct Tracker {
     /// The window's size as last reported (or as created).
@@ -260,6 +268,8 @@ pub struct Tracker {
     overridden: bool,
     /// Files in a row whose request the compositor overrode.
     overridden_files: u32,
+    /// The window has reported a size other than the one it opened at.
+    placed: bool,
 }
 
 /// A compositor that overrides this many files in a row lays the window
@@ -334,18 +344,26 @@ impl Tracker {
         if let Some(i) = self.asked.iter().position(|&(want, _)| same(size, want)) {
             // Sizes asked for before this one were passed over.
             self.asked.drain(..=i);
-            self.overridden_files = 0;
-            return Origin::Ours;
+            return self.ours();
         }
         // The first report of a window is its opening size, not a resize.
         if previous.is_none_or(|p| same(p, size)) {
             return Origin::Same;
         }
+        let first_placed = !std::mem::replace(&mut self.placed, true);
+        // A new window the compositor kept inside the screen's free area.
+        if first_placed && self.last_ask.is_none() && previous.is_some_and(|p| trimmed(p, size)) {
+            return Origin::Ours;
+        }
         let since = |at: Instant| now.saturating_duration_since(at);
         let answering = self.asked.iter().any(|&(_, at)| since(at) < ANSWER_TIME);
         let just_asked = self.last_ask.is_some_and(|at| since(at) < OVERRIDE_TIME);
+        let wanted = self.asked.last().map(|&(want, _)| want);
         self.asked.clear();
         if answering || just_asked {
+            if wanted.is_some_and(|want| trimmed(want, size)) {
+                return self.ours();
+            }
             if !self.overridden {
                 self.overridden_files += 1;
             }
@@ -355,6 +373,14 @@ impl Tracker {
         self.user_resized = true;
         self.last_user_resize = Some(now);
         Origin::User
+    }
+
+    /// A request was answered with the size asked for, or as much of it
+    /// as fits.
+    fn ours(&mut self) -> Origin {
+        self.placed = true;
+        self.overridden_files = 0;
+        Origin::Ours
     }
 }
 
@@ -976,11 +1002,11 @@ mod tests {
         let mut t = Tracker::default();
         t.window_opened(Size::new(480.0, 600.0));
         t.file_shown();
-        t.ask(Size::new(1700.0, 1000.0), true, now);
-        // A window manager keeps it clear of a panel.
+        t.ask(Size::new(500.0, 300.0), true, now);
+        // A window manager that sizes windows in steps rounds it up.
         let soon = now + Duration::from_millis(30);
         assert_eq!(
-            t.observed(Size::new(1700.0, 960.0), soon),
+            t.observed(Size::new(510.0, 312.0), soon),
             Origin::Overridden
         );
         // The next file is answered as asked, and so the one after that
@@ -996,15 +1022,57 @@ mod tests {
                 Origin::Ours
             );
             t.file_shown();
-            let big = Size::new(1700.0, 1000.0 + i as f32);
-            assert!(t.ask(big, true, at + Duration::from_secs(1)));
+            let odd = Size::new(500.0, 300.0 + i as f32 * 10.0);
+            assert!(t.ask(odd, true, at + Duration::from_secs(1)));
+            let rounded = Size::new(510.0, 312.0 + i as f32 * 10.0);
             assert_eq!(
-                t.observed(Size::new(1700.0, 960.0), at + Duration::from_millis(1030)),
+                t.observed(rounded, at + Duration::from_millis(1030)),
                 Origin::Overridden
             );
         }
         t.file_shown();
         assert!(t.wants_fit(soon + Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn requests_trimmed_to_the_screen_keep_the_window_sized_by_each_file() {
+        // An X11 window manager that keeps windows clear of its panel.
+        let now = t0();
+        let mut t = Tracker::default();
+        t.window_opened(Size::new(480.0, 600.0));
+        for i in 0..4 {
+            let at = now + Duration::from_secs(5 * i);
+            t.file_shown();
+            assert!(t.wants_fit(at), "file {i}");
+            let tall = Size::new(700.0 + i as f32 * 10.0, 1000.0);
+            assert!(t.ask(tall, true, at));
+            let fits = Size::new(tall.width, 960.0);
+            let answered = at + Duration::from_millis(30);
+            assert_eq!(t.observed(fits, answered), Origin::Ours, "file {i}");
+        }
+        // A small file still resizes the window.
+        let later = now + Duration::from_secs(60);
+        t.file_shown();
+        assert!(t.wants_fit(later));
+    }
+
+    #[test]
+    fn a_new_window_kept_inside_the_free_area_is_not_a_user_resize() {
+        // cosmic-comp trims a new window to the screen less its panel.
+        let now = t0();
+        let mut t = Tracker::default();
+        t.window_opened(Size::new(720.0, 900.0));
+        t.file_shown();
+        assert!(!t.ask(Size::new(720.0, 900.0), true, now));
+        let mapped = now + Duration::from_millis(200);
+        assert_eq!(t.observed(Size::new(720.0, 900.0), mapped), Origin::Same);
+        assert_eq!(t.observed(Size::new(720.0, 690.0), mapped), Origin::Ours);
+        // Still sized by the app: a new monitor refits the file.
+        t.monitor_changed();
+        assert!(t.wants_fit(mapped + Duration::from_secs(1)));
+        // A later shrink with nothing asked is the user's.
+        let drag = mapped + Duration::from_secs(5);
+        assert_eq!(t.observed(Size::new(600.0, 600.0), drag), Origin::User);
     }
 
     #[test]

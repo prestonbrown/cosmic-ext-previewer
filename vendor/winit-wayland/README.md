@@ -39,17 +39,28 @@ window opened at.
 - A configure that repeats the previous configure's size, or carries a size
   the client chose before its latest request, changes nothing: the window
   keeps the size it chose.
-- A configure with a new size that is not the one the client chose is the
-  layout placing the window (a tile, a snapped half): the window takes no
-  size request until a configure gives back the size the client chose
-  (unsnap, unmaximize, floating again).
-- Every configure of a drag (the resizing state), and the one that ends it,
-  is the user's choice. cosmic-comp sets the resizing state only on
-  floating windows.
+- The first configure after the pick may trim the client's size to the
+  configure bounds (cosmic-comp keeps a new floating window inside the
+  screen's free area): the window takes the trimmed size as its own.
+- Any other configure with a new size that is not the one the client chose
+  is the layout placing the window (a tile, a snapped half): the window
+  takes no size request until a configure gives back the size the client
+  chose (unsnap, unmaximize) or the compositor's size from before the
+  layout (floating again: cosmic-comp restores the last size it
+  configured).
+- Every configure of a drag (the resizing state), and the one after it,
+  which ends it, is the user's choice; a maximized or fullscreen configure
+  never is. cosmic-comp sets the resizing state only on floating windows.
+- A request is trimmed to the last configure's bounds, the screen's free
+  area, as xdg-shell asks of clients.
 
 cosmic-comp shrinks a new floating window wider or taller than two thirds of
 the screen unless the client sets a maximum size, and that shrink would read
 as a layout; the app sets a maximum (`MAX_WINDOW` in `src/window_fit.rs`).
+
+A window that opens in a tile and is then floated keeps the tile's size and
+stays laid out until the user drags an edge: cosmic-comp maps it at the size
+it committed, the tile's, with the same states and bounds as the tile.
 
 Accepted requests send `set_window_geometry` at the new size and a buffer to
 match; cosmic-comp shows the window at that size with no counter-configure
