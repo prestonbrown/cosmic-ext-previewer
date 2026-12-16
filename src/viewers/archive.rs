@@ -370,7 +370,7 @@ mod tests {
     }
 
     fn mime_of(path: &Path) -> Mime {
-        mime_guess::from_path(path).first_or_octet_stream()
+        crate::filetype::detect(path)
     }
 
     fn rank(name: &str) -> Rank {

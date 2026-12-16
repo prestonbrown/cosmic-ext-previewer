@@ -30,6 +30,7 @@ pub const DBUS_ID: &str = dbus_id!();
 
 pub mod app;
 pub mod dbus;
+pub mod filetype;
 mod drag_tracker;
 pub mod keys;
 pub mod mouse_area;

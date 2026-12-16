@@ -73,7 +73,7 @@ impl State {
             note: None,
         };
         let is_markdown = markdown::MarkdownViewer
-            .supports(&mime_guess::from_path(path).first_or_octet_stream(), path)
+            .supports(&crate::filetype::detect(path), path)
             != Rank::None;
         if is_markdown {
             state.markdown = markdown::parse(&state.content);
@@ -220,12 +220,12 @@ mod tests {
             "a.go", "a.sh", "a.java", "a.kt", "a.rb", "a.sql", "a.cmake", "a.tf", "a.rs", "a.toml",
         ] {
             let p = Path::new(f);
-            let mime = mime_guess::from_path(p).first_or_octet_stream();
+            let mime = crate::filetype::detect(p);
             assert_eq!(TextViewer.supports(&mime, p), Rank::Preferred, "{f}");
         }
         for f in ["a.png", "a.pdf", "a.bin", "a.mp4"] {
             let p = Path::new(f);
-            let mime = mime_guess::from_path(p).first_or_octet_stream();
+            let mime = crate::filetype::detect(p);
             assert_eq!(TextViewer.supports(&mime, p), Rank::None, "{f}");
         }
     }

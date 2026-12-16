@@ -113,7 +113,7 @@ mod tests {
 
     fn rank(name: &str) -> Rank {
         let p = Path::new(name);
-        MarkdownViewer.supports(&mime_guess::from_path(p).first_or_octet_stream(), p)
+        MarkdownViewer.supports(&crate::filetype::detect(p), p)
     }
 
     #[test]
@@ -131,10 +131,10 @@ mod tests {
         r.register(Box::new(MarkdownViewer));
         r.register(Box::new(crate::viewers::text::TextViewer));
         let p = Path::new("notes.md");
-        let mime = mime_guess::from_path(p).first_or_octet_stream();
+        let mime = crate::filetype::detect(p);
         assert_eq!(r.select(&mime, p).unwrap().0, "markdown");
         let p = Path::new("notes.txt");
-        let mime = mime_guess::from_path(p).first_or_octet_stream();
+        let mime = crate::filetype::detect(p);
         assert_eq!(r.select(&mime, p).unwrap().0, "text");
     }
 

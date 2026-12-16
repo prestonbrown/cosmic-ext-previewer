@@ -50,10 +50,7 @@ pub fn fmt_time(t: std::time::SystemTime) -> String {
 
 pub fn gather(path: &Path) -> InfoData {
     let meta = std::fs::metadata(path).ok();
-    let mime = mime_guess::from_path(path)
-        .first_or_octet_stream()
-        .essence_str()
-        .to_string();
+    let mime = crate::filetype::detect(path).essence_str().to_string();
     InfoData {
         name: path
             .file_name()

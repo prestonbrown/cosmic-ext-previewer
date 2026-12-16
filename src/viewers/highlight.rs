@@ -74,14 +74,15 @@ static THEMES: LazyLock<Themes> = LazyLock::new(|| {
 const TIME_BUDGET: Duration = Duration::from_millis(400);
 
 fn syntax_for(content: &str, path: &Path) -> Option<&'static SyntaxReference> {
+    // The whole name first: `CMakeLists.txt` names a grammar that `.txt` hides.
     let by_name = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .and_then(|e| SYNTAXES.find_syntax_by_extension(e))
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| SYNTAXES.find_syntax_by_extension(n))
         .or_else(|| {
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .and_then(|n| SYNTAXES.find_syntax_by_extension(n))
+            path.extension()
+                .and_then(|e| e.to_str())
+                .and_then(|e| SYNTAXES.find_syntax_by_extension(e))
         });
     by_name
         .or_else(|| SYNTAXES.find_syntax_by_first_line(content.lines().next().unwrap_or("")))
@@ -175,6 +176,30 @@ mod tests {
     use super::*;
 
     const RUST: &str = "fn main() {\n    let x = 1; // note\n}\n";
+
+    #[test]
+    fn scripts_and_build_files_get_a_grammar() {
+        let cases = [
+            ("tool.py", "import sys\n"),
+            ("run", "#!/usr/bin/env python3\nimport sys\n"),
+            ("deploy", "#!/bin/bash\nset -e\n"),
+            ("build.sh", "set -e\n"),
+            (".bashrc", "alias ll='ls -l'\n"),
+            (".zshrc", "export PATH=$HOME/bin:$PATH\n"),
+            ("Dockerfile", "FROM debian:12\nRUN true\n"),
+            ("Makefile", "all:\n\tcc main.c\n"),
+            ("app.ts", "export const x: number = 1;\n"),
+            ("Cargo.toml", "[package]\nname = \"x\"\n"),
+            ("ci.yml", "on: push\n"),
+            ("CMakeLists.txt", "project(x)\n"),
+        ];
+        let missing: Vec<&str> = cases
+            .iter()
+            .filter(|(name, text)| syntax_for(text, Path::new(name)).is_none())
+            .map(|(name, _)| *name)
+            .collect();
+        assert!(missing.is_empty(), "no grammar for {missing:?}");
+    }
 
     /// Generous allowance so a loaded machine never changes what is covered.
     fn hl(content: &str, name: &str) -> Option<Highlighted> {

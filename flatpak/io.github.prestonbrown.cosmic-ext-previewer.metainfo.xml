@@ -112,6 +112,37 @@
     <mediatype>application/vnd.openxmlformats-officedocument.presentationml.presentation</mediatype>
     <mediatype>application/vnd.ms-powerpoint</mediatype>
     <mediatype>application/vnd.oasis.opendocument.presentation</mediatype>
+    <mediatype>text/x-python</mediatype>
+    <mediatype>text/x-python3</mediatype>
+    <mediatype>application/x-shellscript</mediatype>
+    <mediatype>text/x-makefile</mediatype>
+    <mediatype>text/x-cmake</mediatype>
+    <mediatype>text/x-meson</mediatype>
+    <mediatype>text/x-csrc</mediatype>
+    <mediatype>text/x-chdr</mediatype>
+    <mediatype>text/x-c++src</mediatype>
+    <mediatype>text/x-c++hdr</mediatype>
+    <mediatype>text/x-csharp</mediatype>
+    <mediatype>text/x-java</mediatype>
+    <mediatype>text/x-kotlin</mediatype>
+    <mediatype>text/x-scala</mediatype>
+    <mediatype>text/rust</mediatype>
+    <mediatype>text/x-go</mediatype>
+    <mediatype>text/javascript</mediatype>
+    <mediatype>text/css</mediatype>
+    <mediatype>text/html</mediatype>
+    <mediatype>application/json</mediatype>
+    <mediatype>application/xml</mediatype>
+    <mediatype>application/yaml</mediatype>
+    <mediatype>application/toml</mediatype>
+    <mediatype>application/sql</mediatype>
+    <mediatype>text/x-lua</mediatype>
+    <mediatype>application/x-ruby</mediatype>
+    <mediatype>application/x-perl</mediatype>
+    <mediatype>application/x-php</mediatype>
+    <mediatype>application/x-desktop</mediatype>
+    <mediatype>text/x-log</mediatype>
+    <mediatype>text/x-patch</mediatype>
   </provides>
 
   <releases>

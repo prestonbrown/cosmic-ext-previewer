@@ -374,7 +374,7 @@ mod tests {
 
     fn rank(name: &str) -> Rank {
         let p = Path::new(name);
-        TableViewer.supports(&mime_guess::from_path(p).first_or_octet_stream(), p)
+        TableViewer.supports(&crate::filetype::detect(p), p)
     }
 
     #[test]

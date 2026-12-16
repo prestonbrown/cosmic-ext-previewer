@@ -258,9 +258,9 @@ mod tests {
     }
 
     #[test]
-    fn routes_ttc_and_sfnt_via_mime_guess() {
-        // Mirrors app.rs dispatch: mime_guess::from_path().first_or_octet_stream()
-        // must still land in the font viewer for collection/sfnt suffixes.
+    fn routes_ttc_and_sfnt_to_the_font_viewer() {
+        // Collection and sfnt suffixes land in the font viewer through the
+        // app's own type detection.
         let v = FontViewer;
         for name in [
             "/x/a.ttc",
@@ -269,7 +269,7 @@ mod tests {
             "/x/a.woff",
             "/x/b.WOFF2",
         ] {
-            let mime = mime_guess::from_path(name).first_or_octet_stream();
+            let mime = crate::filetype::detect(Path::new(name));
             assert_eq!(v.supports(&mime, Path::new(name)), Rank::Preferred);
         }
     }

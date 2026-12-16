@@ -268,7 +268,7 @@ fn build_registry() -> Registry {
 }
 
 fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
-    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    let mime = crate::filetype::detect(path);
     match registry.select(&mime, path).map(|(id, _)| id) {
         Some("image") => {
             // HEIC/HEIF: decode via system libheif first (`heic` feature);
@@ -378,7 +378,7 @@ fn replace_viewer(active: &mut ActiveViewer, open: impl FnOnce() -> ActiveViewer
 }
 
 fn decode_job(path: PathBuf, load: load::CancelToken) -> Message {
-    let mime = mime_guess::from_path(&path).first_or_octet_stream();
+    let mime = crate::filetype::detect(&path);
     let decoded = decode_image(&path, &mime);
     Message::ImageDecoded(path, load, decoded)
 }
@@ -2226,7 +2226,7 @@ mod tests {
         let registry = build_registry();
         let pick = |name: &str| {
             let path = Path::new("/docs").join(name);
-            let mime = mime_guess::from_path(&path).first_or_octet_stream();
+            let mime = crate::filetype::detect(&path);
             registry.select(&mime, &path).map(|(id, _)| id)
         };
         for name in [
