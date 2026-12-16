@@ -6,7 +6,9 @@ Vendored from the pinned libcosmic revision `1f8d8786940cc6db59d412153c5a03f69a2
 Everything except `Cargo.toml` (an `x11rb` dependency), the
 `window::Action::Resize` arm of `run_action` in `src/lib.rs`, the
 `centre::opened` call after `create_window` and the `mod centre;` line there,
-and `src/centre.rs` is byte-identical to upstream. Upstream's README
+`src/centre.rs`, and one line of the layer-surface `Size` action in
+`src/platform_specific/wayland/event_loop/state.rs` is byte-identical to
+upstream. Upstream's README
 is `UPSTREAM-README.md`.
 
 `Cargo.toml` is the manifest `cargo vendor` writes for this crate (workspace
@@ -55,3 +57,11 @@ Quick Look does (`src/centre.rs`).
   reports the requested size at once, before the X server has applied it.
 - A window manager that refuses moves (a tiling one) leaves the window
   where it puts it.
+
+## Layer-surface resize
+
+Resizing a layer surface sends the program a configure at the new size at
+once, before the compositor's. Upstream built its height from the requested
+width, so every resize briefly made the surface square (the previewer's
+overlay, `src/overlay.rs`, resizes this way for each file). The patch takes
+the height from the requested height.
