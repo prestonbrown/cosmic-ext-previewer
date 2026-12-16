@@ -19,7 +19,7 @@
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-mod centre;
+mod center;
 #[path = "application/drag_resize.rs"]
 mod drag_resize;
 
@@ -449,8 +449,8 @@ where
                                     .expect("Create window");
 
                                 // A window the program places itself (X11)
-                                // opens centred on its screen.
-                                centre::opened(window.as_ref());
+                                // opens centered on its screen.
+                                center::opened(window.as_ref());
 
                                 #[cfg(target_os = "macos")]
                                 if let Some(position) = position {
@@ -2228,12 +2228,12 @@ where
                             .expect("Send resize event");
                     }
                     // A backend that lets the client place its window (X11:
-                    // Wayland has no position) keeps it centred on the work
+                    // Wayland has no position) keeps it centered on the work
                     // area as it resizes, or about the user's spot once the
                     // user has moved it.
                     if applied.is_none()
                         && let Ok(position) = window.raw.outer_position()
-                        && let Some(area) = centre::area(window.raw.as_ref())
+                        && let Some(area) = center::area(window.raw.as_ref())
                     {
                         let frame = PhysicalSize::new(
                             outer.width.saturating_sub(before.width),
@@ -2248,7 +2248,7 @@ where
                             wanted.width + frame.width,
                             wanted.height + frame.height,
                         );
-                        let placed = centre::place(
+                        let placed = center::place(
                             window.raw.id(),
                             position,
                             outer,

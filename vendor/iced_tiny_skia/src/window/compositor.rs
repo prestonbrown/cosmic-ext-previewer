@@ -280,9 +280,9 @@ pub fn present(
 
 /// Grow a logical damage rectangle to whole physical pixels. The repaint
 /// clears each region with a non-antialiased fill, which skips pixels whose
-/// centre lies outside the region; content drawn at a fractional position
-/// (a centred image, say) touches those edge pixels, and they would keep
-/// stale colour once that content moves away.
+/// center lies outside the region; content drawn at a fractional position
+/// (a centered image, say) touches those edge pixels, and they would keep
+/// stale color once that content moves away.
 fn snap_outward(region: Rectangle, scale_factor: f32) -> Rectangle {
     let x0 = (region.x * scale_factor).floor();
     let y0 = (region.y * scale_factor).floor();

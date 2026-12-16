@@ -91,7 +91,7 @@ struct State {
     selection_changes: u64,
     /// `--hold-clipboard`: the data served, and whether someone replaced it.
     held: Option<Arc<Vec<clipboard::Held>>>,
-    cancelled: bool,
+    canceled: bool,
 }
 
 pub struct WaylandDesktop {
@@ -492,7 +492,7 @@ pub fn hold_clipboard(types: Vec<clipboard::Held>) -> Result<(), String> {
     desktop.state.held = Some(Arc::new(types));
     device.set_selection(Some(&source));
     desktop.roundtrip()?;
-    while !desktop.state.cancelled {
+    while !desktop.state.canceled {
         desktop
             .queue
             .blocking_dispatch(&mut desktop.state)
@@ -721,7 +721,7 @@ impl Dispatch<dc_source::ExtDataControlSourceV1, ()> for State {
             }
             dc_source::Event::Cancelled => {
                 source.destroy();
-                state.cancelled = true;
+                state.canceled = true;
             }
             _ => {}
         }

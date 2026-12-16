@@ -545,7 +545,7 @@ mod tests {
             panic!("frame handle is not raw RGBA");
         };
         assert_eq!(pixels.len(), 320 * 180 * 4);
-        // The SMPTE pattern is not a flat colour.
+        // The SMPTE pattern is not a flat color.
         let first = &pixels[..4];
         assert!(pixels.chunks(4).any(|px| px != first));
         pump(&mut p, "duration", |p| p.duration.is_some());

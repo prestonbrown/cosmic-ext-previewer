@@ -2,7 +2,7 @@
 
 //! Bounded access to the zip package inside OOXML and ODF files: a size cap
 //! on the file, on every inflated entry and on the package as a whole, plus a
-//! reader that gives up once the load is cancelled or out of time.
+//! reader that gives up once the load is canceled or out of time.
 
 use crate::viewers::load::CancelToken;
 use std::fs::File;
@@ -38,8 +38,8 @@ impl Budget {
 
     /// The reason to stop, once there is one.
     pub fn check(&self) -> Result<(), String> {
-        if self.cancel.is_cancelled() {
-            Err("cancelled".to_string())
+        if self.cancel.is_canceled() {
+            Err("canceled".to_string())
         } else if Instant::now() >= self.deadline {
             Err("took too long to read".to_string())
         } else {
@@ -285,7 +285,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_budget_stops_reads() {
+    fn a_canceled_budget_stops_reads() {
         let (_d, p) = write("a.docx", &zip_of(&[("a.xml", b"<a/>")]));
         let b = budget();
         let mut pkg = Package::open(&p, &b).unwrap();

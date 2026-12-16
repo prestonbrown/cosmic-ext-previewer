@@ -1,5 +1,5 @@
-//! Keeping a window centred on its screen as the program resizes it, on
-//! backends that let a client place its window (X11): centred on the work
+//! Keeping a window centered on its screen as the program resizes it, on
+//! backends that let a client place its window (X11): centered on the work
 //! area until the user moves the window, then about the user's spot.
 
 use std::collections::HashMap;
@@ -20,7 +20,7 @@ pub struct Area {
 }
 
 impl Area {
-    fn centre(self) -> PhysicalPosition<i32> {
+    fn center(self) -> PhysicalPosition<i32> {
         PhysicalPosition::new(
             self.at.x + (self.size.width / 2) as i32,
             self.at.y + (self.size.height / 2) as i32,
@@ -46,21 +46,21 @@ impl Area {
     }
 }
 
-/// Where one window is kept centred.
+/// Where one window is kept centered.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Centring {
-    /// The centre the user chose by moving the window.
-    user_centre: Option<PhysicalPosition<i32>>,
+pub struct Centering {
+    /// The center the user chose by moving the window.
+    user_center: Option<PhysicalPosition<i32>>,
     /// Where the program last put the window.
     placed_at: Option<PhysicalPosition<i32>>,
 }
 
-impl Centring {
+impl Centering {
     /// Where a window now at `position`, `outer` in size, goes when it
-    /// becomes `new_outer` in size on `area`: centred on the area, or on
+    /// becomes `new_outer` in size on `area`: centered on the area, or on
     /// the user's spot once the user has moved it, and kept on the area
     /// (its top-left corner on it when it is larger). Keeping it on the area
-    /// does not move the centre it is kept about.
+    /// does not move the center it is kept about.
     pub fn place(
         &mut self,
         position: PhysicalPosition<i32>,
@@ -72,30 +72,30 @@ impl Centring {
             && ((position.x - placed.x).abs() > MOVE_SLACK
                 || (position.y - placed.y).abs() > MOVE_SLACK)
         {
-            self.user_centre = Some(PhysicalPosition::new(
+            self.user_center = Some(PhysicalPosition::new(
                 position.x + (outer.width / 2) as i32,
                 position.y + (outer.height / 2) as i32,
             ));
         }
-        let centre = self.user_centre.unwrap_or(area.centre());
-        let axis = |centre: i32, len: u32, at: i32, area_len: u32| {
-            let wanted = i64::from(centre) - i64::from(len / 2);
+        let center = self.user_center.unwrap_or(area.center());
+        let axis = |center: i32, len: u32, at: i32, area_len: u32| {
+            let wanted = i64::from(center) - i64::from(len / 2);
             let last = i64::from(at) + i64::from(area_len) - i64::from(len);
             let placed = wanted.min(last).max(i64::from(at));
             placed.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
         };
         let placed = PhysicalPosition::new(
-            axis(centre.x, new_outer.width, area.at.x, area.size.width),
-            axis(centre.y, new_outer.height, area.at.y, area.size.height),
+            axis(center.x, new_outer.width, area.at.x, area.size.width),
+            axis(center.y, new_outer.height, area.at.y, area.size.height),
         );
         self.placed_at = Some(placed);
         placed
     }
 }
 
-static CENTRING: Mutex<Option<HashMap<WindowId, Centring>>> = Mutex::new(None);
+static CENTERING: Mutex<Option<HashMap<WindowId, Centering>>> = Mutex::new(None);
 
-/// [`Centring::place`] for the window `id`, remembering its state.
+/// [`Centering::place`] for the window `id`, remembering its state.
 pub fn place(
     id: WindowId,
     position: PhysicalPosition<i32>,
@@ -103,7 +103,7 @@ pub fn place(
     new_outer: PhysicalSize<u32>,
     area: Area,
 ) -> PhysicalPosition<i32> {
-    let mut windows = CENTRING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut windows = CENTERING.lock().unwrap_or_else(|e| e.into_inner());
     windows
         .get_or_insert_with(HashMap::new)
         .entry(id)
@@ -111,7 +111,7 @@ pub fn place(
         .place(position, outer, new_outer, area)
 }
 
-/// The part of `window`'s monitor to centre it on: the work area there,
+/// The part of `window`'s monitor to center it on: the work area there,
 /// else the whole monitor. `None` on a backend with no window positions
 /// (Wayland) or when the monitor is unknown.
 pub fn area(window: &dyn winit::window::Window) -> Option<Area> {
@@ -124,7 +124,7 @@ pub fn area(window: &dyn winit::window::Window) -> Option<Area> {
     Some(work_area().map_or(screen, |work| screen.within(work)))
 }
 
-/// Centres a window just created, before it is shown, on its monitor.
+/// Centers a window just created, before it is shown, on its monitor.
 pub fn opened(window: &dyn winit::window::Window) {
     if let Some(area) = area(window) {
         let outer = window.outer_size();
@@ -214,14 +214,14 @@ mod tests {
         size: PhysicalSize::new(1600, 1000),
     };
 
-    fn centre_of(p: PhysicalPosition<i32>, s: PhysicalSize<u32>) -> PhysicalPosition<i32> {
+    fn center_of(p: PhysicalPosition<i32>, s: PhysicalSize<u32>) -> PhysicalPosition<i32> {
         at(p.x + (s.width / 2) as i32, p.y + (s.height / 2) as i32)
     }
 
     #[test]
-    fn each_size_is_centred_on_the_screen() {
+    fn each_size_is_centered_on_the_screen() {
         // The window opened at 0,0 (no window manager places it).
-        let mut c = Centring::default();
+        let mut c = Centering::default();
         let mut position = at(0, 0);
         let mut outer = size(1440, 399);
         for next in [
@@ -232,37 +232,37 @@ mod tests {
         ] {
             position = c.place(position, outer, next, SCREEN);
             outer = next;
-            assert_eq!(centre_of(position, outer), at(800, 500), "{next:?}");
+            assert_eq!(center_of(position, outer), at(800, 500), "{next:?}");
         }
     }
 
     #[test]
-    fn keeping_a_tall_window_on_the_screen_does_not_move_the_centre() {
-        let mut c = Centring::default();
+    fn keeping_a_tall_window_on_the_screen_does_not_move_the_center() {
+        let mut c = Centering::default();
         let p = c.place(at(620, 410), size(360, 180), size(400, 1100), SCREEN);
         assert_eq!(p, at(600, 0));
         let p = c.place(p, size(400, 1100), size(360, 180), SCREEN);
-        assert_eq!(centre_of(p, size(360, 180)), at(800, 500));
+        assert_eq!(center_of(p, size(360, 180)), at(800, 500));
     }
 
     #[test]
     fn a_window_the_user_moved_stays_about_the_users_spot() {
-        let mut c = Centring::default();
+        let mut c = Centering::default();
         let p = c.place(at(0, 0), size(400, 200), size(1000, 600), SCREEN);
         assert_eq!(p, at(300, 200));
-        // The user drags it so that its centre is at (500, 400).
+        // The user drags it so that its center is at (500, 400).
         let p = c.place(at(0, 100), size(1000, 600), size(360, 180), SCREEN);
-        assert_eq!(centre_of(p, size(360, 180)), at(500, 400));
+        assert_eq!(center_of(p, size(360, 180)), at(500, 400));
         // Kept on the screen when it grows, about the same spot after.
         let p = c.place(p, size(360, 180), size(1200, 900), SCREEN);
         assert_eq!(p, at(0, 0));
         let p = c.place(p, size(1200, 900), size(400, 200), SCREEN);
-        assert_eq!(centre_of(p, size(400, 200)), at(500, 400));
+        assert_eq!(center_of(p, size(400, 200)), at(500, 400));
     }
 
     #[test]
     fn a_window_reported_a_pixel_off_was_not_moved_by_the_user() {
-        let mut c = Centring::default();
+        let mut c = Centering::default();
         let p = c.place(at(0, 0), size(400, 200), size(1000, 600), SCREEN);
         let p = c.place(
             at(p.x + 1, p.y - 2),
@@ -270,14 +270,14 @@ mod tests {
             size(360, 180),
             SCREEN,
         );
-        assert_eq!(centre_of(p, size(360, 180)), at(800, 500));
+        assert_eq!(center_of(p, size(360, 180)), at(800, 500));
     }
 
     #[test]
-    fn the_work_area_is_centred_on_not_the_screen() {
+    fn the_work_area_is_centered_on_not_the_screen() {
         // A 50 px panel along the top.
         let work = area(0, 50, 1600, 950);
-        let mut c = Centring::default();
+        let mut c = Centering::default();
         let p = c.place(at(0, 0), size(400, 200), size(1000, 600), work);
         assert_eq!(p, at(300, 225));
         assert_eq!(work.within(SCREEN), work);

@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn light_grey_counts_as_margin_and_darker_as_ink() {
+    fn light_gray_counts_as_margin_and_darker_as_ink() {
         let mut px = page(20, 1, 0..0);
         px[5 * 4..5 * 4 + 3].fill(0xF0);
         px[12 * 4..12 * 4 + 3].fill(0xEF);

@@ -191,7 +191,7 @@ fn parse_header(data: &[u8]) -> Result<Header, String> {
 enum Stop {
     /// The data ended, or held a value that cannot be one.
     Short,
-    Cancelled,
+    Canceled,
 }
 
 trait Source {
@@ -265,8 +265,8 @@ fn read_rows(
     let mut list: Vec<f64> = Vec::new();
     let mut n = 0usize;
     while (n as u64) < el.count {
-        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_cancelled() {
-            return Err(Stop::Cancelled);
+        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_canceled() {
+            return Err(Stop::Canceled);
         }
         n += 1;
         list.clear();
@@ -365,7 +365,7 @@ pub fn parse(data: &[u8], limits: &Limits, cancel: &CancelToken) -> Result<Loade
         };
         match result {
             Ok(()) => {}
-            Err(Stop::Cancelled) => return Err("cancelled".to_string()),
+            Err(Stop::Canceled) => return Err("canceled".to_string()),
             Err(Stop::Short) => {
                 partial = Some("the file ends early");
                 break;
@@ -612,13 +612,13 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_parse_stops() {
+    fn a_canceled_parse_stops() {
         let mut s = String::from("ply\nformat ascii 1.0\nelement vertex 200000\nproperty float x\nproperty float y\nproperty float z\nend_header\n");
         s.push_str(&"1 2 3\n".repeat(200_000));
         let c = CancelToken::default();
         c.cancel();
         let err = parse(s.as_bytes(), &Limits { max_tris: 10, max_verts: 1_000_000 }, &c).unwrap_err();
-        assert!(err.contains("cancelled"), "{err}");
+        assert!(err.contains("canceled"), "{err}");
     }
 
     #[test]

@@ -1193,7 +1193,7 @@ pub struct App {
 }
 
 /// An overlay edge drag. The overlay is spread over the free area for the
-/// drag and draws the window at `size`, centred, inside it.
+/// drag and draws the window at `size`, centered, inside it.
 #[derive(Clone, Copy, Debug)]
 struct EdgeDrag {
     drag: window_fit::Drag,
@@ -2446,7 +2446,7 @@ impl App {
             .unwrap_or(window_fit::FALLBACK_MONITOR)
     }
 
-    /// Ctrl+= and Ctrl+- resize the window by a step about its centre, and
+    /// Ctrl+= and Ctrl+- resize the window by a step about its center, and
     /// the user's scale goes with it to later files; Ctrl+0 drops the scale
     /// and fits the file on show again.
     fn size_key(&mut self, key: SizeKey) -> Task<Message> {
@@ -2770,7 +2770,7 @@ impl App {
         widget::column::with_capacity(2)
             .push(widget::container(page_area).height(Length::Fill))
             .push(
-                // Centred horizontally only: a Fill height here would take
+                // Centered horizontally only: a Fill height here would take
                 // half the window from the page above it.
                 widget::container(footer).center_x(Length::Fill),
             )
@@ -3161,7 +3161,7 @@ mod tests {
     }
 
     /// Writes an animated GIF of `frames` noise frames, each a different
-    /// solid band colour on top, large enough to cross the async threshold.
+    /// solid band color on top, large enough to cross the async threshold.
     fn write_large_animated_gif(path: &Path, frames: u32) {
         use ::image::codecs::gif::{GifEncoder, Repeat};
         use ::image::{Delay, Frame, Rgba, RgbaImage};
@@ -3390,7 +3390,7 @@ mod tests {
         let mut active = ActiveViewer::MeshLoading(big.to_path_buf(), first);
         // Move to another file: load 1's guard drops and cancels it.
         release_viewer(&mut active);
-        assert!(first_load.is_cancelled());
+        assert!(first_load.is_canceled());
         // Back to big.step: load 2 starts.
         let second = LoadGuard::default();
         let second_load = second.token();
@@ -3402,13 +3402,13 @@ mod tests {
             Some(big),
             big,
             &first_load,
-            Err("cancelled".to_string()),
+            Err("canceled".to_string()),
         );
         assert!(
             matches!(&active, ActiveViewer::MeshLoading(..)),
             "the stale result replaced the loading view"
         );
-        assert!(!second_load.is_cancelled(), "load 2 must keep running");
+        assert!(!second_load.is_canceled(), "load 2 must keep running");
         // Load 1 could also have finished with a model; still not shown.
         apply_mesh_parsed(
             &mut active,

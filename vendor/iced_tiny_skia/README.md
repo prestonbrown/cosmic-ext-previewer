@@ -32,8 +32,8 @@ machinery upstream of it is left untouched.
    compositor recomposites only what actually changed.
 3. Before the repaint, snap each damage region outward to whole physical
    pixels (`snap_outward`). The repaint clears a region with a
-   non-antialiased fill that skips pixels whose centre lies outside it, so
-   content that sat at a fractional position (a centred image) would
+   non-antialiased fill that skips pixels whose center lies outside it, so
+   content that sat at a fractional position (a centered image) would
    otherwise leave a 1 px trace of its top and left edges after it moves.
 
 ## Buffer rotation contract

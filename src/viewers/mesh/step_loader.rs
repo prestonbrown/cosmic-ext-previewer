@@ -124,7 +124,7 @@ fn load_step(
         memory_cap,
     };
     let mut pass = tessellate(path, purpose, &limits, cancel);
-    if purpose == Purpose::View && pass.stop.capped && !cancel.is_cancelled() && start.elapsed() < deadline {
+    if purpose == Purpose::View && pass.stop.capped && !cancel.is_canceled() && start.elapsed() < deadline {
         // Let the fine triangles go before the standard ones arrive.
         drop(std::mem::take(&mut pass.tris));
         pass = tessellate(path, Purpose::ViewStandard, &limits, cancel);
@@ -188,7 +188,7 @@ fn tessellate(path: &Path, purpose: Purpose, limits: &Limits, cancel: &CancelTok
                     over_memory.set(true);
                 }
             }
-            cancel.is_cancelled()
+            cancel.is_canceled()
                 || limits.start.elapsed() > limits.deadline
                 || capped.get()
                 || over_memory.get()
@@ -209,7 +209,7 @@ fn tessellate(path: &Path, purpose: Purpose, limits: &Limits, cancel: &CancelTok
         result,
         tris,
         stop: Stop {
-            cancelled: cancel.is_cancelled(),
+            canceled: cancel.is_canceled(),
             over_memory: over_memory.get(),
             capped: capped.get(),
         },
@@ -222,7 +222,7 @@ fn tessellate(path: &Path, purpose: Purpose, limits: &Limits, cancel: &CancelTok
 #[derive(Clone, Copy, Debug, Default)]
 struct Stop {
     /// The user no longer wants the file.
-    cancelled: bool,
+    canceled: bool,
     over_memory: bool,
     /// The triangle cap was reached.
     capped: bool,
@@ -239,10 +239,10 @@ fn outcome(
         Ok(0) => Ok(None),
         Ok(failed) => Ok(Some(format!("{failed} failed to tessellate"))),
         // Nobody is waiting for the model, whatever arrived.
-        Err(StepError::Cancelled) if stop.cancelled => Err("cancelled".to_string()),
+        Err(StepError::Canceled) if stop.canceled => Err("canceled".to_string()),
         // Stopped by our own deadline or cap, or the helper went quiet:
         // show the solids that arrived.
-        Err(StepError::Cancelled | StepError::Timeout { .. }) if have_tris && !stop.over_memory => {
+        Err(StepError::Canceled | StepError::Timeout { .. }) if have_tris && !stop.over_memory => {
             Ok(Some(
                 if stop.capped {
                     "triangle limit"
@@ -253,7 +253,7 @@ fn outcome(
             ))
         }
         Err(_) if stop.over_memory => Err("needs too much memory to tessellate".to_string()),
-        Err(StepError::Cancelled | StepError::Timeout { .. }) => {
+        Err(StepError::Canceled | StepError::Timeout { .. }) => {
             Err("took too long to tessellate".to_string())
         }
         Err(e) => Err(e.to_string()),
@@ -289,19 +289,19 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_load_is_an_error_even_with_solids_in_hand() {
-        let cancelled = Stop {
-            cancelled: true,
+    fn a_canceled_load_is_an_error_even_with_solids_in_hand() {
+        let canceled = Stop {
+            canceled: true,
             ..Stop::default()
         };
         for have_tris in [false, true] {
             assert_eq!(
-                outcome(Err(StepError::Cancelled), cancelled, have_tris),
-                Err("cancelled".to_string()),
+                outcome(Err(StepError::Canceled), canceled, have_tris),
+                Err("canceled".to_string()),
                 "have_tris {have_tris}"
             );
         }
-        // Not cancelled: the solids that arrived are shown, with the reason.
+        // Not canceled: the solids that arrived are shown, with the reason.
         assert_eq!(
             outcome(Err(StepError::Timeout { secs: 90 }), Stop::default(), true),
             Ok(Some("time limit".to_string()))
@@ -311,7 +311,7 @@ mod tests {
             ..Stop::default()
         };
         assert_eq!(
-            outcome(Err(StepError::Cancelled), capped, true),
+            outcome(Err(StepError::Canceled), capped, true),
             Ok(Some("triangle limit".to_string()))
         );
     }
@@ -548,13 +548,13 @@ mod tests {
         }
 
         #[test]
-        fn cancelled_load_errs_and_leaves_no_helper_behind() {
+        fn canceled_load_errs_and_leaves_no_helper_behind() {
             let _serial = helper_lock();
             let token = CancelToken::default();
             token.cancel();
             let start = Instant::now();
             let r = StepLoader.load_cancellable(&fixture("box.step"), &token);
-            assert_eq!(r.unwrap_err(), "cancelled");
+            assert_eq!(r.unwrap_err(), "canceled");
             assert!(start.elapsed() < Duration::from_secs(5));
             assert_eq!(
                 children_rss_bytes(std::process::id()),
@@ -564,7 +564,7 @@ mod tests {
         }
 
         #[test]
-        fn cancelling_mid_load_never_leaves_a_helper_running() {
+        fn canceling_mid_load_never_leaves_a_helper_running() {
             let _serial = helper_lock();
             for delay_ms in [0u64, 3, 10, 25] {
                 let guard = crate::viewers::load::LoadGuard::default();
@@ -573,13 +573,13 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(delay_ms));
                     drop(guard); // navigating away drops the loading state
                 });
-                // Either the load beat the cancel or it was cancelled; both end cleanly.
+                // Either the load beat the cancel or it was canceled; both end cleanly.
                 let _ = StepLoader.load_cancellable(&fixture("box.step"), &token);
                 canceller.join().unwrap();
                 assert_eq!(
                     children_rss_bytes(std::process::id()),
                     0,
-                    "helper outlived a load cancelled after {delay_ms} ms"
+                    "helper outlived a load canceled after {delay_ms} ms"
                 );
             }
         }

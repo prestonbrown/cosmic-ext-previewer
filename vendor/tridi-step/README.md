@@ -8,7 +8,7 @@ let skipped = tridi_step::load(Path::new("part.step"), [0.5; 3], Purpose::View, 
 })?;
 ```
 
-`load` hands each solid to the closure as soon as it's done, as a `StepMesh`: `positions` and `normals`, three vertices per triangle with no index, and `colors` (sRGB 0..1, one per vertex) only if the file has any; the `[0.5; 3]` stands in for the faces without one. It returns how many solids it gave up on. `Purpose::View` makes a fine pass, then a coarse one for what it missed; `Purpose::Thumbnail` a coarse one, and whatever came in 15 s. Return true from `stop` (the window was closed) and the work is killed: `load` returns `StepError::Cancelled`.
+`load` hands each solid to the closure as soon as it's done, as a `StepMesh`: `positions` and `normals`, three vertices per triangle with no index, and `colors` (sRGB 0..1, one per vertex) only if the file has any; the `[0.5; 3]` stands in for the faces without one. It returns how many solids it gave up on. `Purpose::View` makes a fine pass, then a coarse one for what it missed; `Purpose::Thumbnail` a coarse one, and whatever came in 15 s. Return true from `stop` (the window was closed) and the work is killed: `load` returns `StepError::Canceled`.
 
 ## A helper process
 

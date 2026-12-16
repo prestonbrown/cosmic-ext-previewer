@@ -64,13 +64,13 @@ fn run(cmd: &mut Command) -> (Output, Duration) {
     (out, start.elapsed())
 }
 
-/// The PNG's size, asserting it has some variation (is not one flat colour).
+/// The PNG's size, asserting it has some variation (is not one flat color).
 fn png_size(path: &Path) -> (u32, u32) {
     let img = image::open(path).expect("output is a PNG").to_rgba8();
     let first = img.get_pixel(0, 0);
     assert!(
         img.pixels().any(|p| p != first),
-        "thumbnail is one flat colour"
+        "thumbnail is one flat color"
     );
     img.dimensions()
 }

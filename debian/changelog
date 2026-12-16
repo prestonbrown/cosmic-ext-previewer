@@ -1,3 +1,22 @@
+cosmic-ext-previewer (0.2.2) unstable; urgency=medium
+
+  * The window sizes itself to each file within 90% of the screen: images
+    and video to their shape, documents to the page, code about 100
+    columns wide.
+  * On COSMIC the preview is a centered overlay that stays centered as it
+    resizes; drag an edge, or Ctrl+= / Ctrl+- / Ctrl+0, to resize it, and
+    the next files keep that scale. F11 fills the screen.
+  * On X11 the window stays centered on the screen as it resizes.
+  * Office documents open as the whole page with margins, in a page-shaped
+    window from the start of the conversion.
+  * Syntax highlighting for scripts and build files without an extension
+    (shebang, Dockerfile, Makefile, dotfiles), and TypeScript (.ts).
+  * Source-code types listed for Open With.
+  * In the Flatpak, office documents explain that LibreOffice cannot run
+    there.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Wed, 16 Dec 2026 13:45:00 -0500
+
 cosmic-ext-previewer (0.2.1) unstable; urgency=medium
 
   * Office documents: spreadsheets as tables (XLSX, XLS, ODS); DOCX, DOC,

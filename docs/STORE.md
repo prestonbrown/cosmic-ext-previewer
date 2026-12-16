@@ -76,7 +76,7 @@ from this file. Points worth covering, judging by merged PRs (#351 Sound Recorde
 | I understand the changes and can answer review comments | Be ready for the questions below. |
 | Commit message describes the change | Your own message. |
 | Tested and working | Steps 5 and 6. |
-| DCO | You certify you have the right to submit the files under the project's licence. `-s` adds the sign-off. |
+| DCO | You certify you have the right to submit the files under the project's license. `-s` adds the sign-off. |
 
 ## Questions reviewers are likely to ask
 
@@ -170,7 +170,7 @@ Not recommended now. What it would need:
 7. **Screenshots.** At least one, linked from a tag or commit, not a branch. The metainfo uses
    the `v0.2.0` tag. Flathub mirrors them itself; `flatpak-builder-lint repo` reports
    `appstream-external-screenshot-url` and `appstream-screenshots-not-mirrored-in-ostree` on a
-   local build, and that is expected. Brand colours are in.
+   local build, and that is expected. Brand colors are in.
 8. **Runtime.** The linter warns that runtime 26.08 is available. cosmic-flatpak entries mostly use 25.08.
 
 Sources: docs.flathub.org/docs/for-app-authors/requirements (Generative AI policy,

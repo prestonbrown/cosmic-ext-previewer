@@ -1,6 +1,6 @@
 [package]
 name = "cosmic-ext-previewer"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 license = "GPL-3.0-only"
 homepage = "https://github.com/prestonbrown/cosmic-ext-previewer"
@@ -114,7 +114,7 @@ x11rb = "0.13"
 [profile.dev]
 opt-level = 1
 
-# `just test`, and CI: release optimisation (the tests carry time limits and
+# `just test`, and CI: release optimization (the tests carry time limits and
 # render real pages) with a rebuild that costs seconds after a one-line change.
 # Incremental compilation and 256 codegen units keep the rebuild small; debug
 # info is off so the test binaries link fast.
@@ -125,7 +125,7 @@ incremental = true
 codegen-units = 256
 
 # CI builds without incremental state, so the crate itself recompiles in full
-# each run; lighter optimisation for it alone, dependencies stay fully optimised.
+# each run; lighter optimization for it alone, dependencies stay fully optimised.
 [profile.test-ci]
 inherits = "test-fast"
 opt-level = 1

@@ -20,11 +20,11 @@ pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 pub const STEP_TIME_LIMIT: Duration = Duration::from_secs(8);
 /// Overrides both limits, in milliseconds. Meant for tests.
 pub const TIME_LIMIT_ENV: &str = "COSMIC_EXT_PREVIEWER_THUMBNAIL_TIMEOUT_MS";
-/// How long a cancelled job may take to stop (a STEP helper is killed within
+/// How long a canceled job may take to stop (a STEP helper is killed within
 /// 200 ms) before the process gives up on it and exits.
 const CANCEL_GRACE: Duration = Duration::from_millis(1500);
 
-/// Largest and smallest side a request is honoured at.
+/// Largest and smallest side a request is honored at.
 const MAX_SIDE: u32 = 2048;
 const MIN_SIDE: u32 = 8;
 /// Largest HEIC file read.
@@ -232,8 +232,8 @@ fn render_mesh(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, St
             });
         }
     };
-    if cancel.is_cancelled() {
-        return Err("cancelled".to_string());
+    if cancel.is_canceled() {
+        return Err("canceled".to_string());
     }
     let norm = loaded.mesh.normalized();
     let camera = mesh::fit_camera(&norm);
@@ -246,7 +246,7 @@ fn render_mesh(path: &Path, size: u32, cancel: &CancelToken) -> Result<Thumb, St
     })
 }
 
-/// Page colour behind a specimen and the ink on it.
+/// Page color behind a specimen and the ink on it.
 const FONT_PAPER: [u8; 4] = [0xf6, 0xf6, 0xf4, 0xff];
 const FONT_INK: [u8; 3] = [0x20, 0x20, 0x20];
 /// Share of the side the sample fills.
@@ -455,7 +455,7 @@ mod tests {
         let flag = stopped.clone();
         let start = Instant::now();
         let r: Result<(), String> = run_with_limit(Duration::from_millis(50), move |cancel| {
-            while !cancel.is_cancelled() {
+            while !cancel.is_canceled() {
                 std::thread::sleep(Duration::from_millis(5));
             }
             flag.store(true, Ordering::SeqCst);

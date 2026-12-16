@@ -282,7 +282,7 @@ impl Edge {
     }
 }
 
-/// An edge drag on a window the compositor keeps centred, so a size change
+/// An edge drag on a window the compositor keeps centered, so a size change
 /// moves both opposite edges by half of it: the window changes by twice the
 /// pointer's movement and the held edge stays under the pointer.
 ///
@@ -301,9 +301,9 @@ pub struct Drag {
     edge: Edge,
     /// The window's size when the drag started.
     start: Size,
-    /// The pointer's first position, from the window's centre.
+    /// The pointer's first position, from the window's center.
     grabbed: (f32, f32),
-    /// The pointer's last position, from the window's centre.
+    /// The pointer's last position, from the window's center.
     last: (f32, f32),
     /// The window's size the last time the pointer was over it.
     located: Size,
@@ -1592,19 +1592,19 @@ mod tests {
         assert_eq!(stepped(grown, true, free), grown);
     }
 
-    /// A compositor that keeps a window centred on `centre` and, while a
+    /// A compositor that keeps a window centered on `center` and, while a
     /// button is held, reports the pointer from where the window was the
     /// last time the pointer was over it.
-    struct Centred {
-        centre: (f32, f32),
+    struct Centered {
+        center: (f32, f32),
         size: Size,
         measured_from: (f32, f32),
     }
 
-    impl Centred {
-        fn new(centre: (f32, f32), size: Size) -> Self {
+    impl Centered {
+        fn new(center: (f32, f32), size: Size) -> Self {
             let mut c = Self {
-                centre,
+                center,
                 size,
                 measured_from: (0.0, 0.0),
             };
@@ -1614,8 +1614,8 @@ mod tests {
 
         fn top_left(&self) -> (f32, f32) {
             (
-                self.centre.0 - self.size.width / 2.0,
-                self.centre.1 - self.size.height / 2.0,
+                self.center.0 - self.size.width / 2.0,
+                self.center.1 - self.size.height / 2.0,
             )
         }
 
@@ -1632,11 +1632,11 @@ mod tests {
 
     const ANY: Size = Size::new(1.0, 1.0);
 
-    /// The free area, centred like the window at (1000, 600).
+    /// The free area, centered like the window at (1000, 600).
     const FREE: Size = Size::new(1800.0, 1100.0);
 
     /// Drags `edge` along `path` (screen positions) on a window of `size`
-    /// centred at (1000, 600). The drag takes its grip at the first report.
+    /// centered at (1000, 600). The drag takes its grip at the first report.
     /// The app learns the spread over [`FREE`] `lag` reports later, and the
     /// compositor moves the surface `gap` reports after that (the
     /// configure arrives before the spread buffer is committed). Returns,
@@ -1648,7 +1648,7 @@ mod tests {
         lag: usize,
         gap: usize,
     ) -> Vec<Size> {
-        let mut screen = Centred::new((1000.0, 600.0), size);
+        let mut screen = Centered::new((1000.0, 600.0), size);
         let mut drag = Drag::new(edge, size, screen.pointer(path[0]));
         let mut app_size = size;
         let mut sizes = Vec::new();

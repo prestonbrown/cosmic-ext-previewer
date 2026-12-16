@@ -5,7 +5,7 @@
 use crate::common::{Gui, coverage, diff_fraction};
 use std::path::Path;
 
-/// A `w`×`h` PNG with a vertical colour gradient (no flat areas, so stale
+/// A `w`×`h` PNG with a vertical color gradient (no flat areas, so stale
 /// pixels left behind by a redraw are visible against the background).
 fn write_png(path: &Path, w: u32, h: u32) {
     let img = image::RgbaImage::from_fn(w, h, |x, y| {
@@ -85,8 +85,8 @@ fn write_rgb_gif(path: &Path, size: u32) {
     use image::{Delay, Frame, Rgba, RgbaImage};
     let mut encoder = GifEncoder::new(std::fs::File::create(path).unwrap());
     encoder.set_repeat(Repeat::Infinite).unwrap();
-    for colour in [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]] {
-        let frame = RgbaImage::from_pixel(size, size, Rgba(colour));
+    for color in [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]] {
+        let frame = RgbaImage::from_pixel(size, size, Rgba(color));
         encoder
             .encode_frame(Frame::from_parts(
                 frame,
@@ -108,14 +108,14 @@ fn animated_gif_cycles_its_frames() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while seen.len() < 3 && std::time::Instant::now() < deadline {
         let img = gui.capture();
-        let centre = img.get_pixel(img.width() / 2, img.height() / 2).0;
-        seen.insert(centre);
+        let center = img.get_pixel(img.width() / 2, img.height() / 2).0;
+        seen.insert(center);
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    for colour in [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]] {
+    for color in [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]] {
         assert!(
-            seen.contains(&colour),
-            "frame {colour:?} never shown (saw {seen:?})"
+            seen.contains(&color),
+            "frame {color:?} never shown (saw {seen:?})"
         );
     }
 }

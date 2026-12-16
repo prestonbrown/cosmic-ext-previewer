@@ -5,8 +5,8 @@ Vendored from the pinned libcosmic revision `1f8d8786940cc6db59d412153c5a03f69a2
 `[patch."https://github.com/pop-os/libcosmic.git"]` in the root `Cargo.toml`.
 Everything except `Cargo.toml` (an `x11rb` dependency), the
 `window::Action::Resize` arm of `run_action` in `src/lib.rs`, the
-`centre::opened` call after `create_window` and the `mod centre;` line there,
-`src/centre.rs`, and one line of the layer-surface `Size` action in
+`center::opened` call after `create_window` and the `mod center;` line there,
+`src/center.rs`, and one line of the layer-surface `Size` action in
 `src/platform_specific/wayland/event_loop/state.rs` is byte-identical to
 upstream. Upstream's README
 is `UPSTREAM-README.md`.
@@ -39,19 +39,19 @@ The comparison is with the backend's size, not iced's: iced's lags while an
 earlier resize event is still queued, so two requests in a row (A, then back
 to the size on screen) would otherwise leave iced drawing at A.
 
-## Keeping the window centred (X11)
+## Keeping the window centered (X11)
 
 On a backend where the client places its own window (X11; Wayland has no
-window position), a window opens centred on its monitor's work area, and the
-`Resize` arm moves it so that each new size is centred there too, as macOS
-Quick Look does (`src/centre.rs`).
+window position), a window opens centered on its monitor's work area, and the
+`Resize` arm moves it so that each new size is centered there too, as macOS
+Quick Look does (`src/center.rs`).
 
 - The work area is the window manager's `_NET_WORKAREA` for the current
   desktop, cut to the window's monitor; without one, the whole monitor.
 - Once the user moves the window (it is found more than a few pixels from
-  where the program last put it), new sizes are centred on the user's spot
+  where the program last put it), new sizes are centered on the user's spot
   instead.
-- A size too large for the area is kept on it, without moving the centre
+- A size too large for the area is kept on it, without moving the center
   that later sizes return to.
 - The window's outer size is read before the request: winit's X11 backend
   reports the requested size at once, before the X server has applied it.

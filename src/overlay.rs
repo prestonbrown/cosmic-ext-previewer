@@ -2,8 +2,8 @@
 
 //! The preview window as a layer-shell overlay, where the compositor offers
 //! `zwlr_layer_shell_v1` (COSMIC does, to unsandboxed clients). An overlay
-//! with no anchor is centred on the free area of its output by the
-//! compositor, and centred again whenever its size changes, so each file's
+//! with no anchor is centered on the free area of its output by the
+//! compositor, and centered again whenever its size changes, so each file's
 //! window sits in the middle of the screen as Quick Look's does. The app
 //! sizes it itself and offers its own edge drags and resize keys.
 //!
@@ -131,7 +131,7 @@ pub fn measure(id: window::Id) -> Task<Message> {
     })
 }
 
-/// Resizes the overlay; the compositor keeps it centred.
+/// Resizes the overlay; the compositor keeps it centered.
 pub fn resize(id: window::Id, size: Size, app_scale: f32) -> Task<Message> {
     let (width, height) = backend(size, app_scale);
     layer_surface::set_size(id, Some(width), Some(height))
@@ -144,7 +144,7 @@ pub fn spread(id: window::Id, area: Size, app_scale: f32) -> Task<Message> {
     resize(id, area, app_scale)
 }
 
-/// Covers the whole output, panels included, or goes back to a centred
+/// Covers the whole output, panels included, or goes back to a centered
 /// overlay of `size`.
 pub fn full_screen(id: window::Id, on: bool, size: Size, app_scale: f32) -> Task<Message> {
     if on {

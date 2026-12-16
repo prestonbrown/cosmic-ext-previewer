@@ -368,8 +368,8 @@ impl Gui {
         (x.parse().unwrap(), y.parse().unwrap())
     }
 
-    /// The window's centre on the screen.
-    pub fn centre(&self) -> (i32, i32) {
+    /// The window's center on the screen.
+    pub fn center(&self) -> (i32, i32) {
         let (x, y) = self.position();
         let (w, h) = self.geometry();
         (x + w as i32 / 2, y + h as i32 / 2)
@@ -534,7 +534,7 @@ impl Drop for Gui {
 }
 
 /// Fraction of the window's inner area (10% in from the sides and bottom,
-/// 20% down from the top, clear of the header bar whose height and colour
+/// 20% down from the top, clear of the header bar whose height and color
 /// follow the desktop theme) whose pixels differ from `background`.
 pub fn coverage(img: &image::RgbaImage, background: image::Rgba<u8>) -> f64 {
     let (w, h) = img.dimensions();

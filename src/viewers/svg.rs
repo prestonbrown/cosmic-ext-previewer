@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn zooming_rerenders_edges_sharp() {
-        // A diagonal edge: at 8x the boundary pixels are fully one colour
+        // A diagonal edge: at 8x the boundary pixels are fully one color
         // or the other except a one-pixel band; a scaled 100 px bitmap
         // would smear it over eight pixels.
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><path d="M0 0 L10 0 L0 10 Z" fill="#000"/></svg>"##;

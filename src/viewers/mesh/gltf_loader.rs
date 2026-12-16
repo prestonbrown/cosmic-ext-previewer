@@ -131,8 +131,8 @@ fn walk(node: &gltf::Node, parent: Mat4, depth: usize, w: &mut Walk) -> Result<(
     if depth > MAX_NODE_DEPTH {
         return Err("node hierarchy too deep".to_string());
     }
-    if w.cancel.is_cancelled() {
-        return Err("cancelled".to_string());
+    if w.cancel.is_canceled() {
+        return Err("canceled".to_string());
     }
     w.visits += 1;
     if w.visits > MAX_NODE_VISITS {
@@ -695,11 +695,11 @@ mod tests {
         }
 
         #[test]
-        fn cancelled_load_stops() {
+        fn canceled_load_stops() {
             let token = crate::viewers::load::CancelToken::default();
             token.cancel();
             let err = loader::load_cancellable(&fixture("scene.gltf"), &token).unwrap_err();
-            assert_eq!(err, "cancelled");
+            assert_eq!(err, "canceled");
         }
 
         #[test]

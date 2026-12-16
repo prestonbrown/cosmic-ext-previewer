@@ -220,8 +220,8 @@ fn parse_model(doc: &roxmltree::Document, cancel: &CancelToken) -> Result<ModelF
     let mut seen = 0usize;
     let mut tick = |cancel: &CancelToken| -> Result<(), String> {
         seen += 1;
-        if seen.is_multiple_of(CANCEL_STRIDE) && cancel.is_cancelled() {
-            return Err("cancelled".to_string());
+        if seen.is_multiple_of(CANCEL_STRIDE) && cancel.is_canceled() {
+            return Err("canceled".to_string());
         }
         Ok(())
     };
@@ -327,8 +327,8 @@ impl Walk<'_> {
         if self.stack.len() >= MAX_DEPTH {
             return Err("component hierarchy too deep".to_string());
         }
-        if self.cancel.is_cancelled() {
-            return Err("cancelled".to_string());
+        if self.cancel.is_canceled() {
+            return Err("canceled".to_string());
         }
         self.visits += 1;
         if self.visits > MAX_VISITS {
@@ -926,13 +926,13 @@ mod tests {
     }
 
     #[test]
-    fn cancelled_load_stops() {
+    fn canceled_load_stops() {
         let root = model(&mesh_object(1, &cube(1.0)), r#"<item objectid="1"/>"#);
         let (_d, p) = write("m.3mf", &package(&root, &[]));
         let cancel = CancelToken::default();
         cancel.cancel();
         let err = ThreeMfLoader.load_cancellable(&p, &cancel).unwrap_err();
-        assert!(err.contains("cancelled"), "{err}");
+        assert!(err.contains("canceled"), "{err}");
     }
 
     #[test]

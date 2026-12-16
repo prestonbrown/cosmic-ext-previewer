@@ -50,7 +50,7 @@ pub struct FontData {
     pub rows: Vec<Row>,
 }
 
-/// A rasterized specimen row in both ink colours (the theme picks one).
+/// A rasterized specimen row in both ink colors (the theme picks one).
 pub struct Row {
     pub light_ink: cosmic::widget::image::Handle,
     pub dark_ink: cosmic::widget::image::Handle,
@@ -322,7 +322,7 @@ mod tests {
     }
 
     /// Loads `bytes` as a font file and asserts it does not hang. The limit
-    /// is loose because CI runners are slow; behaviour is checked elsewhere.
+    /// is loose because CI runners are slow; behavior is checked elsewhere.
     fn load_promptly(name: &str, bytes: Vec<u8>) -> Result<FontData, String> {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);

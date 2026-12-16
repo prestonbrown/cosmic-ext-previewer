@@ -55,7 +55,7 @@ Every format below opens in the previewer. **Thumbnail** means the package also 
 |--------|------------|---------|-----------|
 | PDF | `.pdf` | Page turning (`,` / `.`) and zoom | system |
 | Markdown | `.md`, `.markdown` | Rendered headings, lists, quotes, code and tables; links shown, never followed; `m` shows the source | — |
-| Source code and config | Rust, C/C++, Python, JavaScript, Go, Java, shell, TOML, YAML, JSON and 200+ more | Syntax colours that follow the light or dark theme | — |
+| Source code and config | Rust, C/C++, Python, JavaScript, Go, Java, shell, TOML, YAML, JSON and 200+ more | Syntax colors that follow the light or dark theme | — |
 | Tables | `.csv`, `.tsv` (comma, tab, semicolon or pipe) | Aligned columns, bold header; first 200 rows and 40 columns | — |
 | Plain text | logs, notes, any other text | Scrollable text | — |
 
@@ -149,7 +149,7 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 - **From COSMIC Files:** right-click a file → Open With → Previewer.
 - **From a terminal:** `cosmic-ext-previewer <file>`.
 - **Window size:** the window sizes itself to each file you show: a picture at its own size, a page page-shaped, text about 100 columns wide. It never covers more than 90% of the screen. Make it bigger or smaller (drag an edge, or `Ctrl+=` / `Ctrl+-`) and the next files open bigger or smaller by the same amount, each in its own shape.
-- **On COSMIC** the preview from COSMIC Files floats in the middle of the screen, above other windows, and stays centred as it resizes. It has no taskbar or Alt+Tab entry and cannot be moved.
+- **On COSMIC** the preview from COSMIC Files floats in the middle of the screen, above other windows, and stays centered as it resizes. It has no taskbar or Alt+Tab entry and cannot be moved.
 
 | Key | Action |
 |-----|--------|

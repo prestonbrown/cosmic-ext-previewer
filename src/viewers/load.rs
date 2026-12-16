@@ -15,7 +15,7 @@ impl CancelToken {
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
-    pub fn is_cancelled(&self) -> bool {
+    pub fn is_canceled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -56,8 +56,8 @@ mod tests {
         let token = guard.token();
         let clone = guard.clone();
         drop(guard);
-        assert!(!token.is_cancelled(), "a live clone keeps the load wanted");
+        assert!(!token.is_canceled(), "a live clone keeps the load wanted");
         drop(clone);
-        assert!(token.is_cancelled());
+        assert!(token.is_canceled());
     }
 }

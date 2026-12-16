@@ -19,7 +19,7 @@ const PAD: f32 = 2.0;
 /// Largest specimen bitmap side, in pixels. A sane font's widest row is the
 /// wrap width plus one overlong word; its tallest is a few lines.
 const MAX_SIDE_PX: f32 = 4096.0;
-/// Largest specimen bitmap, in pixels (16 MiB of RGBA per ink colour).
+/// Largest specimen bitmap, in pixels (16 MiB of RGBA per ink color).
 const MAX_AREA_PX: f32 = 4.0 * 1024.0 * 1024.0;
 
 /// Pixel scale for an em of `em_px` pixels. `ab_glyph`'s `PxScale` is the
@@ -146,7 +146,7 @@ impl Coverage {
         bounds
     }
 
-    /// RGBA pixels with a solid `ink` colour and the coverage as alpha.
+    /// RGBA pixels with a solid `ink` color and the coverage as alpha.
     pub fn to_rgba(&self, ink: [u8; 3]) -> Vec<u8> {
         self.alpha
             .iter()

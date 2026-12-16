@@ -27,7 +27,7 @@
       <li>Fonts drawn in their own type: TTF, OTF, WOFF and WOFF2</li>
       <li>PDF pages with page turning and zoom</li>
       <li>Photos including HEIC, AVIF, JPEG XL, animated GIF and WebP, SVG and camera RAW</li>
-      <li>Markdown, source code with syntax colours, CSV tables and archive contents</li>
+      <li>Markdown, source code with syntax colors, CSV tables and archive contents</li>
     </ul>
     <p>
       Every file is treated as untrusted: each loader has size, memory and
@@ -146,6 +146,17 @@
   </provides>
 
   <releases>
+    <release version="0.2.2" date="2026-12-16">
+      <description>
+        <ul>
+          <li>The window sizes itself to each file and stays centered as it resizes</li>
+          <li>Drag an edge, or use Ctrl+= and Ctrl+-, to resize; the next files keep your scale</li>
+          <li>Office documents show the whole page in a page-shaped window</li>
+          <li>Syntax highlighting for scripts and build files without an extension, and TypeScript</li>
+          <li>Source-code files can be opened with the previewer</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-12">
       <description>
         <ul>
@@ -162,7 +173,7 @@
         <p>Renamed from cosmic-previewer to cosmic-ext-previewer.</p>
         <ul>
           <li>New formats: G-code, OBJ, PLY, SVG, camera RAW, animated WebP and APNG, AVIF, JPEG XL, Markdown, CSV tables and archive listings</li>
-          <li>Syntax colours for source code that follow the light or dark theme</li>
+          <li>Syntax colors for source code that follow the light or dark theme</li>
           <li>Flatpak and AppImage builds</li>
         </ul>
       </description>

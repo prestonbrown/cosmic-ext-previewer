@@ -204,11 +204,11 @@ fn near(a: (i32, i32), b: (i32, i32)) -> bool {
 /// A file to step to: what it shows, and when the window fits it.
 type Step = (&'static str, fn((u32, u32)) -> bool);
 
-/// The centre of the `HD` screen.
-const SCREEN_CENTRE: (i32, i32) = (960, 540);
+/// The center of the `HD` screen.
+const SCREEN_CENTER: (i32, i32) = (960, 540);
 
 #[test]
-fn every_file_is_centred_on_the_screen_until_the_user_moves_the_window() {
+fn every_file_is_centered_on_the_screen_until_the_user_moves_the_window() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 1600, 400);
     write_png(&file(&dir, "b.png"), 300, 1200);
@@ -230,27 +230,27 @@ fn every_file_is_centred_on_the_screen_until_the_user_moves_the_window() {
         }
         gui.wait_for_geometry(what, ready);
         gui.settle();
-        let centre = gui.centre();
+        let center = gui.center();
         assert!(
-            near(centre, SCREEN_CENTRE),
-            "{what} centred on {SCREEN_CENTRE:?}, at {centre:?}"
+            near(center, SCREEN_CENTER),
+            "{what} centered on {SCREEN_CENTER:?}, at {center:?}"
         );
     }
-    // The user moves the window: the next file is centred on their spot.
+    // The user moves the window: the next file is centered on their spot.
     gui.move_window(200, 150);
-    let spot = gui.centre();
+    let spot = gui.center();
     gui.key("Down");
     gui.wait_for_geometry("the 400x200 image", |(w, _)| w == 400);
     gui.settle();
     assert!(
-        near(gui.centre(), spot),
-        "centred on the user's {spot:?}, at {:?}",
-        gui.centre()
+        near(gui.center(), spot),
+        "centered on the user's {spot:?}, at {:?}",
+        gui.center()
     );
 }
 
 #[test]
-fn ctrl_plus_grows_the_window_about_its_centre_and_later_files_follow() {
+fn ctrl_plus_grows_the_window_about_its_center_and_later_files_follow() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&file(&dir, "a.png"), 800, 400);
     write_png(&file(&dir, "b.png"), 400, 600);
@@ -261,7 +261,7 @@ fn ctrl_plus_grows_the_window_about_its_centre_and_later_files_follow() {
     let grown = gui.wait_for_geometry("a tenth larger", |(gw, _)| gw == 880);
     assert_eq!(grown.1, (h as f64 * 1.1).round() as u32, "from {w}x{h}");
     gui.settle();
-    assert!(near(gui.centre(), SCREEN_CENTRE), "at {:?}", gui.centre());
+    assert!(near(gui.center(), SCREEN_CENTER), "at {:?}", gui.center());
     // The next file opens a tenth larger than its own size too.
     gui.key("Down");
     // The image's height plus the same header.

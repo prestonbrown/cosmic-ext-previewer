@@ -66,7 +66,7 @@ build-vendored *args: vendor (build-release '--frozen --offline' args)
 clippy *args:
     cargo clippy {{args}} -- -D warnings
 
-# Runs tests with the test-fast profile (release optimisation, fast rebuilds)
+# Runs tests with the test-fast profile (release optimization, fast rebuilds)
 test *args:
     cargo test --profile test-fast {{args}}
 

@@ -486,7 +486,7 @@ mod tests {
         let (red, blue) = ([255u8, 0, 0, 255], [0u8, 0, 255, 255]);
         let near = ([(0.0, 0.0), (40.0, 0.0), (0.0, 40.0)], [1.0; 3], red);
         let far = ([(0.0, 20.0), (40.0, 20.0), (20.0, 40.0)], [9.0; 3], blue);
-        /// Screen footprint, per-vertex camera distance, colour.
+        /// Screen footprint, per-vertex camera distance, color.
         type Flat = ([(f32, f32); 3], [f32; 3], [u8; 4]);
         let draw = |tris: &[Flat]| {
             let mut depth = vec![0.0f32; w * h];

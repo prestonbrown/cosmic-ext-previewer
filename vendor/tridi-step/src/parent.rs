@@ -77,8 +77,8 @@ pub enum StepError {
     #[error("no solid in the STEP file could be read")]
     NoSolid,
     /// `stop` said so before the file was done.
-    #[error("cancelled")]
-    Cancelled,
+    #[error("canceled")]
+    Canceled,
 }
 
 pub type StepResult<T> = Result<T, StepError>;
@@ -117,7 +117,7 @@ enum Quality {
 
 /// One solid's triangles, placed where the assembly puts it: three vertices
 /// per triangle, no index. `colors` are the file's, sRGB 0..1, one per
-/// vertex (the `grey` given to `load` where a face has none); None if the
+/// vertex (the `gray` given to `load` where a face has none); None if the
 /// solid has no color at all.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StepMesh {
@@ -158,16 +158,16 @@ enum Ended {
     /// the helper closed its stdout: done, or dead
     Closed,
     TimedOut,
-    Cancelled,
+    Canceled,
 }
 
 /// Hands each solid's triangles to `part` as it comes, over the passes
-/// `purpose` asks for. `grey` stands in for the faces without a color, when
+/// `purpose` asks for. `gray` stands in for the faces without a color, when
 /// others have one. `stop` is looked at every 200 ms; once it says so the
-/// helper is killed and the result is `Cancelled`, whatever came before.
+/// helper is killed and the result is `Canceled`, whatever came before.
 /// Returns how many solids it gave up on.
-#[instrument(skip(grey, stop, part))]
-pub fn load<F: FnMut(StepMesh)>(path: &Path, grey: [f32; 3], purpose: Purpose, stop: &dyn Fn() -> bool, mut part: F) -> StepResult<usize> {
+#[instrument(skip(gray, stop, part))]
+pub fn load<F: FnMut(StepMesh)>(path: &Path, gray: [f32; 3], purpose: Purpose, stop: &dyn Fn() -> bool, mut part: F) -> StepResult<usize> {
     // OpenCASCADE tells a missing file from a bad one only on its console
     fs::File::open(path).map_err(StepError::Read)?;
     let start = Instant::now();
@@ -187,9 +187,9 @@ pub fn load<F: FnMut(StepMesh)>(path: &Path, grey: [f32; 3], purpose: Purpose, s
         if missing.as_ref().is_some_and(Vec::is_empty) {
             break;
         }
-        match run(path, quality, missing.as_deref().unwrap_or_default(), until, grey, stop, &mut part) {
+        match run(path, quality, missing.as_deref().unwrap_or_default(), until, gray, stop, &mut part) {
             // stopped, or not STEP: the next pass would fail the same way
-            Err(e @ (StepError::Cancelled | StepError::NotStep)) => return Err(e),
+            Err(e @ (StepError::Canceled | StepError::NotStep)) => return Err(e),
             // no list: the next pass would parse the same file the same way
             Err(e) => {
                 failure = Some(e);
@@ -213,13 +213,13 @@ pub fn load<F: FnMut(StepMesh)>(path: &Path, grey: [f32; 3], purpose: Purpose, s
 
 /// One helper, on the solids in `only` (all if empty). Returns the solids
 /// it didn't hand back, and why it stopped if it didn't finish; an error if
-/// it never listed them or was cancelled.
+/// it never listed them or was canceled.
 fn run(
     path: &Path,
     quality: Quality,
     only: &[u64],
     until: Option<Instant>,
-    grey: [f32; 3],
+    gray: [f32; 3],
     stop: &dyn Fn() -> bool,
     part: &mut dyn FnMut(StepMesh),
 ) -> StepResult<(Vec<u64>, Option<StepError>)> {
@@ -257,7 +257,7 @@ fn run(
         let _ = err.read_to_string(&mut e);
         e
     });
-    let (missing, ended) = receive(&rx, until, grey, stop, part);
+    let (missing, ended) = receive(&rx, until, gray, stop, part);
     if ended != Ended::Closed {
         debug!(?ended, "killing the helper");
         #[expect(clippy::let_underscore_must_use, reason = "it may be gone already; `ended` is the news")]
@@ -266,7 +266,7 @@ fn run(
     let status = child.0.wait().map_err(StepError::Spawn)?;
     let msg = errs.join().unwrap_or_default();
     let failure = match ended {
-        Ended::Cancelled => return Err(StepError::Cancelled),
+        Ended::Canceled => return Err(StepError::Canceled),
         Ended::TimedOut => Some(StepError::Timeout {
             secs: start.elapsed().as_secs(),
         }),
@@ -299,7 +299,7 @@ fn run(
 fn receive(
     rx: &Receiver<Frame>,
     until: Option<Instant>,
-    grey: [f32; 3],
+    gray: [f32; 3],
     stop: &dyn Fn() -> bool,
     part: &mut dyn FnMut(StepMesh),
 ) -> (Option<Vec<u64>>, Ended) {
@@ -308,7 +308,7 @@ fn receive(
     let mut last = Instant::now();
     loop {
         if stop() {
-            return (missing, Ended::Cancelled);
+            return (missing, Ended::Canceled);
         }
         let limit = if missing.is_some() { IDLE } else { PARSE };
         let deadline = until.map_or(last + limit, |u| u.min(last + limit));
@@ -326,7 +326,7 @@ fn receive(
                     m.retain(|&x| x != id);
                 }
                 if !bytes.is_empty() {
-                    part(StepMesh { total, ..decode(&bytes, grey) });
+                    part(StepMesh { total, ..decode(&bytes, gray) });
                 }
             }
             Err(RecvTimeoutError::Disconnected) => return (missing, Ended::Closed),
@@ -373,7 +373,7 @@ fn read_frames(mut r: impl Read, tx: &Sender<Frame>) {
 }
 
 /// FLOATS f32 per vertex, three vertices per triangle.
-fn decode(bytes: &[u8], grey: [f32; 3]) -> StepMesh {
+fn decode(bytes: &[u8], gray: [f32; 3]) -> StepMesh {
     let f: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
     let (mut positions, mut normals, mut colors) = (Vec::new(), Vec::new(), Vec::new());
     let mut colored = false;
@@ -383,7 +383,7 @@ fn decode(bytes: &[u8], grey: [f32; 3]) -> StepMesh {
         // a face the file gives no color comes negative, a real color 0..1
         let own = red >= 0.0;
         colored |= own;
-        colors.push(if own { [red, green, blue] } else { grey });
+        colors.push(if own { [red, green, blue] } else { gray });
     }
     // no color anywhere: leave it to the caller's material
     StepMesh {
@@ -483,7 +483,7 @@ mod tests {
         assert!(near(lo, [0.0; 3]) && near(hi, [10.0, 1.0, 1.0]), "{lo:?}..{hi:?}");
     }
 
-    // the solid red, its first face green (a predefined colour)
+    // the solid red, its first face green (a predefined color)
     #[test]
     fn colors() {
         let ms = solids("colors.step", Purpose::View);
@@ -497,13 +497,13 @@ mod tests {
     #[test]
     fn colors_as_in_file() {
         let src = fs::read_to_string(data("colors.step")).unwrap();
-        let grey = src.replace("COLOUR_RGB('red, with a comma', 1., 0.E+00, 0.)", "COLOUR_RGB('', 0.5, 0.5, 0.5)");
-        assert_ne!(grey, src, "the fixture's red is where the test expects it");
+        let gray = src.replace("COLOR_RGB('red, with a comma', 1., 0.E+00, 0.)", "COLOR_RGB('', 0.5, 0.5, 0.5)");
+        assert_ne!(gray, src, "the fixture's red is where the test expects it");
         let dir = env::temp_dir().join(format!("tridi-step-test-{}", process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let f = dir.join("grey.step");
-        fs::write(&f, grey).unwrap();
-        // `load`'s own grey is 0.2: a 0.5 is the file's
+        let f = dir.join("gray.step");
+        fs::write(&f, gray).unwrap();
+        // `load`'s own gray is 0.2: a 0.5 is the file's
         let ms = solids_at(&f, Purpose::View);
         fs::remove_dir_all(dir).unwrap();
         let mut c = ms.iter().flat_map(|m| m.colors.iter().flatten());
@@ -534,7 +534,7 @@ mod tests {
     #[test]
     fn cancel() {
         let r = load(&data("assembly.step"), [0.5; 3], Purpose::View, &|| true, |_| {});
-        assert!(matches!(r, Err(StepError::Cancelled)), "{r:?}");
+        assert!(matches!(r, Err(StepError::Canceled)), "{r:?}");
     }
 }
 

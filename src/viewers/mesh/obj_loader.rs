@@ -81,8 +81,8 @@ pub fn parse(data: &[u8], limits: &Limits, cancel: &CancelToken) -> Result<Loade
     let mut corners: Vec<u32> = Vec::new();
     let mut partial = false;
     for (n, line) in data.split(|&b| b == b'\n').enumerate() {
-        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_cancelled() {
-            return Err("cancelled".to_string());
+        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_canceled() {
+            return Err("canceled".to_string());
         }
         let mut tokens = line.split(|b| b.is_ascii_whitespace()).filter(|t| !t.is_empty());
         match tokens.next() {
@@ -231,12 +231,12 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_parse_stops() {
+    fn a_canceled_parse_stops() {
         let c = CancelToken::default();
         c.cancel();
         let s = "v 0 0 0\n".repeat(100_000) + "f 1 1 1\n";
         let err = parse(s.as_bytes(), &Limits { max_tris: 10, max_verts: 1_000_000 }, &c).unwrap_err();
-        assert!(err.contains("cancelled"), "{err}");
+        assert!(err.contains("canceled"), "{err}");
     }
 
     #[test]

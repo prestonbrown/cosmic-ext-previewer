@@ -36,7 +36,7 @@ fn open_tetrahedron(name: &str) -> (tempfile::TempDir, Gui) {
     (dir, gui)
 }
 
-/// Pixels that differ from the most common colour (the background).
+/// Pixels that differ from the most common color (the background).
 fn foreground_pixels(img: &image::RgbaImage) -> usize {
     let mut counts = std::collections::HashMap::new();
     for p in img.pixels() {

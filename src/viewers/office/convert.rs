@@ -251,7 +251,7 @@ impl Converter {
             Ok(out)
         });
         let _ = fs::remove_dir_all(&work);
-        if result.is_err() && (cancel.is_cancelled() || killer.killed()) {
+        if result.is_err() && (cancel.is_canceled() || killer.killed()) {
             // A profile LibreOffice was killed in the middle of writing is
             // not trusted again.
             let _ = fs::remove_dir_all(&slot.dir);
@@ -376,8 +376,8 @@ impl Converter {
 }
 
 fn stop_reason(cancel: &CancelToken, killer: &Killer, deadline: Instant) -> Result<(), String> {
-    if cancel.is_cancelled() || killer.killed() {
-        Err("cancelled".to_string())
+    if cancel.is_canceled() || killer.killed() {
+        Err("canceled".to_string())
     } else if Instant::now() >= deadline {
         Err(format!("it took longer than {} s", TIME_LIMIT.as_secs()))
     } else {
@@ -532,7 +532,7 @@ mod tests {
     }
 
     #[test]
-    fn a_restart_request_after_creating_the_profile_is_honoured() {
+    fn a_restart_request_after_creating_the_profile_is_honored() {
         let tools = tempfile::tempdir().unwrap();
         let body = format!("[ -f \"$dir/started\" ] || {{ touch \"$dir/started\"; exit {RESTART_STATUS}; }}\n{WRITES_PDF}");
         let c = converter(tools.path(), fake_soffice(tools.path(), &body), TIME_LIMIT);
@@ -577,14 +577,14 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_kills_the_whole_group() {
+    fn canceling_kills_the_whole_group() {
         let tools = tempfile::tempdir().unwrap();
         let c = converter(tools.path(), fake_soffice(tools.path(), HANGS), TIME_LIMIT);
         let cancel = CancelToken::default();
         let (job, pgid, _d) = start_hanging(c, cancel.clone(), Killer::default());
         let at = Instant::now();
         cancel.cancel();
-        assert_eq!(job.join().unwrap().unwrap_err(), "cancelled");
+        assert_eq!(job.join().unwrap().unwrap_err(), "canceled");
         assert!(at.elapsed() < Duration::from_secs(1));
         assert_all_gone(pgid, "");
     }
@@ -707,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_libreoffice_leaves_nothing_running() {
+    fn canceling_libreoffice_leaves_nothing_running() {
         let Some(soffice) = installed() else { return };
         let dir = tempfile::tempdir().unwrap();
         let marker = dir.path().to_string_lossy().into_owned();

@@ -270,7 +270,7 @@ fn is_picture_end(text: &str, tag: &str) -> bool {
 fn read_comments(data: &[u8], candidates: &mut Vec<Candidate>, facts: &mut Facts, cancel: &CancelToken) {
     let mut open: Option<(String, Candidate, bool)> = None;
     for (n, line) in data.split(|&b| b == b'\n').enumerate() {
-        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_cancelled() {
+        if n.is_multiple_of(CANCEL_STRIDE) && cancel.is_canceled() {
             return;
         }
         if let Some((tag, cand, overflow)) = &mut open {
@@ -331,7 +331,7 @@ fn decode_picture(bytes: &[u8]) -> Option<DynamicImage> {
 fn best_picture(mut candidates: Vec<Candidate>, cancel: &CancelToken) -> Option<DynamicImage> {
     candidates.sort_by_key(|c| std::cmp::Reverse(c.area));
     candidates.iter().find_map(|c| {
-        if cancel.is_cancelled() {
+        if cancel.is_canceled() {
             return None;
         }
         decode_picture(&BASE64.decode(&c.base64).ok()?)
@@ -391,7 +391,7 @@ fn scan_bgcode(file: &mut std::fs::File, len: u64, cancel: &CancelToken) -> Scan
         let crc = if u16_at(&header, 8) == 1 { 4 } else { 0 };
         let mut pos = 10u64;
         for _ in 0..BGCODE_MAX_BLOCKS {
-            if cancel.is_cancelled() {
+            if cancel.is_canceled() {
                 return None;
             }
             let h = read_range(file, pos, 12).ok()?;

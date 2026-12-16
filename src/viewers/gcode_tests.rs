@@ -151,7 +151,7 @@ fn thousands_of_blocks_are_bounded() {
 }
 
 #[test]
-fn a_cancelled_scan_stops() {
+fn a_canceled_scan_stops() {
     let png = encode(&solid(4, 4, [1, 1, 1, 255]), ImageFormat::Png);
     let cancel = CancelToken::default();
     cancel.cancel();
