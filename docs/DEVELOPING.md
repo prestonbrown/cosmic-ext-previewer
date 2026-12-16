@@ -126,7 +126,7 @@ opens as text (its first 256 KiB). The toolpath is not drawn. The viewer is
 
 | Content | Window |
 |---------|--------|
-| Image, animation, video frame, G-code picture, SVG | Its own size (physical pixels / display scale) when it fits, else scaled down with its shape kept; short side at least 360 |
+| Image, animation, video frame, G-code picture, SVG | Its own size (physical pixels / display scale) when it fits, else scaled down with its shape kept; a banner gets a short, wide window |
 | PDF, converted document | 85% of the screen tall, page-shaped (the trimmed page for documents read at full width) |
 | Text, code | 100 columns of the monospace font wide (Markdown 80), the lines' height between 240 and 75% of the screen |
 | CSV, spreadsheet | The table's laid-out size, at most 75% of the screen tall |

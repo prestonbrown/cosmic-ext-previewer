@@ -74,22 +74,32 @@ fn a_tall_image_is_held_to_the_screen_height_and_the_minimum_width() {
     let tall = file(&dir, "tall.png");
     write_png(&tall, 300, 1200);
     let gui = Gui::open_on_screen(&tall, HD, &[]);
-    // 90% of 1080 tall; the shrunk image (about 233 wide) is raised to the
-    // 360 minimum.
+    // 90% of 1080 tall; the shrunk image (about 233 wide) gets the 360
+    // minimum window width.
     gui.wait_for_geometry("the window to fit the image", |size| size == (360, 972));
 }
 
 #[test]
-fn a_tiny_image_opens_at_the_minimum_short_side() {
+fn a_wide_image_too_big_for_the_screen_keeps_its_shape_without_bands() {
+    let dir = tempfile::tempdir().unwrap();
+    let wide = file(&dir, "wide.png");
+    write_png(&wide, 1600, 400);
+    // The default 800x600 screen: shrunk to the 720 cap width, 180 tall.
+    let gui = Gui::open(&wide);
+    let (w, h) = gui.wait_for_geometry("the window to fit the image", |(w, _)| w == 720);
+    assert!(
+        HEADER.contains(&(h - 180)),
+        "720x180 plus the header bar, got {w}x{h}"
+    );
+}
+
+#[test]
+fn a_tiny_image_opens_the_minimum_window() {
     let dir = tempfile::tempdir().unwrap();
     let tiny = file(&dir, "tiny.png");
     write_png(&tiny, 16, 16);
     let gui = Gui::open_on_screen(&tiny, HD, &[]);
-    let (w, h) = gui.wait_for_geometry("the window to fit the image", |(w, _)| w == 360);
-    assert!(
-        HEADER.contains(&(h - 360)),
-        "360x360 plus the header bar, got {w}x{h}"
-    );
+    gui.wait_for_geometry("the minimum window", |size| size == (360, 180));
 }
 
 #[test]

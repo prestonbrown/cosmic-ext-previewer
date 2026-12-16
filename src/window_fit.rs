@@ -15,9 +15,6 @@ pub const CAP: f32 = 0.9;
 pub const OPENING_WINDOW: Size = Size::new(480.0, 600.0);
 /// The smallest window; the window settings carry the same minimum.
 pub const MIN_WINDOW: Size = Size::new(360.0, 180.0);
-/// An image's content area is at least this big on its short side, so a
-/// tiny image never opens a sliver of a window.
-pub const MIN_IMAGE_SIDE: f32 = 360.0;
 /// Assumed when the monitor's size is not known (yet).
 pub const FALLBACK_MONITOR: Size = Size::new(1280.0, 800.0);
 /// A page's window is this share of the monitor's height.
@@ -144,8 +141,8 @@ pub fn fitted_window(content: ContentSize, display: Display, chrome: Chrome) -> 
 }
 
 /// A picture's window: its own size when that fits inside the cap,
-/// otherwise scaled down to fit with its shape kept; a small picture is
-/// raised to [`MIN_IMAGE_SIDE`] on its short side, as far as the cap allows.
+/// otherwise scaled down to fit with its shape kept. The only floor is the
+/// window minimum, so a banner gets a short, wide window.
 fn picture(content: Size, cap: Size, chrome: Chrome) -> Size {
     let room = Size::new(
         (cap.width - chrome.width).max(1.0),
@@ -158,12 +155,6 @@ fn picture(content: Size, cap: Size, chrome: Chrome) -> Size {
     let shrink = (room.width / w).min(room.height / h).min(1.0);
     w *= shrink;
     h *= shrink;
-    let short = w.min(h);
-    if short < MIN_IMAGE_SIDE {
-        let grow = MIN_IMAGE_SIDE / short;
-        w = (w * grow).min(room.width);
-        h = (h * grow).min(room.height);
-    }
     Size::new(w + chrome.width, h + chrome.height)
 }
 
@@ -558,26 +549,27 @@ mod tests {
     }
 
     #[test]
-    fn a_tiny_image_opens_at_the_minimum_short_side() {
-        assert_eq!(
-            fitted_window(px(16, 16), on(HD), NO_CHROME),
-            Size::new(360.0, 360.0)
-        );
-        // 2:1 keeps its shape while it grows.
-        assert_eq!(
-            fitted_window(px(100, 50), on(HD), HEADER),
-            Size::new(720.0, 407.0)
-        );
+    fn a_tiny_image_opens_the_minimum_window() {
+        assert_eq!(fitted_window(px(16, 16), on(HD), NO_CHROME), MIN_WINDOW);
+        assert_eq!(fitted_window(px(100, 50), on(HD), HEADER), MIN_WINDOW);
     }
 
     #[test]
-    fn an_extreme_banner_spans_the_cap_and_keeps_a_usable_height() {
+    fn a_wide_image_is_no_taller_than_its_picture_plus_chrome() {
+        // 1600x400 into a 900x700 screen's 810x630 cap: 810x202.5 of picture.
+        let s = fitted_window(px(1600, 400), on(Size::new(900.0, 700.0)), HEADER);
+        assert_eq!(s, Size::new(810.0, 250.0));
+    }
+
+    #[test]
+    fn an_extreme_banner_spans_the_cap_at_the_minimum_height() {
+        // 1728x8.6 of picture plus the header is under the window minimum.
         let s = fitted_window(px(10000, 50), on(HD), HEADER);
-        assert_eq!(s, Size::new(1728.0, 407.0));
+        assert_eq!(s, Size::new(1728.0, MIN_WINDOW.height));
     }
 
     #[test]
-    fn an_extreme_strip_spans_the_cap_height_and_keeps_a_usable_width() {
+    fn an_extreme_strip_spans_the_cap_height_at_the_minimum_width() {
         let s = fitted_window(px(50, 10000), on(HD), HEADER);
         assert_eq!(s, Size::new(360.0, 972.0));
     }

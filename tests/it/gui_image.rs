@@ -40,21 +40,21 @@ fn zooming_in_then_back_to_fit_leaves_no_trace() {
 fn zoom_grows_the_image_past_the_window_and_f_refits() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("grow.png");
-    // A 10:1 banner: the window is sized to the image, so the fitted image
-    // spans the window's width but only a strip of its 360 px height.
-    write_png(&file, 600, 60);
+    // A 100x20 image opens the minimum window (360x180), where it sits
+    // small in the middle.
+    write_png(&file, 100, 20);
     let mut gui = Gui::open(&file);
     let fit = gui.capture();
     let background = *fit.get_pixel(5, fit.height() - 5);
     let covered = |img: &image::RgbaImage| coverage(img, background);
     assert!(
         covered(&fit) < 0.4,
-        "a 600x60 banner is a strip across the window"
+        "a 100x20 image sits inside the window"
     );
-    for _ in 0..9 {
+    for _ in 0..10 {
         gui.key("plus");
     }
-    // 600x60 at 1.25^9 is about 4470x447: it overflows the window both
+    // 100x20 at 1.25^10 is about 930x186: it overflows the window both
     // ways and covers all of it (scrollbars included).
     // A key can land after `settle` saw two equal frames, so wait for the
     // result itself.
