@@ -241,7 +241,9 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         .size_limits(
             cosmic::iced::Limits::NONE
                 .min_width(window_fit::MIN_WINDOW.width)
-                .min_height(window_fit::MIN_WINDOW.height),
+                .min_height(window_fit::MIN_WINDOW.height)
+                .max_width(window_fit::MAX_WINDOW.width)
+                .max_height(window_fit::MAX_WINDOW.height),
         )
         .no_main_window(dbus_service);
     let flags = app::Flags {

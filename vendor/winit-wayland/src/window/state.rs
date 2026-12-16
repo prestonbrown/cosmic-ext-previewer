@@ -379,9 +379,13 @@ impl WindowState {
             .unwrap_or(true);
 
         let configured = (!constrain).then_some(new_size);
-        let (sizing, stale) = self.sizing.configured(configured, configure.is_resizing(), new_size);
+        let (sizing, keep) = std::mem::take(&mut self.sizing).configured(
+            configured,
+            configure.is_resizing(),
+            new_size,
+        );
         self.sizing = sizing;
-        if stale {
+        if keep {
             new_size = self.size;
         }
 
@@ -1290,138 +1294,342 @@ fn create_sctk_adwaita_config(theme: Option<Theme>) -> sctk_adwaita::FrameConfig
     config
 }
 
-/// Who sizes a window. A floating window's configure repeats the size the
-/// client (or the user, by dragging its edge) chose; a configure with any
-/// other size is the compositor's layout placing it: a tile, a snapped half.
-/// A tiled or snapped window takes no size request, so it never fights the
-/// layout, until a configure gives back the size the client chose (the
-/// window floats again).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Who sizes a window: the client and the user, or the compositor's layout.
+///
+/// The xdg states cannot tell: cosmic-comp marks a floating window tiled on
+/// every edge, as it does a real tile. Nor does a floating window's
+/// configured size follow the client: cosmic-comp sets it only when it
+/// places the window (map, snap, maximize, an output change, a drag), so
+/// focus and activation configures repeat whatever it set last, often the
+/// opening size. So the rule reads changes, not values:
+///
+/// - A configure that repeats the compositor's previous size says nothing
+///   new about the size: a floating window keeps the size it chose. Nor
+///   does one at a size the client chose and has since replaced, sent
+///   before the compositor saw the newer request.
+/// - A configure with a new size that is not the one the client chose is
+///   the layout placing the window (a tile, a snap, maximize): the window
+///   is laid out and takes no size request.
+/// - A configure back at the size the client chose (unsnap, unmaximize,
+///   floating again) hands the size back.
+/// - Every configure of a drag (Resizing), and the one that ends it, is
+///   the user's choice: cosmic-comp sets Resizing only on floating windows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Sizing {
     /// The size the client or the user last chose.
     chosen: Option<LogicalSize<u32>>,
-    /// The size chosen before the client's last request, until a configure
-    /// repeats the new one: configures sent before the compositor saw the
-    /// request still carry it.
-    replaced: Option<LogicalSize<u32>>,
-    /// The last configure set a size the client did not choose.
+    /// Sizes the client chose before `chosen`, newest last.
+    replaced: Vec<LogicalSize<u32>>,
+    /// The size the compositor last configured.
+    configured: Option<LogicalSize<u32>>,
+    /// The last configure was part of a drag.
+    dragging: bool,
+    /// The compositor's layout sizes the window.
     laid_out: bool,
 }
+
+/// Replaced sizes kept for telling a stale configure: a configure lags the
+/// request it answers by a frame or two, never by this many files.
+const MAX_REPLACED: usize = 8;
 
 impl Sizing {
     /// The client asked for `size` and applied it.
     fn requested(&mut self, size: LogicalSize<u32>) {
-        if self.chosen != Some(size) {
-            self.replaced = self.chosen;
-            self.chosen = Some(size);
+        if let Some(old) = self.chosen.replace(size) {
+            if self.replaced.len() == MAX_REPLACED {
+                self.replaced.remove(0);
+            }
+            self.replaced.push(old);
         }
     }
 
     /// After a configure: `configured` is the size it set, `None` when it
     /// let the client pick (and the client picked `picked`); `resizing`
-    /// when the user is dragging an edge. Also returns whether the
-    /// configure is stale, repeating the size the client's last request
-    /// replaced, so the window keeps its size.
+    /// when the user is dragging an edge. Also returns whether the window
+    /// keeps its own size rather than take the configured one.
     fn configured(
         self,
         configured: Option<LogicalSize<u32>>,
         resizing: bool,
         picked: LogicalSize<u32>,
     ) -> (Self, bool) {
-        match configured {
-            None => (Self { chosen: Some(picked), replaced: None, laid_out: false }, false),
-            // A drag on a floating window is the user's choice; a drag on a
-            // tile's border leaves the layout in charge.
-            Some(size) if resizing => {
-                if self.laid_out {
-                    (self, false)
-                } else {
-                    (Self { chosen: Some(size), replaced: None, laid_out: false }, false)
-                }
-            },
-            Some(size) if self.chosen == Some(size) => {
-                (Self { replaced: None, laid_out: false, ..self }, false)
-            },
-            Some(size) if !self.laid_out && self.replaced == Some(size) => (self, true),
-            Some(_) => (Self { replaced: None, laid_out: true, ..self }, false),
+        let Some(size) = configured else {
+            return (
+                Self {
+                    chosen: Some(picked),
+                    ..Self::default()
+                },
+                false,
+            );
+        };
+        let user = resizing || self.dragging;
+        let chosen = self.chosen == Some(size);
+        let repeat = self.configured == Some(size) || self.replaced.contains(&size);
+        let laid_out = self.laid_out;
+        let next = Self {
+            configured: Some(size),
+            dragging: resizing,
+            ..self
+        };
+        if user || chosen {
+            return (
+                Self {
+                    chosen: Some(size),
+                    laid_out: false,
+                    ..next
+                },
+                false,
+            );
         }
+        if laid_out {
+            return (next, false);
+        }
+        if repeat {
+            return (next, true);
+        }
+        (
+            Self {
+                laid_out: true,
+                ..next
+            },
+            false,
+        )
     }
 }
 
 #[cfg(test)]
 mod sizing_tests {
+    //! Configure sequences as cosmic-comp (cf6fb13) sends them: the size in
+    //! a configure is the toplevel's pending size, set only by
+    //! `CosmicSurface::set_geometry` (map, snap, maximize, output change,
+    //! the resize grab), so focus and activation configures repeat it.
     use super::*;
 
     fn sz(w: u32, h: u32) -> LogicalSize<u32> {
         LogicalSize::new(w, h)
     }
 
-    /// Applies a configure of `size` (not a drag), returning whether it was
-    /// stale.
-    fn configure(s: &mut Sizing, size: LogicalSize<u32>) -> bool {
-        let (next, stale) = s.configured(Some(size), false, size);
-        *s = next;
-        stale
+    /// A window as a client sees it: what winit's `configure` and
+    /// `request_surface_size` do to its size.
+    struct Window {
+        sizing: Sizing,
+        size: LogicalSize<u32>,
+        maximized: bool,
     }
 
-    /// The first configure (0, 0) lets the client pick its opening size.
-    fn opened(at: LogicalSize<u32>) -> Sizing {
-        Sizing::default().configured(None, false, at).0
+    impl Window {
+        /// Mapped floating: the initial configure (0, 0) lets the client
+        /// pick, and the map configures its geometry at that size, twice
+        /// (the states change between them).
+        fn mapped(at: LogicalSize<u32>) -> Self {
+            let mut w = Window {
+                sizing: Sizing::default(),
+                size: at,
+                maximized: false,
+            };
+            w.pick();
+            w.configure(at);
+            w.configure(at);
+            w
+        }
+
+        fn pick(&mut self) {
+            self.sizing = std::mem::take(&mut self.sizing)
+                .configured(None, false, self.size)
+                .0;
+        }
+
+        fn takes_requests(&self) -> bool {
+            !self.maximized && !self.sizing.laid_out
+        }
+
+        /// The app asks for `size`; returns whether the window took it.
+        fn request(&mut self, size: LogicalSize<u32>) -> bool {
+            if self.takes_requests() {
+                self.sizing.requested(size);
+                self.size = size;
+                true
+            } else {
+                false
+            }
+        }
+
+        fn apply(&mut self, size: LogicalSize<u32>, resizing: bool) {
+            let (next, keep) =
+                std::mem::take(&mut self.sizing).configured(Some(size), resizing, size);
+            self.sizing = next;
+            if !keep {
+                self.size = size;
+            }
+        }
+
+        fn configure(&mut self, size: LogicalSize<u32>) {
+            self.apply(size, false);
+        }
+
+        fn drag(&mut self, size: LogicalSize<u32>) {
+            self.apply(size, true);
+        }
+    }
+
+    const OPENED: LogicalSize<u32> = LogicalSize::new(640, 560);
+
+    #[test]
+    fn focus_changes_after_any_number_of_app_resizes_keep_the_apps_size() {
+        for resizes in 1..=3 {
+            let mut w = Window::mapped(OPENED);
+            for i in 0..resizes {
+                let file = sz(800 + 100 * i, 500 + 50 * i);
+                assert!(w.request(file), "request {i} after {resizes}");
+                // Focus and activation: the size cosmic placed it at.
+                w.configure(OPENED);
+                w.configure(OPENED);
+                assert_eq!(w.size, file, "after {resizes} resizes");
+                assert!(w.takes_requests(), "after {resizes} resizes");
+            }
+        }
     }
 
     #[test]
-    fn a_floating_window_echoed_at_its_own_size_takes_requests() {
-        let mut s = opened(sz(480, 600));
-        assert!(!configure(&mut s, sz(480, 600)));
-        assert!(!s.laid_out);
+    fn requests_before_the_map_configure_keep_the_last_size() {
+        for requests in 1..=3 {
+            // The initial configure lets the client pick; the map
+            // configure, at the size it committed, comes after the app
+            // already asked for the file's size.
+            let mut w = Window {
+                sizing: Sizing::default(),
+                size: OPENED,
+                maximized: false,
+            };
+            w.pick();
+            let mut last = OPENED;
+            for i in 0..requests {
+                last = sz(900 + 10 * i, 600);
+                assert!(w.request(last));
+            }
+            w.configure(OPENED);
+            w.configure(OPENED);
+            assert_eq!(w.size, last, "{requests} requests");
+            assert!(w.takes_requests(), "{requests} requests");
+        }
     }
 
     #[test]
-    fn a_tile_or_snap_size_is_the_layouts_and_refuses_requests() {
-        let mut s = opened(sz(480, 600));
-        configure(&mut s, sz(958, 1040));
-        assert!(s.laid_out);
-        // Focus changes repeat the tile's size: still the layout's.
-        configure(&mut s, sz(958, 1040));
-        assert!(s.laid_out);
-        // Dragging the tile's border keeps it the layout's.
-        s = s.configured(Some(sz(900, 1040)), true, sz(900, 1040)).0;
-        assert!(s.laid_out);
-        // Floating again at the size the client chose.
-        configure(&mut s, sz(480, 600));
-        assert!(!s.laid_out);
+    fn two_requests_in_flight_then_an_older_configure_keep_the_last_size() {
+        let mut w = Window::mapped(OPENED);
+        w.request(sz(1000, 339));
+        w.request(sz(960, 679));
+        w.configure(OPENED);
+        assert_eq!(w.size, sz(960, 679));
+        assert!(w.takes_requests());
     }
 
     #[test]
-    fn the_users_drag_on_a_floating_window_is_a_chosen_size() {
-        let mut s = opened(sz(480, 600));
-        s = s.configured(Some(sz(520, 640)), true, sz(520, 640)).0;
-        s = s.configured(Some(sz(700, 640)), true, sz(700, 640)).0;
-        configure(&mut s, sz(700, 640));
-        assert!(!s.laid_out);
-        assert_eq!(s.chosen, Some(sz(700, 640)));
+    fn a_drag_released_on_a_size_the_client_never_saw_is_the_users() {
+        let mut w = Window::mapped(OPENED);
+        w.request(sz(1000, 339));
+        // cosmic sends a drag configure only once the last one is
+        // committed; the release carries the latest pointer size.
+        w.drag(sz(1020, 360));
+        w.configure(sz(1100, 420));
+        assert_eq!(w.size, sz(1100, 420));
+        assert!(w.takes_requests());
+        // Focus repeats the released size; the next file resizes.
+        assert!(w.request(sz(360, 972)));
+        w.configure(sz(1100, 420));
+        assert_eq!(w.size, sz(360, 972));
     }
 
     #[test]
-    fn a_window_mapped_straight_into_a_tile_is_laid_out() {
-        let mut s = Sizing::default();
-        configure(&mut s, sz(958, 1040));
-        assert!(s.laid_out);
+    fn a_slow_renderer_during_a_drag_still_leaves_the_size_the_users() {
+        let mut w = Window::mapped(OPENED);
+        // One drag configure, then nothing until the release (the client
+        // was still drawing), which jumps far.
+        w.drag(sz(660, 580));
+        w.configure(sz(1400, 900));
+        assert_eq!(w.size, sz(1400, 900));
+        assert!(w.takes_requests());
+        // A second drag works as well.
+        w.drag(sz(1300, 900));
+        w.configure(sz(1200, 800));
+        assert!(w.takes_requests());
     }
 
     #[test]
-    fn configures_sent_before_a_request_was_seen_are_stale() {
-        let mut s = opened(sz(1022, 720));
-        configure(&mut s, sz(1022, 720));
-        s.requested(sz(960, 679));
-        // Two configures already in flight with the old size.
-        assert!(configure(&mut s, sz(1022, 720)));
-        assert!(configure(&mut s, sz(1022, 720)));
-        assert!(!s.laid_out);
-        // The compositor catches up.
-        assert!(!configure(&mut s, sz(960, 679)));
-        // Now the old size is a different size: the layout's.
-        assert!(!configure(&mut s, sz(1022, 720)));
-        assert!(s.laid_out);
+    fn snapped_is_laid_out_and_unsnapped_takes_requests_again() {
+        let mut w = Window::mapped(OPENED);
+        w.request(sz(1000, 339));
+        // super+arrow: the snapped half.
+        w.configure(sz(958, 1040));
+        assert_eq!(w.size, sz(958, 1040));
+        assert!(!w.takes_requests());
+        // Focus changes repeat the half.
+        w.configure(sz(958, 1040));
+        assert!(!w.request(sz(360, 972)));
+        assert_eq!(w.size, sz(958, 1040));
+        // Unsnapped: back at the size it had (`last_geometry`).
+        w.configure(sz(1000, 339));
+        assert!(w.takes_requests());
+        assert!(w.request(sz(360, 972)));
+    }
+
+    #[test]
+    fn maximized_then_restored_takes_requests_again() {
+        let mut w = Window::mapped(OPENED);
+        w.request(sz(1000, 339));
+        w.maximized = true;
+        w.configure(sz(1920, 1040));
+        assert!(!w.request(sz(360, 972)));
+        w.maximized = false;
+        w.configure(sz(1000, 339));
+        assert!(w.takes_requests());
+        assert!(w.request(sz(360, 972)));
+    }
+
+    #[test]
+    fn a_window_in_an_autotiled_workspace_keeps_its_tile() {
+        // The initial configure lets the client pick; the app sizes the
+        // file before the tile configure arrives.
+        let mut w = Window {
+            sizing: Sizing::default(),
+            size: OPENED,
+            maximized: false,
+        };
+        w.pick();
+        assert!(w.request(sz(1000, 347)));
+        w.configure(sz(1264, 784));
+        w.configure(sz(1264, 784));
+        assert_eq!(w.size, sz(1264, 784));
+        assert!(!w.request(sz(360, 972)));
+        // Another window joins: the tile shrinks, and stays the layout's.
+        w.configure(sz(628, 784));
+        assert_eq!(w.size, sz(628, 784));
+        assert!(!w.request(sz(360, 972)));
+    }
+
+    #[test]
+    fn an_output_change_at_the_windows_size_changes_nothing() {
+        let mut w = Window::mapped(OPENED);
+        w.request(sz(1000, 339));
+        // floating/mod.rs: an output or scale change sets the geometry the
+        // window has.
+        w.configure(sz(1000, 339));
+        assert!(w.takes_requests());
+        w.configure(sz(1000, 339));
+        assert!(w.request(sz(360, 972)));
+    }
+
+    #[test]
+    fn an_output_change_that_shrinks_the_window_is_the_compositors() {
+        let mut w = Window::mapped(OPENED);
+        w.request(sz(1600, 900));
+        // Moved to a smaller output, constrained to fit it.
+        w.configure(sz(1200, 700));
+        assert_eq!(w.size, sz(1200, 700));
+        assert!(!w.takes_requests());
+        // The user's drag hands it back.
+        w.drag(sz(1180, 700));
+        w.configure(sz(1180, 700));
+        assert!(w.takes_requests());
     }
 }

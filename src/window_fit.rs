@@ -15,6 +15,11 @@ pub const CAP: f32 = 0.9;
 pub const OPENING_WINDOW: Size = Size::new(480.0, 600.0);
 /// The smallest window; the window settings carry the same minimum.
 pub const MIN_WINDOW: Size = Size::new(360.0, 180.0);
+/// The largest window, set so that the window has a maximum: without one,
+/// cosmic-comp shrinks a new floating window wider or taller than two
+/// thirds of the screen, and that shrink reads as the layout's size. The
+/// window settings carry the same maximum.
+pub const MAX_WINDOW: Size = LARGEST_MONITOR;
 /// Assumed when the monitor's size is not known (yet).
 pub const FALLBACK_MONITOR: Size = Size::new(1280.0, 800.0);
 /// A monitor reported smaller than this counts as this size: smaller is a
@@ -233,7 +238,9 @@ fn same(a: Size, b: Size) -> bool {
 /// Tells the app's own resizes from the user's and the compositor's, and
 /// decides when the file on show may still resize the window. A user resize
 /// holds for the file it happened on; the next file is sized again. A
-/// compositor that overrides a request owns the window's size from then on.
+/// compositor that overrides a request owns the size for the rest of that
+/// file; one that overrides the requests of [`OVERRIDDEN_FILES`] files in a
+/// row owns it until a new window opens.
 #[derive(Clone, Debug, Default)]
 pub struct Tracker {
     /// The window's size as last reported (or as created).
@@ -248,9 +255,18 @@ pub struct Tracker {
     last_user_resize: Option<Instant>,
     /// The current file's final size has been asked for.
     fitted: bool,
-    /// The compositor answered a request with a size of its own.
+    /// The compositor answered a request for the current file with a size
+    /// of its own.
     overridden: bool,
+    /// Files in a row whose request the compositor overrode.
+    overridden_files: u32,
 }
+
+/// A compositor that overrides this many files in a row lays the window
+/// out: a tiling window manager, where each further request would only
+/// flash the window. Fewer is a one-off adjustment, such as a window
+/// manager keeping a large window clear of a panel.
+pub const OVERRIDDEN_FILES: u32 = 2;
 
 impl Tracker {
     /// A window was created at `size`.
@@ -267,6 +283,7 @@ impl Tracker {
     pub fn file_shown(&mut self) {
         self.user_resized = false;
         self.fitted = false;
+        self.overridden = false;
     }
 
     /// The monitor's size changed: the current file is sized again unless
@@ -279,7 +296,11 @@ impl Tracker {
     /// has not been asked for, the user has not resized it, and no user
     /// resize is under way.
     pub fn wants_fit(&self, now: Instant) -> bool {
-        !self.fitted && !self.overridden && !self.user_resized && !self.user_resizing(now)
+        !self.fitted
+            && !self.overridden
+            && self.overridden_files < OVERRIDDEN_FILES
+            && !self.user_resized
+            && !self.user_resizing(now)
     }
 
     fn user_resizing(&self, now: Instant) -> bool {
@@ -313,6 +334,7 @@ impl Tracker {
         if let Some(i) = self.asked.iter().position(|&(want, _)| same(size, want)) {
             // Sizes asked for before this one were passed over.
             self.asked.drain(..=i);
+            self.overridden_files = 0;
             return Origin::Ours;
         }
         // The first report of a window is its opening size, not a resize.
@@ -324,6 +346,9 @@ impl Tracker {
         let just_asked = self.last_ask.is_some_and(|at| since(at) < OVERRIDE_TIME);
         self.asked.clear();
         if answering || just_asked {
+            if !self.overridden {
+                self.overridden_files += 1;
+            }
             self.overridden = true;
             return Origin::Overridden;
         }
@@ -905,10 +930,22 @@ mod tests {
             t.observed(Size::new(958.0, 1040.0), soon),
             Origin::Overridden
         );
-        // No later file asks again in this window.
+        // The rest of this file asks no more.
         let later = soon + Duration::from_secs(5);
-        t.file_shown();
+        t.monitor_changed();
         assert!(!t.wants_fit(later));
+        // The next file asks, and is overridden as well (another window
+        // joined the layout): the window is the compositor's.
+        t.file_shown();
+        assert!(t.wants_fit(later));
+        assert!(t.ask(Size::new(600.0, 900.0), true, later));
+        let answered = later + Duration::from_millis(50);
+        assert_eq!(
+            t.observed(Size::new(638.0, 1040.0), answered),
+            Origin::Overridden
+        );
+        t.file_shown();
+        assert!(!t.wants_fit(answered + Duration::from_secs(5)));
         // A new window is sized again.
         t.window_opened(Size::new(480.0, 600.0));
         t.file_shown();
@@ -930,8 +967,44 @@ mod tests {
             t.observed(Size::new(958.0, 1040.0), configured),
             Origin::Overridden
         );
-        t.file_shown();
         assert!(!t.wants_fit(configured + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_one_off_override_does_not_stop_the_next_file_resizing_the_window() {
+        let now = t0();
+        let mut t = Tracker::default();
+        t.window_opened(Size::new(480.0, 600.0));
+        t.file_shown();
+        t.ask(Size::new(1700.0, 1000.0), true, now);
+        // A window manager keeps it clear of a panel.
+        let soon = now + Duration::from_millis(30);
+        assert_eq!(
+            t.observed(Size::new(1700.0, 960.0), soon),
+            Origin::Overridden
+        );
+        // The next file is answered as asked, and so the one after that
+        // asks too, however many one-offs come.
+        for i in 0..3 {
+            let at = soon + Duration::from_secs(5 * (i + 1));
+            t.file_shown();
+            assert!(t.wants_fit(at), "file {i}");
+            let want = Size::new(800.0 + i as f32 * 10.0, 600.0);
+            assert!(t.ask(want, true, at));
+            assert_eq!(
+                t.observed(want, at + Duration::from_millis(30)),
+                Origin::Ours
+            );
+            t.file_shown();
+            let big = Size::new(1700.0, 1000.0 + i as f32);
+            assert!(t.ask(big, true, at + Duration::from_secs(1)));
+            assert_eq!(
+                t.observed(Size::new(1700.0, 960.0), at + Duration::from_millis(1030)),
+                Origin::Overridden
+            );
+        }
+        t.file_shown();
+        assert!(t.wants_fit(soon + Duration::from_secs(60)));
     }
 
     #[test]

@@ -1068,6 +1068,7 @@ fn dbus_window_settings(size: cosmic::iced::Size) -> window::Settings {
     let mut settings = window::Settings {
         size,
         min_size: Some(window_fit::MIN_WINDOW),
+        max_size: Some(window_fit::MAX_WINDOW),
         decorations: false,
         ..Default::default()
     };
@@ -3025,6 +3026,7 @@ mod tests {
             settings.min_size,
             Some(cosmic::iced::Size::new(360.0, 180.0))
         );
+        assert_eq!(settings.max_size, Some(window_fit::MAX_WINDOW));
         #[cfg(target_os = "linux")]
         assert_eq!(
             settings.platform_specific.application_id,

@@ -29,16 +29,27 @@ compositor's layout sizes the window. Tiled states alone do not refuse it.
 
 Telling a floating window marked tiled from a real tile: the xdg states are
 the same (cosmic-comp sets all four tiled edges in both cases), so the patch
-looks at the configured size instead (`Sizing` in `src/window/state.rs`).
+reads changes in the configured size instead (`Sizing` in
+`src/window/state.rs`). cosmic-comp sets a window's configured size only
+when it places it (map, snap, maximize, an output change, a drag); every
+other configure (focus, activation) repeats it, so it is often the size the
+window opened at.
 
 - A configure that lets the client pick (0x0) records the client's size.
-- A floating window's configures repeat the size the client (or the user,
-  by dragging its edge) chose.
-- A configure with any other size is the layout placing the window (a tile,
-  a snapped half): the window takes no size request until a configure gives
-  back the size the client chose.
-- A drag on a floating window is the user's choice; a drag on a tile's
-  border leaves the layout in charge.
+- A configure that repeats the previous configure's size, or carries a size
+  the client chose before its latest request, changes nothing: the window
+  keeps the size it chose.
+- A configure with a new size that is not the one the client chose is the
+  layout placing the window (a tile, a snapped half): the window takes no
+  size request until a configure gives back the size the client chose
+  (unsnap, unmaximize, floating again).
+- Every configure of a drag (the resizing state), and the one that ends it,
+  is the user's choice. cosmic-comp sets the resizing state only on
+  floating windows.
+
+cosmic-comp shrinks a new floating window wider or taller than two thirds of
+the screen unless the client sets a maximum size, and that shrink would read
+as a layout; the app sets a maximum (`MAX_WINDOW` in `src/window_fit.rs`).
 
 Accepted requests send `set_window_geometry` at the new size and a buffer to
 match; cosmic-comp shows the window at that size with no counter-configure
