@@ -1,27 +1,22 @@
-<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-<!-- SPDX-License-Identifier: GPL-3.0-only -->
-<path d="M34 6H82L104 28V114C104 118.418 100.418 122 96 122H34C29.582 122 26 118.418 26 114V14C26 9.582 29.582 6 34 6Z" fill="url(#page)"/>
-<path d="M82 6V22C82 25.314 84.686 28 88 28H104L82 6Z" fill="#A9BCD6"/>
-<rect x="38" y="22" width="34" height="6" rx="3" fill="#485F84"/>
-<rect x="38" y="36" width="54" height="6" rx="3" fill="#485F84"/>
-<rect x="38" y="50" width="42" height="6" rx="3" fill="#485F84"/>
-<path d="M8 88C26 58 102 58 120 88C102 118 26 118 8 88Z" fill="#FAFCFF"/>
-<path d="M14 88C31 63 97 63 114 88C97 113 31 113 14 88Z" fill="url(#lid)"/>
-<circle cx="64" cy="88" r="21" fill="url(#iris)"/>
-<circle cx="64" cy="88" r="9" fill="#001534"/>
-<circle cx="71" cy="81" r="5" fill="#FAFCFF"/>
-<defs>
-<linearGradient id="page" x1="104" y1="6" x2="26" y2="122" gradientUnits="userSpaceOnUse">
-<stop stop-color="#FAFCFF"/>
-<stop offset="1" stop-color="#D4E0F0"/>
-</linearGradient>
-<linearGradient id="lid" x1="64" y1="63" x2="64" y2="113" gradientUnits="userSpaceOnUse">
-<stop stop-color="#142E50"/>
-<stop offset="1" stop-color="#001534"/>
-</linearGradient>
-<linearGradient id="iris" x1="80" y1="70" x2="48" y2="106" gradientUnits="userSpaceOnUse">
-<stop stop-color="#69D6E4"/>
-<stop offset="1" stop-color="#229FAD"/>
-</linearGradient>
-</defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- SPDX-License-Identifier: GPL-3.0-only -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17808f"/><stop offset="1" stop-color="#0b3c4d"/></linearGradient>
+    <radialGradient id="glow" cx="64" cy="56" r="56" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8fe9f6" stop-opacity=".3"/><stop offset="1" stop-color="#8fe9f6" stop-opacity="0"/></radialGradient>
+    <clipPath id="clip"><rect x="6" y="6" width="116" height="116" rx="28"/></clipPath>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#tile)"/>
+  <g clip-path="url(#clip)">
+    <rect x="6" y="6" width="116" height="116" fill="url(#glow)"/>
+    <ellipse cx="64" cy="64" rx="66" ry="25" transform="rotate(-24 64 64)" fill="none" stroke="#f4f7fd" stroke-opacity=".3" stroke-width="2.5"/>
+  </g>
+  <circle cx="101.5" cy="28.8" r="5.5" fill="#8fe9f6"/>
+  <path d="M42 22H74L90 38V86A6 6 0 0 1 84 92H42A6 6 0 0 1 36 86V28A6 6 0 0 1 42 22Z" fill="#f4f7fd"/>
+  <path d="M74 22V34A4 4 0 0 0 78 38H90Z" fill="#c3cee6"/>
+  <rect x="45" y="35" width="20" height="5.5" rx="2.75" fill="#c3cee6"/>
+  <rect x="45" y="46" width="34" height="5.5" rx="2.75" fill="#c3cee6"/>
+  <path d="M22 80C37 55 91 55 106 80C91 105 37 105 22 80Z" fill="#16213f" stroke="#f4f7fd" stroke-width="5.5" stroke-linejoin="round"/>
+  <circle cx="64" cy="80" r="15" fill="#8fe9f6"/>
+  <circle cx="64" cy="80" r="6.5" fill="#16213f"/>
+  <circle cx="69.5" cy="74.5" r="3.5" fill="#f4f7fd"/>
 </svg>
