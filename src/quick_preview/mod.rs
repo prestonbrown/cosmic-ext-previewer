@@ -15,6 +15,8 @@ pub mod wayland;
 
 use clipboard::{Offer, RestorePlan};
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// app_id of the COSMIC Files main window.
 pub const FILES_APP_ID: &str = "com.system76.CosmicFiles";
@@ -51,11 +53,70 @@ pub fn pick_file(desktop: &mut impl Desktop) -> Option<PathBuf> {
     uri::first_path(&mime, &data).filter(|p| p.exists())
 }
 
-/// `--quick-preview`: close an open quick preview window, or find the file to
-/// preview (None: nothing to show, exit quietly).
+/// The Sextant launcher program.
+const SEXTANT: &str = "cosmic-ext-sextant";
+/// How long Sextant gets to answer `preview` before the shortcut carries on.
+const SEXTANT_TIMEOUT: Duration = Duration::from_millis(300);
+
+/// Run `program args` and report whether it exits 0 within `timeout`. A
+/// program that is missing, fails or is still running at the deadline (it is
+/// killed) is false.
+fn succeeds_within(program: &str, args: &[&str], timeout: Duration) -> bool {
+    let Ok(mut child) = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+        }
+    }
+}
+
+/// True when Sextant is showing, had a file selected and previewed it.
+fn sextant_handled() -> bool {
+    succeeds_within(SEXTANT, &["preview"], SEXTANT_TIMEOUT)
+}
+
+/// `--quick-preview`: hand over to Sextant, close an open quick preview
+/// window, or find the file to preview (None: nothing to show, exit quietly).
 pub fn run() -> Option<PathBuf> {
     trace("start");
-    match close_open_window() {
+    run_with(sextant_handled, close_open_window, || {
+        wayland::WaylandDesktop::connect(true)
+    })
+}
+
+/// The steps of [`run`] in order, each supplied by the caller.
+///
+/// Sextant goes first. Its layer-shell surface is not a toplevel, so Files can
+/// still look focused while the user types in Sextant, and Ctrl+C would land
+/// in its search field. When Sextant is hidden `preview` fails and the toggle
+/// still closes an open preview window on the second press.
+fn run_with<D: Desktop>(
+    sextant_handled: impl FnOnce() -> bool,
+    close_open: impl FnOnce() -> zbus::Result<bool>,
+    connect: impl FnOnce() -> Result<D, String>,
+) -> Option<PathBuf> {
+    if sextant_handled() {
+        trace("Sextant previewed its selection");
+        return None;
+    }
+    match close_open() {
         Ok(true) => {
             trace("closed the open quick preview window");
             return None;
@@ -64,7 +125,7 @@ pub fn run() -> Option<PathBuf> {
         // Without a session bus there is no toggle, but preview still works.
         Err(e) => trace(&format!("toggle check failed: {e}")),
     }
-    let mut desktop = match wayland::WaylandDesktop::connect(true) {
+    let mut desktop = match connect() {
         Ok(d) => d,
         Err(e) => {
             eprintln!("cosmic-ext-previewer: {e}");
@@ -233,5 +294,112 @@ mod tests {
         d.copy_fails = true;
         assert_eq!(pick_file(&mut d), None);
         assert_eq!(d.calls, ["focus", "save", "copy"]);
+    }
+
+    impl Desktop for &mut Fake {
+        fn focused_app_id(&mut self) -> Option<String> {
+            (**self).focused_app_id()
+        }
+        fn save_clipboard(&mut self) -> Option<Vec<Offer>> {
+            (**self).save_clipboard()
+        }
+        fn send_copy(&mut self) -> Result<(), String> {
+            (**self).send_copy()
+        }
+        fn wait_copied(&mut self) -> Option<(String, Vec<u8>)> {
+            (**self).wait_copied()
+        }
+        fn restore_clipboard(&mut self, plan: RestorePlan) {
+            (**self).restore_clipboard(plan)
+        }
+    }
+
+    fn flow(
+        sextant: bool,
+        toggle: Option<bool>,
+        mut d: Fake,
+    ) -> (Option<PathBuf>, Vec<String>, Vec<String>) {
+        let steps = std::cell::RefCell::new(Vec::<String>::new());
+        let out = run_with(
+            || {
+                steps.borrow_mut().push("sextant".into());
+                sextant
+            },
+            || {
+                steps.borrow_mut().push("toggle".into());
+                toggle.ok_or(zbus::Error::Failure("no bus".into()))
+            },
+            || {
+                steps.borrow_mut().push("connect".into());
+                Ok::<_, String>(&mut d)
+            },
+        );
+        (out, steps.into_inner(), d.calls)
+    }
+
+    #[test]
+    fn sextant_handling_it_touches_nothing_else() {
+        let (out, steps, _) = flow(true, Some(false), files_with(b""));
+        assert_eq!(out, None);
+        assert_eq!(steps, ["sextant"]);
+    }
+
+    #[test]
+    fn sextant_not_handling_it_runs_toggle_then_the_usual_calls() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.txt");
+        std::fs::write(&a, b"x").unwrap();
+        let d = files_with(format!("file://{}\r\n", a.display()).as_bytes());
+        let (out, steps, calls) = flow(false, Some(false), d);
+        assert_eq!(out, Some(a));
+        assert_eq!(steps, ["sextant", "toggle", "connect"]);
+        assert_eq!(calls, ["focus", "save", "copy", "wait", "restore"]);
+    }
+
+    #[test]
+    fn open_preview_is_still_closed_when_sextant_is_hidden() {
+        let (out, steps, _) = flow(false, Some(true), files_with(b""));
+        assert_eq!(out, None);
+        assert_eq!(steps, ["sextant", "toggle"]);
+    }
+
+    #[test]
+    fn missing_toggle_bus_still_previews() {
+        let (_, steps, calls) = flow(false, None, files_with(b""));
+        assert_eq!(steps, ["sextant", "toggle", "connect"]);
+        assert_eq!(calls, ["focus", "save", "copy", "wait", "restore"]);
+    }
+
+    fn script(dir: &std::path::Path, body: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join("fake-sextant");
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p.display().to_string()
+    }
+
+    #[test]
+    fn handoff_command_is_handled_only_on_exit_zero_in_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = Duration::from_millis(300);
+        assert!(succeeds_within(&script(dir.path(), "exit 0"), &[], t));
+        assert!(!succeeds_within(&script(dir.path(), "exit 1"), &[], t));
+        assert!(!succeeds_within("/nonexistent/cosmic-ext-sextant", &[], t));
+        let slow = script(dir.path(), "sleep 5");
+        let start = Instant::now();
+        assert!(!succeeds_within(&slow, &[], Duration::from_millis(100)));
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn handoff_command_gets_its_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = script(dir.path(), "[ \"$1\" = preview ]");
+        assert!(succeeds_within(
+            &s,
+            &["preview"],
+            Duration::from_millis(300)
+        ));
+        assert!(!succeeds_within(&s, &["other"], Duration::from_millis(300)));
     }
 }

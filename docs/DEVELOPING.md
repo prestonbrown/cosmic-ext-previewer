@@ -392,6 +392,10 @@ anything else is a contract failure with a nonzero exit.
 has no API for its selection, so the mode borrows the clipboard. All of it lives in
 `src/quick_preview/`.
 
+0. **Sextant.** Run `cosmic-ext-sextant preview` with a 300 ms limit. Exit 0 means Sextant is showing
+   and previewed its selection: stop, touching neither focus nor clipboard. Anything else (missing,
+   non-zero, timeout) continues. Sextant's layer-shell surface is not a toplevel, so Files can still
+   look focused while the user types in Sextant.
 1. **Toggle.** Call `Close` on `io.github.prestonbrown.cosmic-ext-previewer.QuickPreview`
    (interface `io.github.prestonbrown.cosmic_ext_previewer.QuickPreview1`, path
    `/io/github/prestonbrown/cosmic_ext_previewer/QuickPreview`). If a quick preview window owns the
