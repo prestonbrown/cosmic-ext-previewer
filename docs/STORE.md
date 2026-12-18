@@ -97,27 +97,23 @@ merged. Answer in your own words. The facts:
   Dolphin, which has its own thumbnail system.
 - Alt+Space needs COSMIC Files and the COSMIC compositor, and the .deb.
 
-**`--filesystem=host:ro`: why so broad?**
+**Filesystem: `home:ro` plus `/media:ro`, `/run/media:ro` and `/mnt:ro`.**
 - A previewer opens whatever path it is handed: from a terminal, from Open With, and from a file
   manager over D-Bus (`ShowFile` sends a host `file://` path).
 - Up/Down step through the other files in the same folder. With the document portal the sandbox
   sees only the one file it was given: tested, its folder listed only that file.
 - Read-only. The app writes only to its own `~/.var/app` directory.
-- `host` rather than `home` so files on USB drives and network mounts (`/media`, `/run/media`,
-  `/mnt`) open too.
-- Precedent in cosmic-flatpak: `host:ro` in keypeek, cosmic-ext-classic-menu and CosmicExtIsland;
-  `host` (read-write) in Drives; `home` in papyrus and soulless-launcher. On Flathub: Loupe, Eye of GNOME, Gwenview and Okular use `host` (read-write),
-  Evince and Papers use `home:ro` plus `/media:ro` and `/run/media:ro`, and GNOME's own previewer
-  (Sushi, `org.gnome.NautilusPreviewer`) uses `home:ro`.
+- The mount points cover USB drives and network shares. Files elsewhere (`/srv`, `/opt`, the
+  host's `/tmp`) open only through the portal, one file at a time.
+- On Flathub, Evince and Papers use `home:ro` plus `/media:ro` and `/run/media:ro`; GNOME's
+  previewer (Sushi) uses `home:ro` alone.
 
 **Other permissions.** `wayland`, `fallback-x11`, `ipc`, `dri`: the window and GPU drawing for
-3D models. `pulseaudio`: audio and video playback. No network, no session bus, and no
-`xdg-config/cosmic`: libcosmic's cosmic-config reads the host config directory
-(`HOST_XDG_CONFIG_HOME`), which `host:ro` makes visible. Check the theme follows light/dark in
-your test run.
+3D models. `pulseaudio`: audio and video playback. No network and no session bus.
 
-**Why is `xdg-config/cosmic` missing?** Most entries in the repo have it. Here `host:ro` already
-covers reading it, and the app writes no COSMIC config from inside the sandbox.
+**Why is `xdg-config/cosmic` missing?** Most entries in the repo have it. In Flatpak,
+cosmic-config falls back to `$HOME/.config`, which `home:ro` already exposes, and the app writes
+no COSMIC config from inside the sandbox. Check the theme follows light/dark in your test run.
 
 **The pdfium archive is a prebuilt binary.** It is the pinned pdfium-binaries release that the
 normal build also downloads, checked by sha256. Building PDFium from source needs Chromium's
@@ -163,10 +159,9 @@ Not recommended now. What it would need:
 5. **Build from source.** Flathub wants every dependency built from source, with exceptions for
    well-known vendors. The prebuilt pdfium archive would probably need replacing or an exception.
 6. **Permissions.** "Static permissions must be kept to an absolute minimum", and portals are
-   mandatory where one covers the use case. The docs say nothing specific about `host:ro` for
-   viewers, and the linter doesn't flag it. Expect to defend `host:ro`, or narrow it to
-   `home:ro` plus `/media:ro`, `/run/media:ro` and `/mnt:ro`, as Evince and Papers do. Don't list
-   both `home` and `host`: `finish-args-redundant-home-and-host` is never excepted.
+   mandatory where one covers the use case. The cosmic-flatpak entry uses `home:ro` plus
+   `/media:ro`, `/run/media:ro` and `/mnt:ro`, close to Evince and Papers. Don't add `host` alongside
+   `home`: `finish-args-redundant-home-and-host` is never excepted.
 7. **Screenshots.** At least one, linked from a tag or commit, not a branch. The metainfo uses
    the `v0.2.0` tag. Flathub mirrors them itself; `flatpak-builder-lint repo` reports
    `appstream-external-screenshot-url` and `appstream-screenshots-not-mirrored-in-ostree` on a
