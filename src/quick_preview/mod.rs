@@ -370,36 +370,15 @@ mod tests {
         assert_eq!(calls, ["focus", "save", "copy", "wait", "restore"]);
     }
 
-    fn script(dir: &std::path::Path, body: &str) -> String {
-        use std::os::unix::fs::PermissionsExt;
-        let p = dir.join("fake-sextant");
-        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        p.display().to_string()
-    }
-
     #[test]
     fn handoff_command_is_handled_only_on_exit_zero_in_time() {
-        let dir = tempfile::tempdir().unwrap();
         let t = Duration::from_millis(300);
-        assert!(succeeds_within(&script(dir.path(), "exit 0"), &[], t));
-        assert!(!succeeds_within(&script(dir.path(), "exit 1"), &[], t));
+        assert!(succeeds_within("sh", &["-c", "exit 0"], t));
+        assert!(!succeeds_within("sh", &["-c", "exit 1"], t));
         assert!(!succeeds_within("/nonexistent/cosmic-ext-sextant", &[], t));
-        let slow = script(dir.path(), "sleep 5");
         let start = Instant::now();
-        assert!(!succeeds_within(&slow, &[], Duration::from_millis(100)));
+        let slow = ["-c", "exec sleep 5"];
+        assert!(!succeeds_within("sh", &slow, Duration::from_millis(100)));
         assert!(start.elapsed() < Duration::from_secs(2));
-    }
-
-    #[test]
-    fn handoff_command_gets_its_arguments() {
-        let dir = tempfile::tempdir().unwrap();
-        let s = script(dir.path(), "[ \"$1\" = preview ]");
-        assert!(succeeds_within(
-            &s,
-            &["preview"],
-            Duration::from_millis(300)
-        ));
-        assert!(!succeeds_within(&s, &["other"], Duration::from_millis(300)));
     }
 }
