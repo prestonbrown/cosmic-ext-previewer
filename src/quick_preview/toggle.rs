@@ -2,7 +2,7 @@
 
 //! One quick preview window at a time: the open preview owns a session-bus
 //! name and serves `Close`; the next Alt+Space calls it instead of opening
-//! a second window.
+//! a second window. A window the D-Bus service opened closes the same way.
 
 use tokio::sync::mpsc;
 use zbus::interface;
@@ -25,24 +25,48 @@ impl QuickPreviewInterface {
     }
 }
 
-/// Ask an open quick preview window to close. Ok(true) when one was open.
+/// Ask an open preview window to close: a quick preview window, else the one
+/// the D-Bus service shows for a file manager or launcher. Ok(true) when one
+/// was open.
 pub async fn close_existing(conn: &zbus::Connection) -> zbus::Result<bool> {
-    match conn
-        .call_method(
-            Some(BUS_NAME),
-            OBJECT_PATH,
-            Some(INTERFACE_NAME),
-            "Close",
-            &(),
+    use crate::dbus;
+    Ok(
+        call_close(conn, BUS_NAME, OBJECT_PATH, INTERFACE_NAME).await?
+        // The service exits with its window, so an owned name is an open window.
+        || call_close(
+            conn,
+            dbus::BUS_NAME,
+            dbus::OBJECT_PATH,
+            dbus::INTERFACE_NAME,
         )
+        .await?,
+    )
+}
+
+/// Call `Close` on `name` if a program owns it, never starting one.
+/// Ok(false) when nobody does, or the owner exited before replying.
+async fn call_close(
+    conn: &zbus::Connection,
+    name: &str,
+    path: &str,
+    interface: &str,
+) -> zbus::Result<bool> {
+    let proxy: zbus::Proxy<'_> = zbus::proxy::Builder::new(conn)
+        .destination(name)?
+        .path(path)?
+        .interface(interface)?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await?;
+    let no_start = zbus::proxy::MethodFlags::NoAutoStart.into();
+    match proxy
+        .call_with_flags::<_, _, ()>("Close", no_start, &())
         .await
     {
         Ok(_) => Ok(true),
-        // Nobody owns the name (no service file exists, so the bus never
-        // tries to start one), or its owner exited before replying.
-        Err(zbus::Error::MethodError(name, _, _))
+        Err(zbus::Error::MethodError(error, _, _))
             if matches!(
-                name.as_str(),
+                error.as_str(),
                 "org.freedesktop.DBus.Error.ServiceUnknown"
                     | "org.freedesktop.DBus.Error.NameHasNoOwner"
                     | "org.freedesktop.DBus.Error.NoReply"
@@ -157,5 +181,50 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         assert!(gone, "name still answered after its owner disconnected");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn toggle_closes_the_window_the_service_shows() {
+        struct Service(mpsc::Sender<()>);
+        #[interface(name = "io.github.prestonbrown.cosmic_ext_previewer1")]
+        impl Service {
+            async fn close(&self) {
+                let _ = self.0.send(()).await;
+            }
+        }
+        // A bus of its own: the other test expects nobody to answer.
+        let mut daemon = std::process::Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon");
+        let mut address = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(daemon.stdout.take().unwrap()),
+            &mut address,
+        )
+        .unwrap();
+        let connect = || async {
+            zbus::connection::Builder::address(address.trim())
+                .unwrap()
+                .build()
+                .await
+                .unwrap()
+        };
+        let caller = connect().await;
+        assert!(!close_existing(&caller).await.unwrap());
+
+        let owner = connect().await;
+        let (tx, mut rx) = mpsc::channel(4);
+        owner
+            .object_server()
+            .at(crate::dbus::OBJECT_PATH, Service(tx))
+            .await
+            .unwrap();
+        owner.request_name(crate::dbus::BUS_NAME).await.unwrap();
+        assert!(close_existing(&caller).await.unwrap());
+        assert_eq!(rx.try_recv(), Ok(()));
+        let _ = daemon.kill();
+        let _ = daemon.wait();
     }
 }

@@ -87,7 +87,8 @@ fn succeeds_within(program: &str, args: &[&str], timeout: Duration) -> bool {
     }
 }
 
-/// True when Sextant is showing, had a file selected and previewed it.
+/// True when Sextant is showing, so the key was its to handle: it previews a
+/// selected file and ignores the key on any other row.
 fn sextant_handled() -> bool {
     succeeds_within(SEXTANT, &["preview"], SEXTANT_TIMEOUT)
 }
@@ -113,7 +114,7 @@ fn run_with<D: Desktop>(
     connect: impl FnOnce() -> Result<D, String>,
 ) -> Option<PathBuf> {
     if sextant_handled() {
-        trace("Sextant previewed its selection");
+        trace("Sextant is showing and took the key");
         return None;
     }
     match close_open() {

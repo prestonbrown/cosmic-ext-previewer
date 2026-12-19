@@ -393,13 +393,14 @@ has no API for its selection, so the mode borrows the clipboard. All of it lives
 `src/quick_preview/`.
 
 0. **Sextant.** Run `cosmic-ext-sextant preview` with a 300 ms limit. Exit 0 means Sextant is showing
-   and previewed its selection: stop, touching neither focus nor clipboard. Anything else (missing,
-   non-zero, timeout) continues. Sextant's layer-shell surface is not a toplevel, so Files can still
+   and took the key, previewing its selection if that is a file: stop, touching neither focus nor
+   clipboard. Anything else (missing, non-zero, timeout) continues. Sextant's layer-shell surface is not a toplevel, so Files can still
    look focused while the user types in Sextant.
 1. **Toggle.** Call `Close` on `io.github.prestonbrown.cosmic-ext-previewer.QuickPreview`
    (interface `io.github.prestonbrown.cosmic_ext_previewer.QuickPreview1`, path
    `/io/github/prestonbrown/cosmic_ext_previewer/QuickPreview`). If a quick preview window owns the
-   name, it closes and this process exits.
+   name, it closes and this process exits. Otherwise the same for the service's own `Close`,
+   without starting the service, which covers a preview opened by Sextant or a file manager.
 2. **Focus check.** If the activated toplevel is not `com.system76.CosmicFiles`, exit 0
    having touched nothing. This waits for cosmic-comp's next refresh, which it runs at
    most every 150 ms.

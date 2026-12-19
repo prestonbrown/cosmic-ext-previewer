@@ -198,7 +198,7 @@ Good to know:
 - COSMIC™ Files has no way to tell other apps what is selected, so quick preview copies the selection (Ctrl+C) and reads it from the clipboard.
 - Your clipboard is put back right after. A password-manager secret, or more than 32 MB of copied data, is cleared instead.
 - After a quick preview, Num Lock, Caps Lock and the active keyboard layout may reset (a side effect of how the COSMIC™ desktop handles the simulated key press).
-- If you use the Sextant launcher, the shortcut first runs `cosmic-ext-sextant preview`. When Sextant is open on a file, that file is previewed and nothing is copied. Without Sextant, nothing changes.
+- If you use the Sextant launcher, the shortcut first runs `cosmic-ext-sextant preview`. While Sextant is open, the key previews the file selected there and nothing is copied. Without Sextant, nothing changes.
 - In other apps, the shortcut key does nothing while it is installed.
 - The COSMIC™ desktop only. On other desktops `--quick-preview` does nothing; use your file manager's own preview key.
 
