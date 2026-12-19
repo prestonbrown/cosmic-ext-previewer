@@ -1,3 +1,13 @@
+cosmic-ext-previewer (0.2.3) unstable; urgency=medium
+
+  * The quick-preview shortcut works with the Sextant launcher: while
+    Sextant is open, the key previews the file selected there.
+  * Pressing the key again also closes a preview opened by a file manager
+    or launcher.
+  * New app icon.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Fri, 18 Dec 2026 20:33:00 -0500
+
 cosmic-ext-previewer (0.2.2) unstable; urgency=medium
 
   * The window sizes itself to each file within 90% of the screen: images
