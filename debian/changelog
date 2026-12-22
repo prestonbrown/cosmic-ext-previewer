@@ -1,3 +1,16 @@
+cosmic-ext-previewer (0.2.4) UNRELEASED; urgency=medium
+
+  * Up, Down, Page Up and Page Down step through the folder in the floating
+    preview. A caller that steps for itself says so with the new
+    ShowFileWithOptions D-Bus call.
+  * PDF pages and converted slides fill the window and are sharp at that
+    size; zoom counts from the fit.
+  * A small table no longer shows a horizontal scrollbar.
+  * The keyboard shortcuts page no longer cuts off long key names.
+  * The window for a missing file is titled Previewer.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Tue, 22 Dec 2026 18:00:00 -0500
+
 cosmic-ext-previewer (0.2.3) unstable; urgency=medium
 
   * The quick-preview shortcut works with the Sextant launcher: while

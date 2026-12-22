@@ -66,7 +66,7 @@ Things to know:
 
 ## The window
 
-The window takes the file's shape: a picture at its own size, a page shaped like the page, source code about 100 columns wide. It covers at most 90% of the screen.
+The window takes the file's shape: a picture at its own size, a page in a window of its shape that it fills, source code about 100 columns wide. It covers at most 90% of the screen.
 
 Drag an edge, or press Ctrl+= or Ctrl+-, to make it bigger or smaller. The files you step to next open bigger or smaller by the same amount. Ctrl+0 goes back to the file's own size. The size is forgotten when you close the window.
 
@@ -80,7 +80,7 @@ The menu in the header bar holds **Keyboard shortcuts…** and **About Previewer
 
 Up and Down show the previous and next file in the same folder. Page Up and Page Down jump five files. Files are in name order, with capital letters before small ones, and hidden files are included. Folders are skipped.
 
-These keys do not step through files in the floating preview.
+They work in the floating preview too. A program that opened it may choose to step through the files itself.
 
 ## 3D models and G-code
 
@@ -139,7 +139,7 @@ Scroll long files with the mouse or touchpad; Up and Down go to the next file.
 | Word processing | `.docx`, `.doc`, `.odt`, `.rtf` | Pages, with LibreOffice |
 | Presentations | `.pptx`, `.ppt`, `.odp` | Slides, with LibreOffice |
 
-In a PDF or a converted document, `,` and `.` turn the page, + and - zoom, and F switches between the whole page and the full width. R returns to the normal zoom. In a spreadsheet, `,` and `.` change sheets. In Markdown, M switches between the formatted text and the source.
+In a PDF or a converted document, `,` and `.` turn the page, + and - zoom, and F switches between the whole page and the full width. R returns to the fit. In a spreadsheet, `,` and `.` change sheets. In Markdown, M switches between the formatted text and the source.
 
 ![A spreadsheet with a tab for each sheet](images/spreadsheet.png)
 
