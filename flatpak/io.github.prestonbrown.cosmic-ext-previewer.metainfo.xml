@@ -146,12 +146,14 @@
   </provides>
 
   <releases>
-    <release version="0.2.3" date="2026-12-18">
+    <release version="0.2.3" date="2026-12-22">
       <description>
         <ul>
           <li>The quick-preview key works with the Sextant launcher: it previews the file selected there</li>
           <li>Pressing the key again also closes a preview that a file manager or launcher opened</li>
           <li>New app icon</li>
+          <li>A menu with Keyboard shortcuts and About</li>
+          <li>Fixes a crash that could happen when a window closed</li>
         </ul>
       </description>
     </release>
