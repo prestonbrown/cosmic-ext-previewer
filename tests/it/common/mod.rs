@@ -566,5 +566,8 @@ pub fn assert_nothing_along_the_bottom(img: &image::RgbaImage) {
         .flat_map(|y| (24..w - 24).map(move |x| (x, y)))
         .filter(|&(x, y)| *img.get_pixel(x, y) != background)
         .count();
-    assert_eq!(drawn, 0, "pixels drawn along the bottom of a {w}x{h} window");
+    assert_eq!(
+        drawn, 0,
+        "pixels drawn along the bottom of a {w}x{h} window"
+    );
 }

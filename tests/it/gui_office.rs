@@ -322,7 +322,10 @@ fn xlsx_of(rows: &[&[&str]]) -> Vec<u8> {
                 .enumerate()
                 .map(|(c, text)| {
                     let column = char::from(b'A' + c as u8);
-                    format!(r#"<c r="{column}{}" t="inlineStr"><is><t>{text}</t></is></c>"#, r + 1)
+                    format!(
+                        r#"<c r="{column}{}" t="inlineStr"><is><t>{text}</t></is></c>"#,
+                        r + 1
+                    )
                 })
                 .collect();
             format!(r#"<row r="{}">{cells}</row>"#, r + 1)
