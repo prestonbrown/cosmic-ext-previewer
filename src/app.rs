@@ -169,7 +169,7 @@ pub enum Message {
     #[cfg(feature = "pdf")]
     PdfZoom(f32),
     #[cfg(feature = "pdf")]
-    PdfRendered(PathBuf, u32, f32, Result<(u32, u32, Vec<u8>), String>),
+    PdfRendered(PathBuf, PdfRender, Result<(u32, u32, Vec<u8>), String>),
     /// The office viewer's built-in reader finished.
     OfficeLoaded(PathBuf, load::CancelToken, Result<office::Preview, String>),
     /// The page shape an office file declares, if any.
@@ -236,14 +236,17 @@ pub enum ActiveViewer {
         scale: f32,
         /// How a scale-1.0 render fills the window.
         fit: pdf::Fit,
-        /// Pixel dims of the current render (base page size · scale); the
-        /// zoom layout displays it 1:1 via `Length::Fixed`.
+        /// Pixel dims of the current render; a zoomed page shows one to one
+        /// with the screen's pixels.
         dims: image::Dimensions,
         /// The first page's whole size at scale 1.0, margins and all: the
         /// window takes its shape.
         page_size: image::Dimensions,
         loaded: Option<cosmic::widget::image::Handle>,
         loading: bool,
+        /// The render last asked for, and whether it is still to come.
+        requested: PdfRender,
+        pending: bool,
     },
     #[cfg(feature = "pdf")]
     PdfLoading(PathBuf, load::LoadGuard),
@@ -311,47 +314,57 @@ fn image_viewer(path: &Path, decoded: Result<Decoded, String>) -> ActiveViewer {
     }
 }
 
-/// The viewer for a PDF's first render; a failure becomes the info card.
+/// What one render of a page is made for.
 #[cfg(feature = "pdf")]
-fn pdf_viewer(
-    path: PathBuf,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PdfRender {
+    page: u32,
+    /// The zoom, 1.0 being the fit.
+    scale: f32,
     fit: pdf::Fit,
-    result: Result<(u32, u32, u32, Vec<u8>), String>,
-) -> ActiveViewer {
+    /// The pixels the page has on screen.
+    area: (u32, u32),
+}
+
+/// The viewer for a PDF's first render, at one pixel per point; a failure
+/// becomes the info card. The render that fills the window follows.
+#[cfg(feature = "pdf")]
+fn pdf_viewer(path: PathBuf, result: Result<(u32, u32, u32, Vec<u8>), String>) -> ActiveViewer {
     match result {
         Ok((pages, w, h, rgba)) => {
             let page_size = image::Dimensions {
                 width: w,
                 height: h,
             };
-            let (w, h, rgba) = shown_page(fit, 1.0, w, h, rgba);
             ActiveViewer::Pdf {
                 path,
                 pages,
                 page: 0,
                 scale: 1.0,
-                fit,
-                dims: image::Dimensions {
-                    width: w,
-                    height: h,
-                },
+                fit: pdf::Fit::Page,
+                dims: page_size,
                 page_size,
                 loaded: Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba)),
                 loading: false,
+                requested: PdfRender {
+                    page: 0,
+                    scale: 1.0,
+                    fit: pdf::Fit::Page,
+                    area: (0, 0),
+                },
+                pending: false,
             }
         }
         Err(reason) => ActiveViewer::Info(info::load_failed(&path, reason)),
     }
 }
 
-/// The pixels to show for a rendered page: a width fit at scale 1.0 drops
-/// the blank side margins so the text fills the window.
+/// The logical size at which `dims` pixels show one to one.
 #[cfg(feature = "pdf")]
-fn shown_page(fit: pdf::Fit, scale: f32, w: u32, h: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
-    if fit == pdf::Fit::Width && (scale - 1.0).abs() <= f32::EPSILON {
-        pdf::trim_side_margins(w, h, rgba)
-    } else {
-        (w, h, rgba)
+fn logical(dims: image::Dimensions, px_per_unit: f32) -> image::Dimensions {
+    image::Dimensions {
+        width: (dims.width as f32 / px_per_unit).round() as u32,
+        height: (dims.height as f32 / px_per_unit).round() as u32,
     }
 }
 
@@ -839,14 +852,23 @@ fn scroll_pdf_to_top() -> Task<Message> {
     )
 }
 
-/// Re-render after a page turn or zoom change; tagged with path, page, and
-/// scale so stale results can be discarded (same pattern as ImageDecoded).
+/// Renders a page for the window; tagged with what it was made for so stale
+/// results can be discarded (same pattern as ImageDecoded).
 #[cfg(feature = "pdf")]
-fn pdf_render_async(path: PathBuf, page: u32, scale: f32) -> Task<Message> {
-    cosmic::task::future(async move {
-        let rendered = pdf::render_page(&path, page, scale);
-        Message::PdfRendered(path, page, scale, rendered)
+fn pdf_render_async(path: PathBuf, wanted: PdfRender) -> Task<Message> {
+    off_thread(move || {
+        let rendered =
+            pdf::render_filling(&path, wanted.page, wanted.area, wanted.fit, wanted.scale);
+        Message::PdfRendered(path, wanted, rendered)
     })
+}
+
+/// Whether two areas differ by more than a render can be stretched over
+/// without showing it.
+#[cfg(feature = "pdf")]
+fn area_differs(a: (u32, u32), b: (u32, u32)) -> bool {
+    let differs = |a: u32, b: u32| a.abs_diff(b) * 50 > b;
+    differs(a.0, b.0) || differs(a.1, b.1)
 }
 
 /// LibreOffice, when this build can show its output and it is installed.
@@ -1324,7 +1346,11 @@ impl Application for App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
-        Task::batch([task, self.fit_task()])
+        let task = Task::batch([task, self.fit_task()]);
+        // Whatever changed the page, the zoom or the room for it.
+        #[cfg(feature = "pdf")]
+        let task = Task::batch([task, self.pdf_refresh()]);
+        task
     }
 
     fn header_end(&self) -> Vec<Element<'_, Message>> {
@@ -1454,7 +1480,7 @@ impl Application for App {
                 *pages,
                 *page,
                 ((*scale - 1.0).abs() <= f32::EPSILON).then_some(*fit),
-                *dims,
+                logical(*dims, self.px_per_unit()),
                 loaded,
                 *loading,
             ),
@@ -1944,7 +1970,7 @@ impl App {
                             }
                             // The whole page with its margins, as a PDF
                             // opens; `f` switches to the width fit.
-                            self.active = pdf_viewer(pdf, pdf::Fit::Page, Ok((pages, w, h, rgba)));
+                            self.active = pdf_viewer(pdf, Ok((pages, w, h, rgba)));
                         }
                         Err(reason) => {
                             state.conversion_failed(reason);
@@ -1978,16 +2004,14 @@ impl App {
                 if !awaits(&self.active, self.path.as_deref(), &path, &load) {
                     return Task::none();
                 }
-                self.active = pdf_viewer(path, pdf::Fit::Page, result);
+                self.active = pdf_viewer(path, result);
                 Task::none()
             }
             #[cfg(feature = "pdf")]
             Message::PdfTurn(delta) => {
                 if let ActiveViewer::Pdf {
-                    path,
                     pages,
                     page,
-                    scale,
                     loading,
                     ..
                 } = &mut self.active
@@ -1997,79 +2021,69 @@ impl App {
                     if next != *page {
                         *page = next;
                         *loading = true;
-                        let (p, s) = (path.clone(), *scale);
-                        return pdf_render_async(p, next, s);
                     }
                 }
                 Task::none()
             }
             #[cfg(feature = "pdf")]
             Message::PdfZoom(f) => {
-                if let ActiveViewer::Pdf {
-                    path,
-                    page,
-                    scale,
-                    loading,
-                    ..
-                } = &mut self.active
-                {
+                if let ActiveViewer::Pdf { scale, loading, .. } = &mut self.active {
                     let next = (*scale * f).clamp(pdf::MIN_SCALE, pdf::MAX_SCALE);
                     if (next - *scale).abs() > f32::EPSILON {
                         *scale = next;
                         *loading = true;
-                        let (p, pg) = (path.clone(), *page);
-                        return pdf_render_async(p, pg, next);
                     }
                 }
                 Task::none()
             }
             #[cfg(feature = "pdf")]
-            Message::PdfRendered(path, page, scale, result) => {
-                // Discard stale renders: tagged path, page, and scale must all
-                // match the current viewer state (a later turn/zoom may have
-                // superseded this render).
-                if !matches!(&self.active,
+            Message::PdfRendered(path, made_for, result) => {
+                // Discard stale renders: a later turn, zoom or resize may have
+                // asked for another.
+                let user_change = match &self.active {
                     ActiveViewer::Pdf {
                         path: active_path,
-                        page: active_page,
-                        scale: active_scale,
+                        requested,
+                        pending: true,
                         loading,
                         ..
-                    }
-                    if *active_path == path
-                        && *active_page == page
-                        && *active_scale == scale
-                        && *loading)
-                {
-                    return Task::none();
-                }
+                    } if *active_path == path && *requested == made_for => *loading,
+                    _ => return Task::none(),
+                };
                 match result {
                     Ok((w, h, rgba)) => {
+                        let k = self.px_per_unit();
                         if let ActiveViewer::Pdf {
                             loaded,
                             scale,
                             fit,
                             dims,
                             loading,
+                            pending,
                             ..
                         } = &mut self.active
                         {
-                            let (w, h, rgba) = shown_page(*fit, *scale, w, h, rgba);
                             *loaded = Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba));
                             *dims = image::Dimensions {
                                 width: w,
                                 height: h,
                             };
                             *loading = false;
-                            if (*scale - 1.0).abs() <= f32::EPSILON && *fit == pdf::Fit::Width {
+                            *pending = false;
+                            // A resize leaves the reader where they are.
+                            if !user_change {
+                                return Task::none();
+                            }
+                            let zoomed = (*scale - 1.0).abs() > f32::EPSILON;
+                            if !zoomed && *fit == pdf::Fit::Width {
                                 return scroll_pdf_to_top();
                             }
                             // A fresh scrollable anchors at the top-left
                             // (or keeps a stale offset from the previous
                             // render); recentre so zoom steps keep the page
                             // centered, like the image viewer.
-                            if (*scale - 1.0).abs() > f32::EPSILON
-                                && image::zoom_layout(*dims, 1.0, self.viewport)
+                            if zoomed
+                                && image::zoom_layout(logical(*dims, k), 1.0, self.viewport)
                                     == image::ZoomLayout::Scrollable
                             {
                                 return cosmic::iced::widget::scrollable::snap_to(
@@ -2116,27 +2130,22 @@ impl App {
                     }
                     #[cfg(feature = "pdf")]
                     if let ActiveViewer::Pdf {
-                        path,
-                        page,
                         scale,
                         fit,
                         loading,
                         ..
                     } = &mut self.active
                     {
+                        *loading = true;
                         // Zoomed: back to the current fit. Fitted: the other fit.
                         if (*scale - 1.0).abs() > f32::EPSILON {
-                            let (p, pg) = (path.clone(), *page);
                             *scale = 1.0;
-                            *loading = true;
-                            return pdf_render_async(p, pg, 1.0);
+                            return Task::none();
                         }
-                        // Re-rendered: the width fit shows the page with
-                        // its side margins trimmed.
+                        // The width fit shows the page with its side margins
+                        // trimmed.
                         *fit = fit.toggled();
-                        *loading = true;
-                        let (p, pg) = (path.clone(), *page);
-                        return Task::batch([pdf_render_async(p, pg, 1.0), scroll_pdf_to_top()]);
+                        return scroll_pdf_to_top();
                     }
                     Task::none()
                 }
@@ -2145,20 +2154,11 @@ impl App {
                         return self.update(Message::MeshReset);
                     }
                     #[cfg(feature = "pdf")]
-                    if let ActiveViewer::Pdf {
-                        path,
-                        page,
-                        scale,
-                        loading,
-                        ..
-                    } = &mut self.active
-                    {
-                        // Reset zoom to 1.0 and re-render, mirroring MeshReset.
+                    if let ActiveViewer::Pdf { scale, loading, .. } = &mut self.active {
+                        // Reset zoom to 1.0, mirroring MeshReset.
                         if (*scale - 1.0).abs() > f32::EPSILON {
-                            let (p, pg) = (path.clone(), *page);
                             *scale = 1.0;
                             *loading = true;
-                            return pdf_render_async(p, pg, 1.0);
                         }
                     }
                     Task::none()
@@ -2290,6 +2290,62 @@ impl App {
     /// when it exists, else the main (standalone) window.
     fn window_id(&self) -> Option<window::Id> {
         self.dbus_window.or(self.core.main_window_id())
+    }
+
+    /// The pixels a page has in this window, under the header bar and above
+    /// the page number.
+    #[cfg(feature = "pdf")]
+    fn pdf_area(&self) -> (u32, u32) {
+        // A main window's template pads its content; the service window has
+        // none.
+        let (sides, bottom) = if self.dbus_service {
+            (0.0, 0.0)
+        } else {
+            (
+                2.0 * window_fit::TEMPLATE_PADDING,
+                window_fit::TEMPLATE_PADDING,
+            )
+        };
+        let footer = window_fit::measure::BODY_LINE_HEIGHT;
+        let k = self.px_per_unit();
+        let px = |v: f32| (v * k).round().max(1.0) as u32;
+        (
+            px(self.viewport.0 - sides),
+            px(self.viewport.1 - header_height() - footer - bottom),
+        )
+    }
+
+    /// Starts a render when the page on screen was not made for what the
+    /// window now shows. While one is coming, a resize waits for it.
+    #[cfg(feature = "pdf")]
+    fn pdf_refresh(&mut self) -> Task<Message> {
+        let area = self.pdf_area();
+        let ActiveViewer::Pdf {
+            path,
+            page,
+            scale,
+            fit,
+            requested,
+            pending,
+            ..
+        } = &mut self.active
+        else {
+            return Task::none();
+        };
+        let wanted = PdfRender {
+            page: *page,
+            scale: *scale,
+            fit: *fit,
+            area,
+        };
+        let same_view = (wanted.page, wanted.scale, wanted.fit)
+            == (requested.page, requested.scale, requested.fit);
+        if same_view && (*pending || !area_differs(requested.area, area)) {
+            return Task::none();
+        }
+        *requested = wanted;
+        *pending = true;
+        pdf_render_async(path.clone(), wanted)
     }
 
     /// Shows the file `offset` places along in the current one's folder, if
@@ -2772,27 +2828,37 @@ impl App {
         loading: bool,
     ) -> Element<'_, Message> {
         let page_area: Element<'_, Message> = match loaded {
-            // Width fit: the page spans the window and scrolls down; Contain
-            // keeps its shape as it scales to that width.
-            Some(handle) if fitted == Some(pdf::Fit::Width) => widget::scrollable(
+            // Width fit: the page spans the window, whatever size it was
+            // rendered at, and scrolls down.
+            Some(handle) if fitted == Some(pdf::Fit::Width) => {
+                let handle = handle.clone();
+                widget::responsive(move |size| {
+                    let height = size.width * dims.height as f32 / dims.width.max(1) as f32;
+                    widget::scrollable(
+                        widget::image(handle.clone())
+                            .width(Length::Fixed(size.width))
+                            .height(Length::Fixed(height))
+                            .content_fit(cosmic::iced::ContentFit::Contain),
+                    )
+                    .id(pdf_scroll_id())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .into()
+                })
+                .into()
+            }
+            // Page fit: the page fills the window in one direction; the render
+            // is made at that size.
+            Some(handle) if fitted == Some(pdf::Fit::Page) => widget::container(
                 widget::image(handle)
                     .width(Length::Fill)
+                    .height(Length::Fill)
                     .content_fit(cosmic::iced::ContentFit::Contain),
-            )
-            .id(pdf_scroll_id())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into(),
-            // Page fit: Contain scales the page to the window
-            // in both directions — small pages upscale like the image
-            // viewer's Zoom::Fit.
-            Some(handle) if fitted == Some(pdf::Fit::Page) => widget::container(
-                widget::image(handle).content_fit(cosmic::iced::ContentFit::Contain),
             )
             .center(Length::Fill)
             .into(),
-            // Explicit zoom: the render at `scale` is exactly `dims` pixels
-            // (base page · scale), so display it 1:1 via Fixed — Contain
+            // Explicit zoom: the render is `dims` logical units of the
+            // screen's pixels, so display it at that size via Fixed — Contain
             // would shrink an over-window render back to window-fit, making
             // zoom visually inert. Same layout decision as view_image.
             Some(handle) => {
@@ -3605,7 +3671,7 @@ mod tests {
         #[cfg(feature = "pdf")]
         {
             let pdf = dir.path().join("broken.pdf");
-            let shown = pdf_viewer(pdf, pdf::Fit::Page, Err("no pages".to_string()));
+            let shown = pdf_viewer(pdf, Err("no pages".to_string()));
             assert_eq!(failure_reason(&shown), Some("no pages"));
         }
     }

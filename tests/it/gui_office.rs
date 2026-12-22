@@ -153,7 +153,7 @@ fn ink_left_edge(img: &image::RgbaImage) -> u32 {
         .find(|&x| {
             (60..h - 40).any(|y| {
                 let p = img.get_pixel(x, y).0;
-                p[0] < 128 && p[1] < 128 && p[2] < 128 && on_page(x, y)
+                p[0] < 192 && p[1] < 192 && p[2] < 192 && on_page(x, y)
             })
         })
         .expect("text on the page")

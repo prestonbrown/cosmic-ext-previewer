@@ -179,6 +179,63 @@ pub fn render_page(path: &Path, page: u32, scale: f32) -> Result<(u32, u32, Vec<
     Ok((rgba.width(), rgba.height(), rgba.into_raw()))
 }
 
+/// The largest render: a side and a pixel count.
+const MAX_RENDER_SIDE: f32 = 8192.0;
+const MAX_RENDER_PIXELS: f32 = 36_000_000.0;
+
+/// The pixels per point at which a page of `page` points fills `area`
+/// pixels as `fit` says, times `zoom`, held to the largest render.
+pub fn fill_factor(page: (f32, f32), area: (u32, u32), fit: Fit, zoom: f32) -> f32 {
+    let (w, h) = (page.0.max(1.0), page.1.max(1.0));
+    let across = area.0 as f32 / w;
+    let fitted = match fit {
+        Fit::Page => across.min(area.1 as f32 / h),
+        Fit::Width => across,
+    };
+    (fitted * zoom)
+        .min(MAX_RENDER_SIDE / w.max(h))
+        .min((MAX_RENDER_PIXELS / (w * h)).sqrt())
+}
+
+/// Renders the zero-based `page` to fill `area` pixels: the whole page inside
+/// it, or with its side margins trimmed as wide as it; `zoom` times that.
+pub fn render_filling(
+    path: &Path,
+    page: u32,
+    area: (u32, u32),
+    fit: Fit,
+    zoom: f32,
+) -> Result<(u32, u32, Vec<u8>), String> {
+    let size = page_points(path, page)?;
+    let factor = fill_factor(size, area, fit, zoom);
+    let (w, h, rgba) = render_page(path, page, factor)?;
+    if fit == Fit::Page {
+        return Ok((w, h, rgba));
+    }
+    let (trimmed, h, rgba) = trim_side_margins(w, h, rgba);
+    // What the trim took is made up by rendering larger.
+    let wanted = area.0 as f32 * zoom;
+    let larger = (factor * wanted / trimmed.max(1) as f32)
+        .min(MAX_RENDER_SIDE / size.0.max(size.1))
+        .min((MAX_RENDER_PIXELS / (size.0 * size.1)).sqrt());
+    if larger <= factor * 1.02 {
+        return Ok((trimmed, h, rgba));
+    }
+    let (w, h, rgba) = render_page(path, page, larger)?;
+    Ok(trim_side_margins(w, h, rgba))
+}
+
+/// The page's size in points.
+fn page_points(path: &Path, page: u32) -> Result<(f32, f32), String> {
+    let pdfium = pdfium()?;
+    let document = pdfium
+        .load_pdf_from_file(path, None)
+        .map_err(|e| e.to_string())?;
+    let index = PdfPageIndex::try_from(page).map_err(|_| format!("page out of range: {page}"))?;
+    let page = document.pages().get(index).map_err(|e| e.to_string())?;
+    Ok((page.width().value, page.height().value))
+}
+
 /// Columns kept on each side of the ink when trimming page margins.
 pub const MARGIN_KEEP_PX: u32 = 8;
 
@@ -263,6 +320,40 @@ mod tests {
         px[12 * 4..12 * 4 + 3].fill(0xEF);
         let (w, _, _) = trim_side_margins(20, 1, px);
         assert_eq!(w, (12 + 1 + MARGIN_KEEP_PX).min(20) - (12 - MARGIN_KEEP_PX));
+    }
+
+    #[test]
+    fn a_fit_fills_the_area_by_its_limiting_side() {
+        // A small page grows, a large one shrinks.
+        assert_eq!(fill_factor((200.0, 100.0), (800, 800), Fit::Page, 1.0), 4.0);
+        assert_eq!(fill_factor((200.0, 400.0), (800, 800), Fit::Page, 1.0), 2.0);
+        assert_eq!(
+            fill_factor((1600.0, 800.0), (800, 800), Fit::Page, 1.0),
+            0.5
+        );
+        assert_eq!(
+            fill_factor((200.0, 400.0), (800, 800), Fit::Width, 1.0),
+            4.0
+        );
+        assert_eq!(fill_factor((200.0, 400.0), (800, 800), Fit::Page, 1.5), 3.0);
+    }
+
+    #[test]
+    fn a_render_is_held_to_its_largest_size() {
+        let f = fill_factor((100.0, 100.0), (8000, 8000), Fit::Page, 4.0);
+        assert!((100.0 * f).powi(2) <= 36_000_000.0, "{f}");
+        let f = fill_factor((1000.0, 10.0), (8000, 8000), Fit::Width, 4.0);
+        assert!(1000.0 * f <= 8192.0, "{f}");
+    }
+
+    #[test]
+    fn a_page_renders_at_the_size_of_the_area_it_fills() {
+        require_pdfium();
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("t.pdf");
+        std::fs::write(&p, minimal_pdf()).unwrap();
+        let (w, h, _) = render_filling(&p, 0, (900, 900), Fit::Page, 1.0).expect("render");
+        assert_eq!((w, h), (900, 450));
     }
 
     /// Builds a minimal valid one-page PDF, computing the xref table's byte

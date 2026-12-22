@@ -94,7 +94,9 @@ LibreOffice works, and stays, with a note, when it fails. Without LibreOffice: D
 shows its text (headings, lists, tables), PPTX its embedded thumbnail or each slide's
 text, ODT and ODP their embedded thumbnail, DOC, PPT and RTF the info card. Converted
 documents open in the PDF viewer as the whole page (`pdf::Fit::Page`), like a PDF; `f`
-switches to the width fit. The window takes the page's shape before LibreOffice finishes:
+switches to the width fit. A page is rendered for the pixels it has in the window
+(`pdf::render_filling`), and again when the window, the display scale or the zoom changes;
+the zoom counts from the fit. The window takes the page's shape before LibreOffice finishes:
 `src/viewers/office/page.rs` reads the size the file declares (DOCX `w:pgSz`, PPTX
 `p:sldSz`, ODT and ODP the first master page's layout), and otherwise assumes a 16:9 slide
 for presentations and the locale's paper (Letter or A4) for documents. A converted page of

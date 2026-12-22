@@ -99,6 +99,24 @@ fn fitted_page_uses_most_of_the_window_height() {
 }
 
 #[test]
+fn a_small_page_fills_the_window_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("small.pdf");
+    // A receipt-sized page: a quarter of the window at one pixel per point.
+    write_pdf(&file, &[(216, 288)]);
+    let mut gui = Gui::open(&file);
+    gui.wait_for("the page to fill the window's height", |img| {
+        let (_, h) = page_extent(img);
+        h * 4 > img.height() * 3
+    });
+    gui.resize_window(600, 560);
+    gui.wait_for("the page to follow the window", |img| {
+        let (_, h) = page_extent(img);
+        img.height() > 540 && h > 470
+    });
+}
+
+#[test]
 fn period_and_comma_turn_pages_and_stop_at_the_ends() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("pages.pdf");
@@ -132,6 +150,7 @@ fn zoom_grows_the_page_past_the_window_and_r_restores_fit() {
         page_extent(&fit).0 + 60 < fit.width(),
         "a fitted portrait page leaves room at the sides"
     );
+    gui.key("plus");
     gui.key("plus");
     gui.key("plus");
     // Grown past the window: the visible page spans the whole viewport.

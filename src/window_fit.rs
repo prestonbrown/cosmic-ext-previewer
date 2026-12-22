@@ -205,6 +205,10 @@ fn text_height(content: f32, monitor: Size) -> f32 {
         .min(monitor.height * TEXT_HEIGHT)
 }
 
+/// What libcosmic's window template pads a main window's content with, at
+/// each side and below (one more when maximized).
+pub const TEMPLATE_PADDING: f32 = 7.0;
+
 /// One step of Ctrl+= or Ctrl+-: the window grows or shrinks by this much.
 pub const SCALE_STEP: f32 = 1.1;
 /// The user's scale stays within these bounds: a smaller or larger factor
