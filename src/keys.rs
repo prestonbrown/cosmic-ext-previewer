@@ -16,9 +16,14 @@ pub fn siblings(path: &Path) -> Vec<PathBuf> {
     list
 }
 
+/// The file `offset` places from `current` in the sorted `siblings`. A file
+/// that is gone from the folder still has its place in the order.
 pub fn neighbor(current: &Path, siblings: &[PathBuf], offset: isize) -> Option<PathBuf> {
-    let idx = siblings.iter().position(|p| p == current)?;
-    let next = idx as isize + offset;
+    let next = match siblings.binary_search_by(|p| p.as_path().cmp(current)) {
+        Ok(at) => at as isize + offset,
+        Err(at) if offset > 0 => at as isize + offset - 1,
+        Err(at) => at as isize + offset,
+    };
     if next < 0 || next as usize >= siblings.len() {
         return None;
     }
@@ -60,5 +65,16 @@ mod tests {
         assert!(neighbor(&s[0], &s, -1).is_none());
         assert_eq!(neighbor(&s[0], &s, 1), Some(s[1].clone()));
         assert!(neighbor(&s[2], &s, 1).is_none());
+    }
+
+    #[test]
+    fn a_deleted_file_still_has_neighbors() {
+        let (dir, b) = setup();
+        std::fs::remove_file(&b).unwrap();
+        let s = siblings(&b);
+        assert_eq!(neighbor(&b, &s, 1), Some(dir.path().join("c.txt")));
+        assert_eq!(neighbor(&b, &s, -1), Some(dir.path().join("a.txt")));
+        assert_eq!(neighbor(&b, &s, 2), None);
+        assert_eq!(neighbor(&b, &s, -2), None);
     }
 }
