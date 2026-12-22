@@ -984,10 +984,7 @@ fn file_name_or(path: &Path, fallback: &str) -> String {
 /// no file is loaded. Used for both the standalone window title and the
 /// service window's CSD header bar.
 fn window_title(path: Option<&Path>) -> String {
-    path.map_or_else(
-        || crate::BIN_NAME.to_string(),
-        |p| file_name_or(p, crate::BIN_NAME),
-    )
+    path.map_or_else(|| about::NAME.to_string(), |p| file_name_or(p, about::NAME))
 }
 
 fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Message> {
@@ -2392,7 +2389,7 @@ impl App {
         let Some(id) = self.window_id() else {
             return self.viewer_load_task();
         };
-        let title = file_name_or(path, crate::BIN_NAME);
+        let title = file_name_or(path, about::NAME);
         self.set_header_title(title.clone());
         let title_task = Task::batch([
             self.set_window_title(title, id),
@@ -3692,8 +3689,8 @@ mod tests {
             window_title(Some(Path::new("/tmp/pics/colorful.png"))),
             "colorful.png"
         );
-        assert_eq!(window_title(None), "cosmic-ext-previewer");
-        assert_eq!(window_title(Some(Path::new("/"))), "cosmic-ext-previewer");
+        assert_eq!(window_title(None), "Previewer");
+        assert_eq!(window_title(Some(Path::new("/"))), "Previewer");
     }
 
     /// The service window must mirror the standalone window: same size,
