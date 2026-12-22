@@ -3721,24 +3721,15 @@ mod tests {
             #[cfg(feature = "heic")]
             ("image", "heic heif avif"),
             ("svg", "svg svgz"),
-            (
-                "raw",
-                "cr2 cr3 nef nrw arw sr2 srf orf rw2 raf dng pef srw",
-            ),
+            ("raw", "cr2 cr3 nef nrw arw sr2 srf orf rw2 raf dng pef srw"),
             #[cfg(feature = "pdf")]
             ("pdf", "pdf"),
             ("markdown", "md markdown"),
             ("text", "rs c py js sh toml yaml json txt log"),
             ("table", "csv tsv"),
-            (
-                "office",
-                "xlsx xlsm xls ods docx doc odt rtf pptx ppt odp",
-            ),
+            ("office", "xlsx xlsm xls ods docx doc odt rtf pptx ppt odp"),
             #[cfg(feature = "media")]
-            (
-                "media",
-                "mp4 webm mkv mov avi mp3 ogg opus flac wav m4a",
-            ),
+            ("media", "mp4 webm mkv mov avi mp3 ogg opus flac wav m4a"),
             ("font", "ttf otf ttc woff woff2"),
             ("archive", "zip 7z tar tar.gz tar.bz2 tar.xz tar.zst"),
         ];
