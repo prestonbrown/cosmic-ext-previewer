@@ -1,13 +1,15 @@
-cosmic-ext-previewer (0.2.4) UNRELEASED; urgency=medium
+cosmic-ext-previewer (0.2.4) unstable; urgency=medium
 
   * Up, Down, Page Up and Page Down step through the folder in the floating
-    preview. A caller that steps for itself says so with the new
+    preview too. A program that steps for itself says so with the new
     ShowFileWithOptions D-Bus call.
-  * PDF pages and converted slides fill the window and are sharp at that
-    size; zoom counts from the fit.
-  * A small table no longer shows a horizontal scrollbar.
-  * The keyboard shortcuts page no longer cuts off long key names.
+  * The arrow keys keep working after the file on screen is deleted.
+  * PDF pages and converted documents fill the window and are sharp at any
+    window size. Zoom starts from that size.
+  * Small tables no longer show a horizontal scrollbar.
+  * The Keyboard shortcuts page no longer cuts off long key names.
   * The window for a missing file is titled Previewer.
+  * A user manual, a fuller man page, and AppStream data in the package.
 
  -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Tue, 22 Dec 2026 18:00:00 -0500
 

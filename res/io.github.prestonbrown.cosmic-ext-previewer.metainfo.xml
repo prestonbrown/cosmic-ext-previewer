@@ -148,6 +148,18 @@
   </provides>
 
   <releases>
+    <release version="0.2.4" date="2026-12-22">
+      <description>
+        <ul>
+          <li>Up, Down, Page Up and Page Down step through the folder in the floating preview too</li>
+          <li>The arrow keys keep working after the file on screen is deleted</li>
+          <li>PDF pages and converted documents fill the window and are sharp at any window size</li>
+          <li>Small tables no longer show a horizontal scrollbar</li>
+          <li>The Keyboard shortcuts page no longer cuts off long key names</li>
+          <li>A user manual</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-22">
       <description>
         <ul>
