@@ -28,15 +28,17 @@ pub const APP_ID: &str = app_id!();
 pub const BIN_NAME: &str = bin_name!();
 pub const DBUS_ID: &str = dbus_id!();
 
+mod about;
 pub mod app;
 pub mod dbus;
-pub mod filetype;
 mod drag_tracker;
+pub mod filetype;
 pub mod keys;
 pub mod mouse_area;
 pub mod overlay;
 pub mod quick_preview;
 pub mod registry;
+mod shortcuts;
 pub mod thumbnail;
 pub mod viewers;
 pub mod window_fit;

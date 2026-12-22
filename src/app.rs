@@ -1,20 +1,24 @@
+use crate::about::{self, Drawer};
 use crate::dbus::{self, Cmd, Out};
 use crate::drag_tracker::DragTracker;
 use crate::keys;
 use crate::overlay;
 use crate::registry::{self, Registry};
+use crate::shortcuts::{self, Action, SizeKey};
 #[cfg(feature = "media")]
 use crate::viewers::media;
 #[cfg(feature = "pdf")]
 use crate::viewers::pdf;
 use crate::viewers::{
-    anim, archive, font, gcode, image, info, jxl, load, markdown, mesh, office, raw, svg, table, text,
+    anim, archive, font, gcode, image, info, jxl, load, markdown, mesh, office, raw, svg, table,
+    text,
 };
 use crate::window_fit::{self, Chrome, ContentSize};
+use cosmic::app::context_drawer::ContextDrawer;
 use cosmic::app::{ApplicationExt, Task};
 use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::event::{self, Event, Status};
-use cosmic::iced::keyboard::{self, Key, key::Named};
+use cosmic::iced::keyboard;
 use cosmic::iced::{Length, Rectangle, window};
 use cosmic::{Application, Element, executor, widget};
 use std::path::{Path, PathBuf};
@@ -191,6 +195,12 @@ pub enum Message {
     /// by `update` against the active viewer (key_message is a free fn
     /// without access to app state).
     ViewerKey(char),
+    /// Opens the drawer, or closes it when it already shows this page.
+    ToggleDrawer(Drawer),
+    /// The header bar's menu button, or a press outside its menu.
+    ToggleMenu,
+    CloseMenu,
+    OpenUrl(String),
     /// A method call or window event stepped through the dbus session
     /// state machine.
     DbusCmd(Cmd),
@@ -660,11 +670,9 @@ fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
             Err(reason) => ActiveViewer::Info(info::load_failed(path, reason)),
         },
         Some("office") => match office::Kind::of(mime.essence_str(), path) {
-            Some(kind) => ActiveViewer::Office(Box::new(office::State::new(
-                path,
-                kind,
-                office_converter(),
-            ))),
+            Some(kind) => {
+                ActiveViewer::Office(Box::new(office::State::new(path, kind, office_converter())))
+            }
             None => ActiveViewer::Info(info::load(path)),
         },
         Some("archive") => match archive::kind_of(path) {
@@ -818,7 +826,10 @@ fn pdf_parse_async(path: PathBuf, load: load::CancelToken) -> Task<Message> {
 fn scroll_pdf_to_top() -> Task<Message> {
     cosmic::iced::widget::scrollable::snap_to(
         pdf_scroll_id(),
-        cosmic::iced::widget::scrollable::RelativeOffset { x: None, y: Some(0.0) },
+        cosmic::iced::widget::scrollable::RelativeOffset {
+            x: None,
+            y: Some(0.0),
+        },
     )
 }
 
@@ -954,74 +965,20 @@ fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Mess
     if !matches!(status, Status::Ignored) {
         return None;
     }
-    if modifiers.control() && !modifiers.alt() && !modifiers.logo() {
-        return size_key(key.as_ref(), physical_key).map(Message::WindowSizeKey);
-    }
-    // `+` arrives as Shift+`=` on QWERTY, so Shift alone is allowed for
-    // character keys; every other key requires no modifiers at all.
-    let shift_for_character =
-        modifiers == keyboard::Modifiers::SHIFT && matches!(key.as_ref(), Key::Character(_));
-    if !modifiers.is_empty() && !shift_for_character {
-        return None;
-    }
-    match key.as_ref() {
-        Key::Named(Named::Escape) => Some(Message::Escape),
-        Key::Named(Named::F11) => Some(Message::FullScreen),
-        Key::Named(Named::ArrowUp) => Some(Message::Navigate(-1)),
-        Key::Named(Named::ArrowDown) => Some(Message::Navigate(1)),
-        Key::Named(Named::PageUp) => Some(Message::Navigate(-5)),
-        Key::Named(Named::PageDown) => Some(Message::Navigate(5)),
-        // Viewer-contextual keys: `update` routes these by the active viewer
-        // (this fn is stateless); `=` also zooms in since `+` needs Shift.
-        Key::Character("+" | "=") => Some(Message::ViewerKey('+')),
-        Key::Character("-") => Some(Message::ViewerKey('-')),
-        Key::Character("f") => Some(Message::ViewerKey('f')),
-        Key::Character("r") => Some(Message::ViewerKey('r')),
-        Key::Character("w") => Some(Message::ViewerKey('w')),
-        Key::Character("m") => Some(Message::ViewerKey('m')),
+    let action = shortcuts::lookup(key.as_ref(), physical_key, modifiers)?;
+    Some(match action {
+        Action::Close => Message::Close,
+        Action::Escape => Message::Escape,
+        Action::FullScreen => Message::FullScreen,
+        Action::Navigate(offset) => Message::Navigate(offset),
+        Action::Size(key) => Message::WindowSizeKey(key),
+        Action::Viewer(c) => Message::ViewerKey(c),
         #[cfg(feature = "media")]
-        Key::Named(Named::ArrowLeft) => Some(Message::MediaSeek(-media::SEEK_STEP_SECS)),
+        Action::MediaToggle => Message::MediaToggle,
         #[cfg(feature = "media")]
-        Key::Named(Named::ArrowRight) => Some(Message::MediaSeek(media::SEEK_STEP_SECS)),
-        #[cfg(feature = "media")]
-        Key::Character("p") => Some(Message::MediaToggle),
-        // PDF page and spreadsheet sheet keys (see ViewerKey dispatch note).
-        Key::Character(",") => Some(Message::ViewerKey(',')),
-        Key::Character(".") => Some(Message::ViewerKey('.')),
-        // Space arrives as Key::Unidentified in this iced fork; match the physical key
-        // (cosmic-files pattern) plus the character form for robustness.
-        Key::Character(" ") => Some(Message::Close),
-        _ => match physical_key {
-            keyboard::key::Physical::Code(keyboard::key::Code::Space) => Some(Message::Close),
-            _ => None,
-        },
-    }
-}
-
-/// The user's window resize keys, pressed with Ctrl: `=` (or `+`) grows the
-/// window, `-` shrinks it, `0` gives it back its fitted size.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SizeKey {
-    Grow,
-    Shrink,
-    Reset,
-}
-
-/// The resize key `key` is with Ctrl held, if any; the physical key decides
-/// for layouts whose `=`, `-` or `0` sit elsewhere.
-fn size_key(key: Key<&str>, physical: keyboard::key::Physical) -> Option<SizeKey> {
-    use keyboard::key::{Code, Physical};
-    match key {
-        Key::Character("=" | "+") => Some(SizeKey::Grow),
-        Key::Character("-") => Some(SizeKey::Shrink),
-        Key::Character("0") => Some(SizeKey::Reset),
-        _ => match physical {
-            Physical::Code(Code::Equal | Code::NumpadAdd) => Some(SizeKey::Grow),
-            Physical::Code(Code::Minus | Code::NumpadSubtract) => Some(SizeKey::Shrink),
-            Physical::Code(Code::Digit0 | Code::Numpad0) => Some(SizeKey::Reset),
-            _ => None,
-        },
-    }
+        Action::MediaSeek(secs) => Message::MediaSeek(secs),
+        Action::Shortcuts => Message::ToggleDrawer(Drawer::Shortcuts),
+    })
 }
 
 /// The pointer shape over an edge or corner.
@@ -1190,6 +1147,11 @@ pub struct App {
     scale_source: window_fit::ScaleSource,
     /// When the wake-up after a user resize's quiet time is due.
     quiet_wake: Option<std::time::Instant>,
+    /// The page the context drawer shows, while it is open.
+    drawer: Option<Drawer>,
+    /// The header bar's menu is open.
+    menu_open: bool,
+    about: cosmic::widget::about::About,
 }
 
 /// An overlay edge drag. The overlay is spread over the free area for the
@@ -1335,6 +1297,9 @@ impl Application for App {
             user_resize: None,
             scale_source: window_fit::ScaleSource::default(),
             quiet_wake: None,
+            drawer: None,
+            menu_open: false,
+            about: about::about(),
         };
         app.fit.file_shown();
         // Service mode starts windowless: the preview window is created on
@@ -1354,6 +1319,21 @@ impl Application for App {
     fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
         Task::batch([task, self.fit_task()])
+    }
+
+    fn header_end(&self) -> Vec<Element<'_, Message>> {
+        vec![about::menu_button(self.menu_open)]
+    }
+
+    fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
+        let drawer = self.drawer?;
+        Some(
+            cosmic::app::context_drawer::context_drawer(
+                about::page(drawer, &self.about),
+                Message::ToggleDrawer(drawer),
+            )
+            .title(drawer.title()),
+        )
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
@@ -1507,15 +1487,33 @@ impl Application for App {
             .title(window_title(self.path.as_deref()))
             .on_close(Message::Close)
             .focused(focused);
+        // The floating preview shows the file and nothing else.
         let header = if self.overlay {
             header
         } else {
-            header.on_drag(Message::WindowDrag(id))
+            header
+                .on_drag(Message::WindowDrag(id))
+                .end(about::menu_button(self.menu_open))
+        };
+        // This window has no template to hang the drawer on.
+        let content = match self.context_drawer() {
+            Some(drawer) if !self.overlay => cosmic::widget::context_drawer(
+                drawer.title,
+                drawer.actions,
+                drawer.header,
+                drawer.footer,
+                drawer.on_close,
+                self.view(),
+                drawer.content,
+                about::drawer_width(self.window_size.width),
+            )
+            .into(),
+            _ => self.view(),
         };
         let window = widget::container(
             widget::column::with_capacity(2)
                 .push(header)
-                .push(widget::container(self.view()).height(Length::Fill))
+                .push(widget::container(content).height(Length::Fill))
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
@@ -1543,6 +1541,11 @@ impl Application for App {
 }
 
 impl App {
+    fn set_drawer(&mut self, drawer: Option<Drawer>) {
+        self.drawer = drawer;
+        self.core.set_show_context(drawer.is_some());
+    }
+
     /// One message's effect on the app, before the window is fitted to it.
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
@@ -1554,8 +1557,41 @@ impl App {
                     None => Task::none(),
                 }
             }
+            Message::ToggleDrawer(drawer) => {
+                self.menu_open = false;
+                // The floating preview has no drawer.
+                if !self.overlay {
+                    self.set_drawer((self.drawer != Some(drawer)).then_some(drawer));
+                }
+                Task::none()
+            }
+            Message::ToggleMenu => {
+                self.menu_open = !self.menu_open;
+                Task::none()
+            }
+            Message::CloseMenu => {
+                self.menu_open = false;
+                Task::none()
+            }
+            Message::OpenUrl(url) => cosmic::task::future(async move {
+                // Waited for off the UI thread, so it leaves no zombie behind.
+                let opened = tokio::task::spawn_blocking(move || {
+                    std::process::Command::new("xdg-open").arg(&url).status()
+                })
+                .await;
+                if !matches!(opened, Ok(Ok(status)) if status.success()) {
+                    eprintln!("{}: could not open the link", crate::BIN_NAME);
+                }
+                Message::None
+            }),
             Message::Escape => {
-                if self.full_screen.is_some() {
+                if self.menu_open {
+                    self.menu_open = false;
+                    Task::none()
+                } else if self.drawer.is_some() {
+                    self.set_drawer(None);
+                    Task::none()
+                } else if self.full_screen.is_some() {
                     self.handle(Message::FullScreen)
                 } else {
                     self.handle(Message::Close)
@@ -1848,7 +1884,8 @@ impl App {
                 crate::trace("window", "opened");
                 self.window_ready = true;
                 self.fresh_window = true;
-                self.fit.window_opened(self.created, std::time::Instant::now());
+                self.fit
+                    .window_opened(self.created, std::time::Instant::now());
                 self.window_size = self.created;
                 self.fit.file_shown();
                 self.screen.window_opened();
@@ -2165,6 +2202,8 @@ impl App {
                     self.full_screen_size = None;
                     self.user_resize = None;
                     self.scale_source = window_fit::ScaleSource::default();
+                    self.menu_open = false;
+                    self.set_drawer(None);
                 }
                 if let Cmd::ShowFile { parent_handle, .. } = &cmd {
                     // parent_handle is reserved for window parenting (v1:
@@ -2710,17 +2749,15 @@ impl App {
         let page_area: Element<'_, Message> = match loaded {
             // Width fit: the page spans the window and scrolls down; Contain
             // keeps its shape as it scales to that width.
-            Some(handle) if fitted == Some(pdf::Fit::Width) => {
-                widget::scrollable(
-                    widget::image(handle)
-                        .width(Length::Fill)
-                        .content_fit(cosmic::iced::ContentFit::Contain),
-                )
-                .id(pdf_scroll_id())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into()
-            }
+            Some(handle) if fitted == Some(pdf::Fit::Width) => widget::scrollable(
+                widget::image(handle)
+                    .width(Length::Fill)
+                    .content_fit(cosmic::iced::ContentFit::Contain),
+            )
+            .id(pdf_scroll_id())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into(),
             // Page fit: Contain scales the page to the window
             // in both directions — small pages upscale like the image
             // viewer's Zoom::Fit.
@@ -3079,6 +3116,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cosmic::iced::keyboard::{Key, key::Named};
 
     fn pressed(
         key: &str,
@@ -3484,11 +3522,8 @@ mod tests {
         let earlier = office::State::new(p, office::Kind::Docx, None);
         let stale = earlier.guard.token();
         drop(earlier);
-        let mut active = ActiveViewer::Office(Box::new(office::State::new(
-            p,
-            office::Kind::Docx,
-            None,
-        )));
+        let mut active =
+            ActiveViewer::Office(Box::new(office::State::new(p, office::Kind::Docx, None)));
         let fresh = match &active {
             ActiveViewer::Office(s) => s.guard.token(),
             _ => unreachable!(),
@@ -3733,5 +3768,53 @@ mod tests {
             settings.platform_specific.application_id,
             "io.github.prestonbrown.cosmic-ext-previewer"
         );
+    }
+
+    fn windowless_app() -> App {
+        let flags = Flags {
+            opening: Opening::new(None),
+            dbus_service: true,
+            quick_preview: false,
+        };
+        App::init(cosmic::app::Core::default(), flags).0
+    }
+
+    #[test]
+    fn a_drawer_entry_opens_its_page_and_closes_it_again() {
+        let mut app = windowless_app();
+        for page in [Drawer::About, Drawer::Shortcuts] {
+            assert!(app.context_drawer().is_none());
+            let _ = app.update(Message::ToggleMenu);
+            let _ = app.update(Message::ToggleDrawer(page));
+            assert!(!app.menu_open);
+            assert_eq!(app.drawer, Some(page));
+            assert!(app.context_drawer().is_some());
+            let _ = app.update(Message::ToggleDrawer(page));
+            assert!(app.context_drawer().is_none());
+            assert!(!app.core.window.show_context);
+        }
+        let _ = app.update(Message::ToggleDrawer(Drawer::About));
+        let _ = app.update(Message::ToggleDrawer(Drawer::Shortcuts));
+        assert_eq!(app.drawer, Some(Drawer::Shortcuts));
+    }
+
+    #[test]
+    fn escape_closes_the_menu_then_the_drawer_before_the_window() {
+        let mut app = windowless_app();
+        let _ = app.update(Message::ToggleDrawer(Drawer::About));
+        let _ = app.update(Message::ToggleMenu);
+        let _ = app.update(Message::Escape);
+        assert!(!app.menu_open);
+        assert_eq!(app.drawer, Some(Drawer::About));
+        let _ = app.update(Message::Escape);
+        assert_eq!(app.drawer, None);
+    }
+
+    #[test]
+    fn the_floating_preview_has_no_drawer() {
+        let mut app = windowless_app();
+        app.overlay = true;
+        let _ = app.update(Message::ToggleDrawer(Drawer::Shortcuts));
+        assert!(app.context_drawer().is_none());
     }
 }

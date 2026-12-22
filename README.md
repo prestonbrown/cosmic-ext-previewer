@@ -150,6 +150,7 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 | `Space` / `Esc` | Close |
 | `Ctrl+=` / `Ctrl+-` | Make the window bigger / smaller |
 | `Ctrl+0` | Back to the file's own size |
+| `Ctrl+?` | Show the keyboard shortcuts |
 | `F11` | Fill the screen (the COSMIC Files preview); `Esc` leaves it |
 | `Up` / `Down` | Previous / next file in the folder |
 | `PgUp` / `PgDn` | Jump five files back / ahead |
@@ -163,6 +164,8 @@ A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features st
 | `,` / `.` | Previous / next page, slide or sheet |
 | `p` | Play / pause |
 | `Left` / `Right` | Seek back / forward 5 s |
+
+In a regular window, the menu button in the header bar opens this list and "About Previewer…". The floating preview has neither.
 
 ## Quick preview with Alt+Space in COSMIC™ Files (experimental)
 
