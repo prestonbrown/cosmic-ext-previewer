@@ -1369,15 +1369,21 @@ impl Application for App {
         cosmic::iced::Subscription::batch(subs)
     }
 
+    fn on_app_exit(&mut self) -> Option<Message> {
+        (!self.dbus_service).then_some(Message::Close)
+    }
+
     /// Route window-close events: service mode steps `WindowClosed` (which
-    /// emits `Closed` and exits the process); standalone keeps the default
-    /// exit path by returning None.
+    /// emits `Closed` and exits the process); standalone ends through
+    /// `Message::Close`.
     fn on_close_requested(&self, id: window::Id) -> Option<Message> {
         if self.measuring == Some(id) {
             return Some(Message::MeasuringClosed(id));
         }
-        (self.dbus_service && self.dbus_window == Some(id))
-            .then(|| Message::DbusCmd(Cmd::WindowClosed))
+        if self.dbus_service {
+            return (self.dbus_window == Some(id)).then(|| Message::DbusCmd(Cmd::WindowClosed));
+        }
+        (self.core.main_window_id() == Some(id)).then_some(Message::Close)
     }
 
     fn on_window_resize(&mut self, id: window::Id, width: f32, height: f32) {
@@ -1552,6 +1558,12 @@ impl App {
             Message::None => Task::none(),
             Message::Close => {
                 release_viewer(&mut self.active);
+                if !self.dbus_service {
+                    // Closing the toolkit's event loop instead frees the
+                    // Wayland connection while the toolkit's own Wayland
+                    // thread may still be using it, which crashes.
+                    std::process::exit(0);
+                }
                 match self.dbus_window.or(self.core.main_window_id()) {
                     Some(id) => self.close_window(id),
                     None => Task::none(),
