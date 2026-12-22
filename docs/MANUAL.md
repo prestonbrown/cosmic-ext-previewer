@@ -172,6 +172,8 @@ ZIP, 7-Zip and tar files (`.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`) 
 
 Any other file shows its name, type, size, date and path.
 
+A file from someone else is safe to look at this way: viewers have size and time limits, macros do not run, and nothing linked from the file is fetched.
+
 ## Thumbnails
 
 The `.deb` adds a thumbnailer, a small entry that tells file managers to ask Previewer for pictures. COSMIC Files uses it, and so do GNOME Files, Nemo, Caja and Thunar with Tumbler. KDE Dolphin does not.
