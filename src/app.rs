@@ -703,6 +703,12 @@ fn release_viewer(active: &mut ActiveViewer) {
     *active = ActiveViewer::Info(info::InfoData::default());
 }
 
+/// Ends the process once a killed document conversion has cleaned up.
+fn end_process() -> ! {
+    crate::viewers::office::convert::wait_idle(std::time::Duration::from_secs(1));
+    std::process::exit(0)
+}
+
 /// Refreshes an open media viewer; a playback failure (undecodable file,
 /// missing codec plugin) replaces it with an info card carrying the reason.
 #[cfg(feature = "media")]
@@ -1562,7 +1568,7 @@ impl App {
                     // Closing the toolkit's event loop instead frees the
                     // Wayland connection while the toolkit's own Wayland
                     // thread may still be using it, which crashes.
-                    std::process::exit(0);
+                    end_process();
                 }
                 match self.dbus_window.or(self.core.main_window_id()) {
                     Some(id) => self.close_window(id),
@@ -2276,7 +2282,7 @@ impl App {
                 // Stale-exit guard: a ShowFile racing in ahead of the Closed
                 // emit re-opened a window; don't kill the new session.
                 if self.dbus_window.is_none() {
-                    std::process::exit(0);
+                    end_process();
                 }
                 Task::none()
             }

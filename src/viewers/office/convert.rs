@@ -12,6 +12,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -146,6 +147,34 @@ impl Drop for KillOnDrop {
     }
 }
 
+/// Conversions between claiming a profile and having cleaned up after themselves.
+static RUNNING: AtomicUsize = AtomicUsize::new(0);
+
+struct Running;
+
+impl Running {
+    fn start() -> Self {
+        RUNNING.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Waits until no conversion is running, for `limit` at most. Called after
+/// the conversions were killed and before the process ends, so a profile
+/// LibreOffice was killed in the middle of writing is deleted.
+pub fn wait_idle(limit: Duration) {
+    let start = Instant::now();
+    while RUNNING.load(Ordering::SeqCst) > 0 && start.elapsed() < limit {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// FNV-1a 64 of the parts, for cache file names.
 fn fnv(parts: &[&[u8]]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -231,6 +260,7 @@ impl Converter {
             return Ok(out);
         }
         fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
+        let _running = Running::start();
         let slot = self.claim_profile(cancel, killer, deadline)?;
         let work = self.cache.join(format!(
             "work-{}-{}",

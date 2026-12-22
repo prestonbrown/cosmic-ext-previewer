@@ -301,6 +301,10 @@ fn closing_the_window_kills_libreoffice() {
     // Esc closes the window, so there is nothing left to settle on.
     gui.key_no_settle("Escape");
     wait_until("the previewer to exit", Duration::from_secs(5), || !gui.running());
+    let office = cache.path().join("cosmic-ext-previewer/office");
+    assert!(!office.join("profiles/slot0").exists(), "a half-written profile is deleted");
+    let left = std::fs::read_dir(&office).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("work-"));
+    assert_eq!(left.count(), 0, "no work folder is left");
     wait_until("LibreOffice to be killed", Duration::from_millis(500), || {
         libreoffice_running(cache.path()) == 0
     });
