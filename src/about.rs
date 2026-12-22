@@ -5,9 +5,10 @@ use crate::app::Message;
 use crate::shortcuts;
 use cosmic::Element;
 use cosmic::iced::Length;
+use cosmic::iced::widget::text::Wrapping;
 use cosmic::widget::{self, about::About, settings};
 
-const NAME: &str = "Previewer";
+pub const NAME: &str = "Previewer";
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const MENU_WIDTH: f32 = 240.0;
 const DRAWER_MAX_WIDTH: f32 = 480.0;
@@ -86,7 +87,15 @@ pub fn page(page: Drawer, about: &About) -> Element<'_, Message> {
             let sections = shortcuts::groups().into_iter().map(|(title, rows)| {
                 let mut section = settings::section().title(title);
                 for (label, keys) in rows {
-                    section = section.add(settings::item(label, widget::text::body(keys)));
+                    // The keys keep their width and the label wraps, so a
+                    // narrow drawer cuts neither off.
+                    section = section.add(settings::item_row(vec![
+                        widget::text::body(label)
+                            .wrapping(Wrapping::Word)
+                            .width(Length::Fill)
+                            .into(),
+                        widget::text::body(keys).wrapping(Wrapping::None).into(),
+                    ]));
                 }
                 section.into()
             });
