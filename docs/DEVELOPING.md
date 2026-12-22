@@ -356,6 +356,7 @@ Methods (all on the interface above):
 | Member | In | Out | Semantics |
 |--------|----|-----|-----------|
 | `ShowFile` | `s uri`, `s parent_handle` | — | Open `uri` (a `file://` URI); replace the preview if one is showing; **toggle-close** if it is the same byte-identical uri. `parent_handle` is **reserved** for future window parenting and must be passed as `""` for now (v1 ignores it) |
+| `ShowFileWithOptions` | `s uri`, `s parent_handle`, `a{sv} options` | — | `ShowFile` with options; unknown keys are ignored. `handles-navigation` (`b`, default false): the caller answers `NextRequested` / `PrevRequested` itself |
 | `Close` | — | — | Close the preview if one is showing; no-op (and no exit) otherwise |
 
 Signals (emitted by the service):
@@ -363,7 +364,11 @@ Signals (emitted by the service):
 | Member | Out | When |
 |--------|-----|------|
 | `Closed` | — | The preview window closed (Esc/Space, `Close`, or toggle) |
-| `NextRequested` / `PrevRequested` | — | `Down` / `Up` pressed while a preview is showing — the caller (file manager) is expected to answer with a `ShowFile` for the sibling |
+| `NextRequested` / `PrevRequested` | — | `Down` or `PgDn` / `Up` or `PgUp` pressed in a preview opened with `handles-navigation`; the caller answers with a `ShowFileWithOptions` for the sibling |
+
+Without `handles-navigation` (every `ShowFile` call) the previewer steps through the file's
+folder itself, as an ordinary window does, and no navigation signal is sent. A `ShowFile` for
+the file it stepped to then toggle-closes, matched by path.
 
 Quick try with gdbus:
 

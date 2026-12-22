@@ -19,15 +19,23 @@ pub const BUS_NAME: &str = crate::APP_ID;
 pub const INTERFACE_NAME: &str = concat!(crate::dbus_id!(), "1");
 pub const OBJECT_PATH: &str = "/io/github/prestonbrown/cosmic_ext_previewer";
 
+/// The `ShowFileWithOptions` key (a boolean) a caller sets when it answers
+/// `NextRequested`/`PrevRequested` itself.
+pub const HANDLES_NAVIGATION: &str = "handles-navigation";
+
 /// Commands entering the session state machine: method calls from the bus
 /// plus window events routed from `app::update`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
-    ShowFile { uri: String, parent_handle: String },
+    ShowFile {
+        uri: String,
+        parent_handle: String,
+        handles_navigation: bool,
+    },
     Close,
     WindowClosed,
-    NavNext,
-    NavPrev,
+    /// Up/Down/PgUp/PgDn: move this many files, negative for back.
+    Navigate(isize),
 }
 
 /// Outcomes of stepping a [`Cmd`] through the session state.
@@ -43,47 +51,76 @@ pub enum Out {
     EmitNext,
     /// emit `PrevRequested`
     EmitPrev,
+    /// show the file this many places along in the folder, then report it
+    /// with [`Session::stepped`]
+    Step(isize),
     Noop,
 }
 
-/// Pure session logic. `showing` is the uri currently shown.
+/// What the preview is showing, as the next `ShowFile` is compared with it.
+#[derive(Debug, PartialEq, Eq)]
+enum Showing {
+    /// The caller's uri, matched byte for byte.
+    Asked(String),
+    /// A file reached with the arrow keys, matched by path: the caller never
+    /// sent a uri for it.
+    Stepped(std::path::PathBuf),
+}
+
+/// The state of the preview a caller opened.
+#[derive(Debug, Default)]
+pub struct Session {
+    showing: Option<Showing>,
+    handles_navigation: bool,
+}
+
+impl Session {
+    /// The preview moved to `path` by itself.
+    pub fn stepped(&mut self, path: &std::path::Path) {
+        self.showing = Some(Showing::Stepped(path.to_path_buf()));
+    }
+}
+
+/// Pure session logic.
 ///
 /// Toggle semantics compare uris as exact strings; callers must send
 /// byte-identical uris for toggle-close to work (the files side stores what
 /// it sent).
-pub fn step(showing: &mut Option<String>, cmd: Cmd) -> Out {
+pub fn step(session: &mut Session, cmd: Cmd) -> Out {
     match cmd {
-        Cmd::ShowFile { uri, .. } => {
-            if showing.as_deref() == Some(uri.as_str()) {
-                *showing = None;
+        Cmd::ShowFile {
+            uri,
+            handles_navigation,
+            ..
+        } => {
+            let same = match &session.showing {
+                Some(Showing::Asked(shown)) => *shown == uri,
+                Some(Showing::Stepped(path)) => uri_to_path(&uri).as_ref() == Some(path),
+                None => false,
+            };
+            session.handles_navigation = handles_navigation;
+            if same {
+                session.showing = None;
                 Out::CloseWindow
             } else {
-                *showing = Some(uri.clone());
+                session.showing = Some(Showing::Asked(uri.clone()));
                 Out::OpenOrReplace(uri)
             }
         }
         Cmd::Close => {
-            if showing.take().is_some() {
+            if session.showing.take().is_some() {
                 Out::CloseWindow
             } else {
                 Out::Noop
             }
         }
         Cmd::WindowClosed => Out::EmitClosed,
-        Cmd::NavNext => {
-            if showing.is_some() {
-                Out::EmitNext
-            } else {
-                Out::Noop
-            }
-        }
-        Cmd::NavPrev => {
-            if showing.is_some() {
-                Out::EmitPrev
-            } else {
-                Out::Noop
-            }
-        }
+        Cmd::Navigate(offset) => match &session.showing {
+            None => Out::Noop,
+            Some(_) if !session.handles_navigation => Out::Step(offset),
+            Some(_) if offset < 0 => Out::EmitPrev,
+            Some(_) => Out::EmitNext,
+        },
     }
 }
 
@@ -130,12 +167,24 @@ pub struct PreviewerInterface {
 #[interface(name = "io.github.prestonbrown.cosmic_ext_previewer1")]
 impl PreviewerInterface {
     /// Open, replace, or toggle-close. `uri` is the file:// URI of the
-    /// selection; `parent_handle` is reserved for window parenting.
+    /// selection; `parent_handle` is reserved for window parenting. The
+    /// arrow keys step through the file's folder.
     async fn show_file(&self, uri: String, parent_handle: String) {
-        let _ = self
-            .tx
-            .send(Message::DbusCmd(Cmd::ShowFile { uri, parent_handle }))
-            .await;
+        self.show(uri, parent_handle, false).await;
+    }
+
+    /// `ShowFile` with options. Unknown keys are ignored.
+    async fn show_file_with_options(
+        &self,
+        uri: String,
+        parent_handle: String,
+        options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+    ) {
+        let handles_navigation = options
+            .get(HANDLES_NAVIGATION)
+            .and_then(|v| v.downcast_ref::<bool>().ok())
+            .unwrap_or(false);
+        self.show(uri, parent_handle, handles_navigation).await;
     }
 
     /// Close the preview if one is showing (no-op otherwise).
@@ -151,6 +200,17 @@ impl PreviewerInterface {
 
     #[zbus(signal)]
     pub async fn prev_requested(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+}
+
+impl PreviewerInterface {
+    async fn show(&self, uri: String, parent_handle: String, handles_navigation: bool) {
+        let cmd = Cmd::ShowFile {
+            uri,
+            parent_handle,
+            handles_navigation,
+        };
+        let _ = self.tx.send(Message::DbusCmd(cmd)).await;
+    }
 }
 
 /// Own `BUS_NAME` and serve the interface; returns the connection's emitter
@@ -210,107 +270,104 @@ pub fn subscription() -> cosmic::iced::Subscription<Message> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn show_file_opens_when_idle() {
-        let mut s = None;
-        assert!(matches!(
-            step(
-                &mut s,
-                Cmd::ShowFile {
-                    uri: "file:///a.stl".into(),
-                    parent_handle: String::new()
-                }
-            ),
-            Out::OpenOrReplace(u) if u == "file:///a.stl"
-        ));
-        assert_eq!(s.as_deref(), Some("file:///a.stl"));
+    fn show(uri: &str) -> Cmd {
+        Cmd::ShowFile {
+            uri: uri.into(),
+            parent_handle: String::new(),
+            handles_navigation: false,
+        }
+    }
+
+    fn show_navigating(uri: &str) -> Cmd {
+        Cmd::ShowFile {
+            uri: uri.into(),
+            parent_handle: String::new(),
+            handles_navigation: true,
+        }
+    }
+
+    fn opened(uri: &str) -> Out {
+        Out::OpenOrReplace(uri.into())
     }
 
     #[test]
-    fn show_file_replaces_different_uri() {
-        let mut s = Some("file:///a.stl".to_string());
-        assert!(matches!(
-            step(
-                &mut s,
-                Cmd::ShowFile {
-                    uri: "file:///b.png".into(),
-                    parent_handle: String::new()
-                }
-            ),
-            Out::OpenOrReplace(u) if u == "file:///b.png"
-        ));
-        assert_eq!(s.as_deref(), Some("file:///b.png"));
+    fn show_file_opens_replaces_and_toggles_closed() {
+        let mut s = Session::default();
+        assert_eq!(step(&mut s, show("file:///a.stl")), opened("file:///a.stl"));
+        assert_eq!(step(&mut s, show("file:///b.png")), opened("file:///b.png"));
+        assert_eq!(step(&mut s, show("file:///b.png")), Out::CloseWindow);
+        assert_eq!(step(&mut s, show("file:///b.png")), opened("file:///b.png"));
     }
 
     #[test]
-    fn show_file_same_uri_toggles_close() {
-        let mut s = Some("file:///a.stl".to_string());
-        assert_eq!(
-            step(
-                &mut s,
-                Cmd::ShowFile {
-                    uri: "file:///a.stl".into(),
-                    parent_handle: String::new()
-                }
-            ),
-            Out::CloseWindow
-        );
-        assert_eq!(s.as_deref(), None);
-    }
-
-    #[test]
-    fn close_with_showing_closes_window() {
-        let mut s = Some("file:///a.stl".to_string());
-        assert_eq!(step(&mut s, Cmd::Close), Out::CloseWindow);
-        assert_eq!(s.as_deref(), None);
-    }
-
-    #[test]
-    fn close_without_showing_is_noop() {
-        let mut s = None;
+    fn close_closes_only_a_preview_that_is_showing() {
+        let mut s = Session::default();
         assert_eq!(step(&mut s, Cmd::Close), Out::Noop);
-        assert_eq!(s.as_deref(), None);
+        step(&mut s, show("file:///a.stl"));
+        assert_eq!(step(&mut s, Cmd::Close), Out::CloseWindow);
+        assert_eq!(step(&mut s, Cmd::Close), Out::Noop);
     }
 
     #[test]
     fn window_closed_always_emits() {
-        let mut s = None;
+        let mut s = Session::default();
         assert_eq!(step(&mut s, Cmd::WindowClosed), Out::EmitClosed);
-        let mut s = Some("file:///a.stl".to_string());
+        step(&mut s, show("file:///a.stl"));
         assert_eq!(step(&mut s, Cmd::WindowClosed), Out::EmitClosed);
     }
 
     #[test]
-    fn nav_next_requires_showing() {
-        let mut s = None;
-        assert_eq!(step(&mut s, Cmd::NavNext), Out::Noop);
-        let mut s = Some("file:///a.stl".to_string());
-        assert_eq!(step(&mut s, Cmd::NavNext), Out::EmitNext);
+    fn navigating_needs_a_preview() {
+        let mut s = Session::default();
+        assert_eq!(step(&mut s, Cmd::Navigate(1)), Out::Noop);
+        assert_eq!(step(&mut s, Cmd::Navigate(-1)), Out::Noop);
     }
 
     #[test]
-    fn nav_prev_requires_showing() {
-        let mut s = None;
-        assert_eq!(step(&mut s, Cmd::NavPrev), Out::Noop);
-        let mut s = Some("file:///a.stl".to_string());
-        assert_eq!(step(&mut s, Cmd::NavPrev), Out::EmitPrev);
+    fn a_plain_show_file_steps_through_the_folder() {
+        let mut s = Session::default();
+        step(&mut s, show("file:///a.stl"));
+        assert_eq!(step(&mut s, Cmd::Navigate(1)), Out::Step(1));
+        assert_eq!(step(&mut s, Cmd::Navigate(-5)), Out::Step(-5));
     }
 
-    /// v1 toggle compares uris as exact strings: the files side must send
+    #[test]
+    fn a_caller_that_handles_navigation_gets_signals() {
+        let mut s = Session::default();
+        step(&mut s, show_navigating("file:///a.stl"));
+        assert_eq!(step(&mut s, Cmd::Navigate(5)), Out::EmitNext);
+        assert_eq!(step(&mut s, Cmd::Navigate(-1)), Out::EmitPrev);
+        // Each call says for itself.
+        step(&mut s, show("file:///b.stl"));
+        assert_eq!(step(&mut s, Cmd::Navigate(1)), Out::Step(1));
+    }
+
+    #[test]
+    fn the_file_stepped_to_is_the_one_that_toggles_closed() {
+        let mut s = Session::default();
+        step(&mut s, show("file:///dir/a.stl"));
+        s.stepped(std::path::Path::new("/dir/b c.stl"));
+        assert_eq!(
+            step(&mut s, show("file:///dir/a.stl")),
+            opened("file:///dir/a.stl")
+        );
+        s.stepped(std::path::Path::new("/dir/b c.stl"));
+        assert_eq!(
+            step(&mut s, show("file:///dir/b%20c.stl")),
+            Out::CloseWindow
+        );
+    }
+
+    /// The toggle compares uris as exact strings: the files side must send
     /// byte-identical uris (it stores what it sent) or the same file will
     /// open again instead of toggling closed.
     #[test]
     fn toggle_compare_is_exact_string() {
-        let mut s = Some("file:///a.stl".to_string());
-        assert!(matches!(
-            step(
-                &mut s,
-                Cmd::ShowFile {
-                    uri: "file:///a.stl?x=1".into(),
-                    parent_handle: String::new()
-                }
-            ),
-            Out::OpenOrReplace(u) if u == "file:///a.stl?x=1"
-        ));
+        let mut s = Session::default();
+        step(&mut s, show("file:///a.stl"));
+        assert_eq!(
+            step(&mut s, show("file://localhost/a.stl")),
+            opened("file://localhost/a.stl")
+        );
     }
 }

@@ -1099,7 +1099,7 @@ pub struct App {
     quick_preview: bool,
     /// Service mode state: uri currently shown (None = no preview).
     dbus_service: bool,
-    dbus_showing: Option<String>,
+    dbus_session: dbus::Session,
     dbus_emitter: Option<SignalEmitter<'static>>,
     /// Window opened on the first `ShowFile`; cleared when it closes.
     dbus_window: Option<window::Id>,
@@ -1279,7 +1279,7 @@ impl Application for App {
             drag: DragTracker::default(),
             quick_preview: flags.quick_preview,
             dbus_service: flags.dbus_service,
-            dbus_showing: None,
+            dbus_session: dbus::Session::default(),
             dbus_emitter: None,
             dbus_window: None,
             fit: window_fit::Tracker::default(),
@@ -1659,23 +1659,11 @@ impl App {
             }
             Message::WindowDrag(id) => window::drag(id),
             Message::Navigate(offset) => {
-                // Service mode delegates sibling stepping to the files side:
-                // arrow keys become NextRequested/PrevRequested signals.
+                // In service mode the caller may step for itself.
                 if self.dbus_service {
-                    let cmd = if offset < 0 {
-                        Cmd::NavPrev
-                    } else {
-                        Cmd::NavNext
-                    };
-                    return self.update(Message::DbusCmd(cmd));
+                    return self.update(Message::DbusCmd(Cmd::Navigate(offset)));
                 }
-                let Some(current) = self.path.clone() else {
-                    return Task::none();
-                };
-                let Some(next) = keys::neighbor(&current, &keys::siblings(&current), offset) else {
-                    return Task::none();
-                };
-                self.activate_path(&next)
+                self.step_folder(offset)
             }
             Message::AnimTick => {
                 if let ActiveViewer::Anim { timeline, idx } = &mut self.active {
@@ -2228,7 +2216,7 @@ impl App {
                     // informational only).
                     eprintln!("cosmic-ext-previewer: ShowFile parent={parent_handle}");
                 }
-                let stepped = match dbus::step(&mut self.dbus_showing, cmd) {
+                let stepped = match dbus::step(&mut self.dbus_session, cmd) {
                     Out::OpenOrReplace(uri) => self.dbus_open(&uri),
                     Out::CloseWindow => {
                         release_viewer(&mut self.active);
@@ -2270,6 +2258,13 @@ impl App {
                             Message::None
                         })
                     }
+                    Out::Step(offset) => {
+                        let task = self.step_folder(offset);
+                        if let Some(path) = &self.path {
+                            self.dbus_session.stepped(path);
+                        }
+                        task
+                    }
                     Out::Noop => Task::none(),
                 };
                 Task::batch([close_measuring, stepped])
@@ -2295,6 +2290,18 @@ impl App {
     /// when it exists, else the main (standalone) window.
     fn window_id(&self) -> Option<window::Id> {
         self.dbus_window.or(self.core.main_window_id())
+    }
+
+    /// Shows the file `offset` places along in the current one's folder, if
+    /// there is one.
+    fn step_folder(&mut self, offset: isize) -> Task<Message> {
+        let Some(current) = self.path.clone() else {
+            return Task::none();
+        };
+        let Some(next) = keys::neighbor(&current, &keys::siblings(&current), offset) else {
+            return Task::none();
+        };
+        self.activate_path(&next)
     }
 
     /// Point `self.path`/`self.active` at a new file (shared by standalone

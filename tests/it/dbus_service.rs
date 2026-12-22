@@ -284,3 +284,150 @@ async fn the_first_show_file_opens_a_window_shaped_for_the_file_and_loads_it()
     }
     panic!("no landscape window showing the page: (size, white share) {last:?}");
 }
+
+/// Sends `key` to the window titled `name`, once it is on screen.
+async fn press(display: &str, name: &str, key: &str) {
+    for _ in 0..100 {
+        let found = xdotool(
+            display,
+            &["search", "--onlyvisible", "--name", &format!("^{name}$")],
+        );
+        if let Some(id) = found.lines().next() {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            xdotool(display, &["windowfocus", "--sync", id]);
+            xdotool(display, &["key", key]);
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("no window titled {name}");
+}
+
+async fn titled(display: &str, name: &str) -> bool {
+    for _ in 0..50 {
+        if window_shown(display, name).is_some() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
+}
+
+/// A service on a private bus and display, with `a.txt` and `b.txt` to show.
+struct Folder {
+    session: connection::Connection,
+    child: Service,
+    xvfb: Xvfb,
+    _bus: PrivateBus,
+    _dir: tempfile::TempDir,
+    a: String,
+    b: String,
+}
+
+impl Folder {
+    async fn start() -> Result<Folder, Box<dyn std::error::Error>> {
+        let bus = required("dbus-daemon", PrivateBus::start());
+        let xvfb = required("Xvfb", Xvfb::start());
+        let session = connection::Builder::address(bus.address.as_str())?
+            .build()
+            .await?;
+        let child = Service::spawn(&xvfb.display, &bus);
+        for _ in 0..50 {
+            if name_has_owner(&session, BUS_NAME).await? {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let dir = tempfile::tempdir()?;
+        for name in ["a.txt", "b.txt"] {
+            std::fs::write(dir.path().join(name), "text\n")?;
+        }
+        let uri = |name: &str| format!("file://{}", dir.path().join(name).display());
+        let (a, b) = (uri("a.txt"), uri("b.txt"));
+        Ok(Folder {
+            session,
+            child,
+            xvfb,
+            _bus: bus,
+            _dir: dir,
+            a,
+            b,
+        })
+    }
+
+    async fn proxy(&self) -> zbus::Result<Proxy<'_>> {
+        Proxy::new(&self.session, BUS_NAME, OBJECT_PATH, INTERFACE_NAME).await
+    }
+
+    async fn signals(&self) -> Result<zbus::MessageStream, Box<dyn std::error::Error>> {
+        let rule = MatchRule::builder()
+            .msg_type(Type::Signal)
+            .interface(INTERFACE_NAME)?
+            .build();
+        Ok(zbus::MessageStream::for_match_rule(rule, &self.session, None).await?)
+    }
+}
+
+async fn next_member(signals: &mut zbus::MessageStream) -> Option<String> {
+    let msg = tokio::time::timeout(Duration::from_secs(3), signals.next())
+        .await
+        .ok()??
+        .ok()?;
+    msg.header().member().map(|m| m.to_string())
+}
+
+#[tokio::test]
+async fn up_and_down_step_through_the_folder_for_a_plain_show_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut f = Folder::start().await?;
+    let proxy = f.proxy().await?;
+    proxy.call_method("ShowFile", &(f.a.as_str(), "")).await?;
+    press(&f.xvfb.display, "a.txt", "Down").await;
+    assert!(titled(&f.xvfb.display, "b.txt").await, "Down shows b.txt");
+    press(&f.xvfb.display, "b.txt", "Up").await;
+    assert!(titled(&f.xvfb.display, "a.txt").await, "Up shows a.txt");
+    press(&f.xvfb.display, "a.txt", "Down").await;
+    assert!(titled(&f.xvfb.display, "b.txt").await);
+
+    // The file now on screen is the one a second ShowFile toggles closed.
+    let mut signals = f.signals().await?;
+    proxy.call_method("ShowFile", &(f.b.as_str(), "")).await?;
+    assert_eq!(next_member(&mut signals).await.as_deref(), Some("Closed"));
+    for _ in 0..50 {
+        if f.child.try_wait()?.is_some() {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the service did not exit after closing");
+}
+
+#[tokio::test]
+async fn a_caller_that_handles_navigation_gets_the_signals()
+-> Result<(), Box<dyn std::error::Error>> {
+    let f = Folder::start().await?;
+    let proxy = f.proxy().await?;
+    let mut signals = f.signals().await?;
+    let options = std::collections::HashMap::from([(
+        "handles-navigation",
+        zbus::zvariant::Value::from(true),
+    )]);
+    proxy
+        .call_method("ShowFileWithOptions", &(f.a.as_str(), "", options))
+        .await?;
+    press(&f.xvfb.display, "a.txt", "Down").await;
+    assert_eq!(
+        next_member(&mut signals).await.as_deref(),
+        Some("NextRequested")
+    );
+    press(&f.xvfb.display, "a.txt", "Prior").await;
+    assert_eq!(
+        next_member(&mut signals).await.as_deref(),
+        Some("PrevRequested")
+    );
+    assert!(
+        window_shown(&f.xvfb.display, "a.txt").is_some(),
+        "the caller moves"
+    );
+    Ok(())
+}
