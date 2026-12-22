@@ -89,3 +89,16 @@ fn an_archive_listing_draws_the_entry_names() {
         "different entry names must give different pictures"
     );
 }
+
+#[test]
+fn a_small_table_fits_its_window_without_scrolling() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("beds.csv");
+    std::fs::write(
+        &file,
+        "plot,crop,planted,notes\nnorth,beans,in the month of May,sow after the last frost\nsouth,squash,in June,needs compost\n",
+    )
+    .unwrap();
+    let mut gui = Gui::open(&file);
+    crate::common::assert_nothing_along_the_bottom(&gui.capture());
+}

@@ -310,3 +310,46 @@ fn closing_the_window_kills_libreoffice() {
     });
 }
 
+
+/// A one-sheet workbook of text cells.
+fn xlsx_of(rows: &[&[&str]]) -> Vec<u8> {
+    let cells: String = rows
+        .iter()
+        .enumerate()
+        .map(|(r, row)| {
+            let cells: String = row
+                .iter()
+                .enumerate()
+                .map(|(c, text)| {
+                    let column = char::from(b'A' + c as u8);
+                    format!(r#"<c r="{column}{}" t="inlineStr"><is><t>{text}</t></is></c>"#, r + 1)
+                })
+                .collect();
+            format!(r#"<row r="{}">{cells}</row>"#, r + 1)
+        })
+        .collect();
+    let sheet = format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{cells}</sheetData></worksheet>"#
+    );
+    zip_of(&[
+        ("[Content_Types].xml", br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#),
+        ("_rels/.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#),
+        ("xl/workbook.xml", br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="One" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
+        ("xl/_rels/workbook.xml.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
+        ("xl/worksheets/sheet1.xml", sheet.as_bytes()),
+    ])
+}
+
+#[test]
+fn a_small_sheet_fits_its_window_without_scrolling() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("beds.xlsx");
+    let rows: [&[&str]; 3] = [
+        &["plot", "crop", "planted", "notes"],
+        &["north", "beans", "in May", "sow after the last frost"],
+        &["south", "squash", "in June", "needs compost"],
+    ];
+    std::fs::write(&file, xlsx_of(&rows)).unwrap();
+    let mut gui = Gui::open(&file);
+    crate::common::assert_nothing_along_the_bottom(&gui.capture());
+}

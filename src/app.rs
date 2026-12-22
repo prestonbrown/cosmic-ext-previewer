@@ -377,6 +377,16 @@ fn header_height() -> f32 {
     }
 }
 
+/// What a table needs beside its columns: its own padding, room for the
+/// vertical scrollbar, and the window template's padding, without which a
+/// table that fits scrolls sideways.
+fn table_side_chrome() -> f32 {
+    let spacing = cosmic::theme::spacing();
+    2.0 * f32::from(spacing.space_xxs)
+        + f32::from(spacing.space_s)
+        + 2.0 * window_fit::TEMPLATE_PADDING
+}
+
 /// What the active viewer shows, the chrome around it in the window,
 /// and whether that is the file's real size (`false`: a stand-in for
 /// its kind while it loads). `None` when it has nothing to size by.
@@ -528,7 +538,7 @@ fn content_size(active: &ActiveViewer) -> Option<(ContentSize, Chrome, bool)> {
             (
                 ContentSize::Table(table::grid_extent(&t.rows, options)),
                 Chrome {
-                    width: pad + f32::from(spacing.space_s),
+                    width: table_side_chrome(),
                     height: header.height
                         + pad
                         + f32::from(spacing.space_s)
@@ -576,7 +586,7 @@ fn office_content_size(state: &office::State, header: Chrome) -> (ContentSize, C
             (
                 ContentSize::Table(table::grid_extent(&sheet.rows, options)),
                 Chrome {
-                    width: pad + f32::from(spacing.space_s),
+                    width: table_side_chrome(),
                     height: header.height + pad + tabs + f32::from(spacing.space_s) * 2.0,
                 },
                 true,

@@ -556,3 +556,15 @@ pub fn diff_fraction(a: &image::RgbaImage, b: &image::RgbaImage) -> f64 {
     let differing = a.pixels().zip(b.pixels()).filter(|(p, q)| p != q).count();
     differing as f64 / (a.width() * a.height()) as f64
 }
+
+/// Fails when anything is drawn in the strip just above the window's bottom
+/// edge, where a horizontal scrollbar sits.
+pub fn assert_nothing_along_the_bottom(img: &image::RgbaImage) {
+    let (w, h) = img.dimensions();
+    let background = *img.get_pixel(w / 2, h - 30);
+    let drawn = (h - 24..h - 10)
+        .flat_map(|y| (24..w - 24).map(move |x| (x, y)))
+        .filter(|&(x, y)| *img.get_pixel(x, y) != background)
+        .count();
+    assert_eq!(drawn, 0, "pixels drawn along the bottom of a {w}x{h} window");
+}
