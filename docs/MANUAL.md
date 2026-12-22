@@ -66,7 +66,7 @@ Things to know:
 
 ## The window
 
-The window takes the file's shape: a picture at its own size, a page in a window of its shape that it fills, source code about 100 columns wide. It covers at most 90% of the screen.
+The window takes the file's shape: a picture at its own size, a page in a window of the page's shape, source code about 100 columns wide. It covers at most 90% of the screen.
 
 Drag an edge, or press Ctrl+= or Ctrl+-, to make it bigger or smaller. The files you step to next open bigger or smaller by the same amount. Ctrl+0 goes back to the file's own size. The size is forgotten when you close the window.
 
@@ -78,9 +78,9 @@ The menu in the header bar holds **Keyboard shortcuts…** and **About Previewer
 
 ## Moving through a folder
 
-Up and Down show the previous and next file in the same folder. Page Up and Page Down jump five files. Files are in name order, with capital letters before small ones, and hidden files are included. Folders are skipped.
+Up and Down show the previous and next file in the same folder. Page Up and Page Down jump five files, and do nothing when fewer than five are left. Files are in name order, with capital letters before small ones, and hidden files are included. Folders are skipped.
 
-They work in the floating preview too. A program that opened it may choose to step through the files itself.
+They work in the floating preview too, unless the program that opened it steps through the files itself.
 
 ## 3D models and G-code
 
@@ -102,8 +102,8 @@ Drag to turn a model, scroll or press + and - to zoom, press W for wireframe and
 
 Limits:
 
-- A model file may be up to 100 MB and 1.5 million triangles.
-- STEP gets 90 seconds and 4 GB of memory. A model cut short is shown with a note saying it is partial.
+- A model file may be up to 100 MB. STEP has no size limit, but gets 90 seconds and 4 GB of memory.
+- A model may have 1.5 million triangles. STL, 3MF and glTF files with more show their details only. OBJ, PLY and STEP files show the part that was read, with a note saying it is partial.
 - OBJ and PLY files do not say which way is up. One exported with Z up lies on its side until you turn it.
 
 ## Images
@@ -152,7 +152,7 @@ In a PDF or a converted document, `,` and `.` turn the page, + and - zoom, and F
 
 Spreadsheets do not need it.
 
-Long files are cut short: 256 kB of text, and 200 rows and 40 columns of a table or sheet. A text file over 8 MB shows its details only.
+Long files are cut short: 256 kB of text, 200 rows and 40 columns of a table or sheet, and 32 sheets of a spreadsheet. A text file over 8 MB shows its details only.
 
 ## Video, audio and fonts
 
@@ -172,7 +172,7 @@ ZIP, 7-Zip and tar files (`.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`) 
 
 Any other file shows its name, type, size, date and path.
 
-A file from someone else is safe to look at this way: viewers have size and time limits, macros do not run, and nothing linked from the file is fetched.
+Macros in a file do not run, and nothing the file links to on the web is fetched.
 
 ## Thumbnails
 

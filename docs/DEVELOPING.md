@@ -96,7 +96,8 @@ text, ODT and ODP their embedded thumbnail, DOC, PPT and RTF the info card. Conv
 documents open in the PDF viewer as the whole page (`pdf::Fit::Page`), like a PDF; `f`
 switches to the width fit. A page is rendered for the pixels it has in the window
 (`pdf::render_filling`), and again when the window, the display scale or the zoom changes;
-the zoom counts from the fit. The window takes the page's shape before LibreOffice finishes:
+the zoom counts from the fit. One render runs at a time, of at most 8192 px a side and 36 megapixels;
+a zoom past that stops at the largest render. The window takes the page's shape before LibreOffice finishes:
 `src/viewers/office/page.rs` reads the size the file declares (DOCX `w:pgSz`, PPTX
 `p:sldSz`, ODT and ODP the first master page's layout), and otherwise assumes a 16:9 slide
 for presentations and the locale's paper (Letter or A4) for documents. A converted page of
@@ -461,7 +462,9 @@ toplevel, the clipboard's types) without touching anything.
 
 ### Manual test
 
-Needs a real COSMIC session; cosmic-comp can't run nested.
+Needs a real COSMIC session, because it involves COSMIC Files and the shortcut. The floating preview
+alone also works in a cosmic-comp nested in another compositor (`COSMIC_BACKEND=winit`), with keys
+sent by `wtype` to the nested one.
 
 1. `cargo build --release`, then `./target/release/cosmic-ext-previewer --install-shortcut`.
 2. Copy some text in another app. In COSMIC Files select a file (one with a space in its
