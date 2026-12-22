@@ -169,7 +169,7 @@ pub enum Message {
     #[cfg(feature = "pdf")]
     PdfZoom(f32),
     #[cfg(feature = "pdf")]
-    PdfRendered(PathBuf, PdfRender, Result<(u32, u32, Vec<u8>), String>),
+    PdfRendered(PathBuf, PdfRender, Result<pdf::Rendered, String>),
     /// The office viewer's built-in reader finished.
     OfficeLoaded(PathBuf, load::CancelToken, Result<office::Preview, String>),
     /// The page shape an office file declares, if any.
@@ -2045,67 +2045,78 @@ impl App {
             }
             #[cfg(feature = "pdf")]
             Message::PdfRendered(path, made_for, result) => {
-                // Discard stale renders: a later turn, zoom or resize may have
-                // asked for another.
-                let user_change = match &self.active {
-                    ActiveViewer::Pdf {
-                        path: active_path,
-                        requested,
-                        pending: true,
-                        loading,
-                        ..
-                    } if *active_path == path && *requested == made_for => *loading,
-                    _ => return Task::none(),
+                let k = self.px_per_unit();
+                let ActiveViewer::Pdf {
+                    path: active_path,
+                    page,
+                    scale,
+                    fit,
+                    dims,
+                    loaded,
+                    loading,
+                    requested,
+                    pending,
+                    ..
+                } = &mut self.active
+                else {
+                    return Task::none();
                 };
-                match result {
-                    Ok((w, h, rgba)) => {
-                        let k = self.px_per_unit();
-                        if let ActiveViewer::Pdf {
-                            loaded,
-                            scale,
-                            fit,
-                            dims,
-                            loading,
-                            pending,
-                            ..
-                        } = &mut self.active
-                        {
-                            *loaded = Some(cosmic::widget::image::Handle::from_rgba(w, h, rgba));
-                            *dims = image::Dimensions {
-                                width: w,
-                                height: h,
-                            };
-                            *loading = false;
-                            *pending = false;
-                            // A resize leaves the reader where they are.
-                            if !user_change {
-                                return Task::none();
-                            }
-                            let zoomed = (*scale - 1.0).abs() > f32::EPSILON;
-                            if !zoomed && *fit == pdf::Fit::Width {
-                                return scroll_pdf_to_top();
-                            }
-                            // A fresh scrollable anchors at the top-left
-                            // (or keeps a stale offset from the previous
-                            // render); recentre so zoom steps keep the page
-                            // centered, like the image viewer.
-                            if zoomed
-                                && image::zoom_layout(logical(*dims, k), 1.0, self.viewport)
-                                    == image::ZoomLayout::Scrollable
-                            {
-                                return cosmic::iced::widget::scrollable::snap_to(
-                                    pdf_scroll_id(),
-                                    cosmic::iced::widget::scrollable::RelativeOffset {
-                                        x: Some(0.5),
-                                        y: Some(0.5),
-                                    },
-                                );
-                            }
-                        }
-                    }
+                if *active_path != path || !*pending || *requested != made_for {
+                    return Task::none();
+                }
+                *pending = false;
+                if (*page, *scale, *fit) != (made_for.page, made_for.scale, made_for.fit) {
+                    // Turned or zoomed since; `pdf_refresh` asks for that now.
+                    return Task::none();
+                }
+                // A resize leaves the reader where they are.
+                let user_change = std::mem::take(loading);
+                let rendered = match result {
+                    Ok(rendered) => rendered,
                     Err(reason) => {
-                        self.active = ActiveViewer::Info(info::load_failed(&path, reason));
+                        // The page on screen outlives a file that is gone.
+                        if user_change {
+                            self.active = ActiveViewer::Info(info::load_failed(&path, reason));
+                        }
+                        return Task::none();
                     }
+                };
+                *dims = image::Dimensions {
+                    width: rendered.width,
+                    height: rendered.height,
+                };
+                *loaded = Some(cosmic::widget::image::Handle::from_rgba(
+                    rendered.width,
+                    rendered.height,
+                    rendered.rgba,
+                ));
+                // Zoomed past the largest render: stay at what it shows, so
+                // the next step out is visible.
+                if *scale > 1.0 && rendered.zoom < *scale {
+                    *scale = rendered.zoom.max(1.0);
+                    requested.scale = *scale;
+                }
+                if !user_change {
+                    return Task::none();
+                }
+                let zoomed = (*scale - 1.0).abs() > f32::EPSILON;
+                if !zoomed && *fit == pdf::Fit::Width {
+                    return scroll_pdf_to_top();
+                }
+                // A fresh scrollable anchors at the top-left (or keeps a
+                // stale offset from the previous render); recentre so zoom
+                // steps keep the page centered, like the image viewer.
+                if zoomed
+                    && image::zoom_layout(logical(*dims, k), 1.0, self.viewport)
+                        == image::ZoomLayout::Scrollable
+                {
+                    return cosmic::iced::widget::scrollable::snap_to(
+                        pdf_scroll_id(),
+                        cosmic::iced::widget::scrollable::RelativeOffset {
+                            x: Some(0.5),
+                            y: Some(0.5),
+                        },
+                    );
                 }
                 Task::none()
             }
@@ -2323,7 +2334,8 @@ impl App {
     }
 
     /// Starts a render when the page on screen was not made for what the
-    /// window now shows. While one is coming, a resize waits for it.
+    /// window now shows. One render runs at a time; when it lands the state
+    /// is checked again.
     #[cfg(feature = "pdf")]
     fn pdf_refresh(&mut self) -> Task<Message> {
         let area = self.pdf_area();
@@ -2347,7 +2359,7 @@ impl App {
         };
         let same_view = (wanted.page, wanted.scale, wanted.fit)
             == (requested.page, requested.scale, requested.fit);
-        if same_view && (*pending || !area_differs(requested.area, area)) {
+        if *pending || (same_view && !area_differs(requested.area, area)) {
             return Task::none();
         }
         *requested = wanted;
@@ -3693,6 +3705,54 @@ mod tests {
         assert_eq!(window_title(Some(Path::new("/"))), "Previewer");
     }
 
+    /// The file types the manual names, each with its viewer.
+    #[test]
+    fn every_type_in_the_manual_reaches_its_viewer() {
+        let registry = build_registry();
+        let types: &[(&str, &str)] = &[
+            ("mesh", "stl 3mf gcode.3mf gltf glb obj ply"),
+            #[cfg(feature = "step-occt")]
+            ("mesh", "step stp"),
+            ("gcode", "gcode gco bgcode"),
+            (
+                "image",
+                "png jpg jpeg webp gif bmp tif tiff ico tga jxl hdr pbm pgm ppm",
+            ),
+            #[cfg(feature = "heic")]
+            ("image", "heic heif avif"),
+            ("svg", "svg svgz"),
+            (
+                "raw",
+                "cr2 cr3 nef nrw arw sr2 srf orf rw2 raf dng pef srw",
+            ),
+            #[cfg(feature = "pdf")]
+            ("pdf", "pdf"),
+            ("markdown", "md markdown"),
+            ("text", "rs c py js sh toml yaml json txt log"),
+            ("table", "csv tsv"),
+            (
+                "office",
+                "xlsx xlsm xls ods docx doc odt rtf pptx ppt odp",
+            ),
+            #[cfg(feature = "media")]
+            (
+                "media",
+                "mp4 webm mkv mov avi mp3 ogg opus flac wav m4a",
+            ),
+            ("font", "ttf otf ttc woff woff2"),
+            ("archive", "zip 7z tar tar.gz tar.bz2 tar.xz tar.zst"),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        for (viewer, extensions) in types {
+            for ext in extensions.split(' ') {
+                let path = dir.path().join(format!("a.{ext}"));
+                std::fs::write(&path, "text\n").unwrap();
+                let picked = registry.select(&crate::filetype::detect(&path), &path);
+                assert_eq!(picked.map(|(id, _)| id), Some(*viewer), ".{ext}");
+            }
+        }
+    }
+
     /// The service window must mirror the standalone window: same size,
     /// limits, and client-side decorations. libcosmic builds the
     /// standalone window settings with `decorations = !client_decorations`
@@ -3710,7 +3770,7 @@ mod tests {
     fn service_window_backing_is_opaque_even_when_theme_transparency_is_on() {
         use cosmic::iced::widget::container::Catalog;
 
-        let mut theme = cosmic::theme::Theme {
+        let theme = cosmic::theme::Theme {
             transparent: true,
             ..std::default::Default::default()
         };

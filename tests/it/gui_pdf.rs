@@ -117,6 +117,25 @@ fn a_small_page_fills_the_window_too() {
 }
 
 #[test]
+fn a_page_on_screen_outlives_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("gone.pdf");
+    write_pdf(&file, &[(216, 288)]);
+    let mut gui = Gui::open(&file);
+    gui.wait_for("the page to fill the window's height", |img| {
+        let (_, h) = page_extent(img);
+        h * 4 > img.height() * 3
+    });
+    std::fs::remove_file(&file).unwrap();
+    gui.resize_window(600, 560);
+    gui.wait_for("the window to resize", |img| img.height() > 540);
+    // Long enough for the render the resize asked for to fail.
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let (w, h) = page_extent(&gui.capture());
+    assert!(w > 330 && h > 450, "the page is still shown: {w}x{h}");
+}
+
+#[test]
 fn period_and_comma_turn_pages_and_stop_at_the_ends() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("pages.pdf");

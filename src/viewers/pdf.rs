@@ -175,7 +175,7 @@ pub fn render_page(path: &Path, page: u32, scale: f32) -> Result<(u32, u32, Vec<
     let bitmap = page
         .render_with_config(&config)
         .map_err(|e| e.to_string())?;
-    let rgba = bitmap.as_image().map_err(|e| e.to_string())?.to_rgba8();
+    let rgba = bitmap.as_image().map_err(|e| e.to_string())?.into_rgba8();
     Ok((rgba.width(), rgba.height(), rgba.into_raw()))
 }
 
@@ -183,18 +183,31 @@ pub fn render_page(path: &Path, page: u32, scale: f32) -> Result<(u32, u32, Vec<
 const MAX_RENDER_SIDE: f32 = 8192.0;
 const MAX_RENDER_PIXELS: f32 = 36_000_000.0;
 
-/// The pixels per point at which a page of `page` points fills `area`
-/// pixels as `fit` says, times `zoom`, held to the largest render.
-pub fn fill_factor(page: (f32, f32), area: (u32, u32), fit: Fit, zoom: f32) -> f32 {
+/// The most pixels per point a page of `page` points is rendered at.
+fn largest_factor(page: (f32, f32)) -> f32 {
     let (w, h) = (page.0.max(1.0), page.1.max(1.0));
-    let across = area.0 as f32 / w;
-    let fitted = match fit {
-        Fit::Page => across.min(area.1 as f32 / h),
+    (MAX_RENDER_SIDE / w.max(h)).min((MAX_RENDER_PIXELS / (w * h)).sqrt())
+}
+
+/// The pixels per point at which a page of `page` points fills `area`
+/// pixels as `fit` says.
+fn fit_factor(page: (f32, f32), area: (u32, u32), fit: Fit) -> f32 {
+    let across = area.0 as f32 / page.0.max(1.0);
+    match fit {
+        Fit::Page => across.min(area.1 as f32 / page.1.max(1.0)),
         Fit::Width => across,
-    };
-    (fitted * zoom)
-        .min(MAX_RENDER_SIDE / w.max(h))
-        .min((MAX_RENDER_PIXELS / (w * h)).sqrt())
+    }
+}
+
+/// A page's pixels.
+#[derive(Clone, Debug)]
+pub struct Rendered {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    /// The zoom they show: less than asked for when the render was held to
+    /// the largest size.
+    pub zoom: f32,
 }
 
 /// Renders the zero-based `page` to fill `area` pixels: the whole page inside
@@ -205,24 +218,35 @@ pub fn render_filling(
     area: (u32, u32),
     fit: Fit,
     zoom: f32,
-) -> Result<(u32, u32, Vec<u8>), String> {
+) -> Result<Rendered, String> {
     let size = page_points(path, page)?;
-    let factor = fill_factor(size, area, fit, zoom);
-    let (w, h, rgba) = render_page(path, page, factor)?;
-    if fit == Fit::Page {
-        return Ok((w, h, rgba));
+    let largest = largest_factor(size);
+    let mut wanted = fit_factor(size, area, fit) * zoom;
+    let mut factor = wanted.min(largest);
+    let (mut width, mut height, mut rgba) = render_page(path, page, factor)?;
+    if fit == Fit::Width {
+        (width, height, rgba) = trim_side_margins(width, height, rgba);
+        // What the trim took is made up by rendering larger.
+        wanted = factor * area.0 as f32 * zoom / width.max(1) as f32;
+        let larger = wanted.min(largest);
+        if larger > factor * 1.02 {
+            factor = larger;
+            drop(rgba);
+            (width, height, rgba) = render_page(path, page, factor)?;
+            (width, height, rgba) = trim_side_margins(width, height, rgba);
+        }
     }
-    let (trimmed, h, rgba) = trim_side_margins(w, h, rgba);
-    // What the trim took is made up by rendering larger.
-    let wanted = area.0 as f32 * zoom;
-    let larger = (factor * wanted / trimmed.max(1) as f32)
-        .min(MAX_RENDER_SIDE / size.0.max(size.1))
-        .min((MAX_RENDER_PIXELS / (size.0 * size.1)).sqrt());
-    if larger <= factor * 1.02 {
-        return Ok((trimmed, h, rgba));
-    }
-    let (w, h, rgba) = render_page(path, page, larger)?;
-    Ok(trim_side_margins(w, h, rgba))
+    let zoom = if wanted > largest {
+        zoom * factor / wanted
+    } else {
+        zoom
+    };
+    Ok(Rendered {
+        width,
+        height,
+        rgba,
+        zoom,
+    })
 }
 
 /// The page's size in points.
@@ -325,25 +349,10 @@ mod tests {
     #[test]
     fn a_fit_fills_the_area_by_its_limiting_side() {
         // A small page grows, a large one shrinks.
-        assert_eq!(fill_factor((200.0, 100.0), (800, 800), Fit::Page, 1.0), 4.0);
-        assert_eq!(fill_factor((200.0, 400.0), (800, 800), Fit::Page, 1.0), 2.0);
-        assert_eq!(
-            fill_factor((1600.0, 800.0), (800, 800), Fit::Page, 1.0),
-            0.5
-        );
-        assert_eq!(
-            fill_factor((200.0, 400.0), (800, 800), Fit::Width, 1.0),
-            4.0
-        );
-        assert_eq!(fill_factor((200.0, 400.0), (800, 800), Fit::Page, 1.5), 3.0);
-    }
-
-    #[test]
-    fn a_render_is_held_to_its_largest_size() {
-        let f = fill_factor((100.0, 100.0), (8000, 8000), Fit::Page, 4.0);
-        assert!((100.0 * f).powi(2) <= 36_000_000.0, "{f}");
-        let f = fill_factor((1000.0, 10.0), (8000, 8000), Fit::Width, 4.0);
-        assert!(1000.0 * f <= 8192.0, "{f}");
+        assert_eq!(fit_factor((200.0, 100.0), (800, 800), Fit::Page), 4.0);
+        assert_eq!(fit_factor((200.0, 400.0), (800, 800), Fit::Page), 2.0);
+        assert_eq!(fit_factor((1600.0, 800.0), (800, 800), Fit::Page), 0.5);
+        assert_eq!(fit_factor((200.0, 400.0), (800, 800), Fit::Width), 4.0);
     }
 
     #[test]
@@ -352,8 +361,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("t.pdf");
         std::fs::write(&p, minimal_pdf()).unwrap();
-        let (w, h, _) = render_filling(&p, 0, (900, 900), Fit::Page, 1.0).expect("render");
-        assert_eq!((w, h), (900, 450));
+        // The page is 200x100 points.
+        let r = render_filling(&p, 0, (900, 900), Fit::Page, 1.0).expect("render");
+        assert_eq!((r.width, r.height, r.zoom), (900, 450, 1.0));
+        let r = render_filling(&p, 0, (900, 900), Fit::Page, 2.0).expect("render");
+        assert_eq!((r.width, r.height, r.zoom), (1800, 900, 2.0));
+    }
+
+    #[test]
+    fn a_render_held_to_the_largest_size_says_what_zoom_it_shows() {
+        require_pdfium();
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("t.pdf");
+        std::fs::write(&p, minimal_pdf()).unwrap();
+        // 4096 wide times 4 is twice the longest side of a render.
+        let r = render_filling(&p, 0, (4096, 4096), Fit::Page, 4.0).expect("render");
+        assert_eq!((r.width, r.height), (8192, 4096));
+        assert!((r.zoom - 2.0).abs() < 0.001, "{}", r.zoom);
+        let square = largest_factor((100.0, 100.0));
+        assert!((square * 100.0).powi(2) <= 36_000_001.0, "{square}");
     }
 
     /// Builds a minimal valid one-page PDF, computing the xref table's byte
