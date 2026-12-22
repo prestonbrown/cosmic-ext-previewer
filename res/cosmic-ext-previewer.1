@@ -1,6 +1,6 @@
-.TH COSMIC-EXT-PREVIEWER 1 "2026-12-18" "cosmic-ext-previewer 0.2.3" "User Commands"
+.TH COSMIC-EXT-PREVIEWER 1 "2026-12-22" "cosmic-ext-previewer 0.2.3" "User Commands"
 .SH NAME
-cosmic-ext-previewer \- quick file previewer for the COSMIC(TM) desktop
+cosmic-ext-previewer \- preview a file
 .SH SYNOPSIS
 .B cosmic-ext-previewer
 .I FILE
@@ -8,14 +8,22 @@ cosmic-ext-previewer \- quick file previewer for the COSMIC(TM) desktop
 .B cosmic-ext-previewer \-\-install\-shortcut
 .RI [ KEY ]
 .br
-.B cosmic-ext-previewer \-\-remove\-shortcut
+.B cosmic-ext-previewer
+.BR \-\-remove\-shortcut " | " \-\-quick\-preview " | " \-\-dbus\-service " | " \-\-help
+.br
+.B cosmic-ext-previewer \-\-thumbnail
+.I IN OUT SIZE
 .SH DESCRIPTION
-Previews a single file: images (PNG, JPEG, GIF, BMP, WebP, TIFF, HEIC),
-PDFs, video and audio (GStreamer), STL meshes (drag-rotate, scroll-zoom),
-font specimens, and text files.
+Previewer, for the COSMIC(TM) desktop, shows one file in a window sized to
+fit it and does not change the file.
+It shows 3D models (STL, 3MF, STEP, glTF, OBJ, PLY), G\-code, images, camera
+RAW, SVG, PDF, office documents, Markdown, source code, CSV tables, archive
+listings, video, audio and fonts.
+Any other file shows its name, type, size, date and path.
 .PP
-The pdfium PDF engine is embedded in the executable; HEIC decode uses the
-system libheif.
+Word\-processor files and presentations are shown as pages when LibreOffice
+is installed.
+Video and audio need GStreamer plugins for their codecs.
 .SH OPTIONS
 .TP
 .BR \-\-install\-shortcut " [" \fIKEY\fR ]
@@ -26,38 +34,86 @@ or
 .BR Ctrl+Alt+Space .
 The default is
 .BR Alt+Space .
-A key already bound in the system or custom shortcuts is refused, and the
-message names what holds it. A key with no Super, Ctrl or Alt is refused.
+A key already bound is refused, as is one with no Super, Ctrl or Alt.
 .TP
 .B \-\-remove\-shortcut
-Remove the quick preview shortcut, whatever key it uses.
+Remove that shortcut, whatever key it uses.
+.TP
+.B \-\-quick\-preview
+Preview the file selected in COSMIC Files. The shortcut runs this.
+Experimental.
+.TP
+.BI \-\-thumbnail " IN OUT SIZE"
+Write a PNG thumbnail of IN, at most SIZE pixels on a side, to OUT.
+.TP
+.B \-\-dbus\-service
+Wait for other programs to ask for a preview over D\-Bus.
 .TP
 .B \-\-help
 Print the usage.
 .SH KEYS
 .TP
+.BR Space ", " Esc
+Close.
+.TP
+.BR Ctrl+= ", " Ctrl+\-
+Make the window bigger or smaller.
+.TP
+.B Ctrl+0
+Back to the file's own size.
+.TP
 .B Ctrl+?
 Show the keyboard shortcuts (not in the floating preview).
 .TP
-.B Esc / Space
-Close the preview.
+.B F11
+Fill the screen (floating preview only).
 .TP
-.B Up / Down
-Previous / next sibling file in the directory.
+.BR Up ", " Down
+Previous or next file in the folder.
 .TP
-.B + / \-
-Zoom in / out (image, mesh, PDF).
+.BR PgUp ", " PgDn
+Five files back or ahead.
+.TP
+.BR + ", " \-
+Zoom.
 .TP
 .B f
-Fit image to window.
-.TP
-.B w
-Toggle mesh wireframe.
+Fit an image to the window; switch a page between whole and full width.
 .TP
 .B r
-Reset mesh camera / PDF zoom.
+Reset the view.
 .TP
-.B , / .
-Previous / next PDF page.
+.B w
+Wireframe on or off.
+.TP
+.B m
+Markdown formatted or as source.
+.TP
+.BR , ", " .
+Previous or next page, slide or sheet.
+.TP
+.B p
+Play or pause.
+.TP
+.BR Left ", " Right
+Back or ahead 5 seconds.
+.SH ENVIRONMENT
+.TP
+.B COSMIC_EXT_PREVIEWER_OVERLAY
+0 keeps the preview an ordinary window instead of floating.
+.TP
+.B COSMIC_EXT_PREVIEWER_SOFFICE
+The LibreOffice program to use. Empty means none.
+.TP
+.B COSMIC_EXT_PREVIEWER_TRACE
+1 prints timestamped steps to standard error.
+.SH FILES
+.TP
+.I ~/.cache/cosmic\-ext\-previewer/
+The screen size last seen, the unpacked PDF library and converted documents.
+.TP
+.I ~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom
+The quick preview shortcut, when installed.
 .SH SEE ALSO
-/usr/share/doc/cosmic-ext-previewer
+The manual,
+.I https://github.com/prestonbrown/cosmic\-ext\-previewer/blob/main/docs/MANUAL.md

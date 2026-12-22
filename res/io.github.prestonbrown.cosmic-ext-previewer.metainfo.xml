@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-only</project_license>
 
   <name>Previewer</name>
-  <summary>See what a file is in a second</summary>
+  <summary>Quick file previews for the COSMIC™ desktop</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -14,34 +14,28 @@
 
   <description>
     <p>
-      A quick file previewer, made for the COSMIC™ desktop and useful on any
-      Linux desktop. Open a file and see it right away, then close it with
-      Space or Esc and get back to work. Up and Down step through the other
-      files in the same folder.
+      Previewer shows a file in a window sized to fit it, without opening the
+      program that made it. Space or Esc closes it, and Up and Down step
+      through the other files in the same folder. It does not change files.
     </p>
     <p>What it shows:</p>
     <ul>
       <li>3D models you can rotate and zoom: STL, 3MF, STEP, glTF, OBJ and PLY</li>
-      <li>G-code with the preview picture your slicer saved, print time and filament</li>
-      <li>Video and audio that play, with seeking, album art and tags</li>
-      <li>Fonts drawn in their own type: TTF, OTF, WOFF and WOFF2</li>
-      <li>PDF pages with page turning and zoom</li>
-      <li>Photos including HEIC, AVIF, JPEG XL, animated GIF and WebP, SVG and camera RAW</li>
+      <li>G-code with the picture your slicer saved, print time and filament</li>
+      <li>Video and audio, with seeking, album art and tags</li>
+      <li>Fonts: TTF, OTF, WOFF and WOFF2</li>
+      <li>Images including HEIC, AVIF, JPEG XL, animated GIF and WebP, SVG and camera RAW</li>
+      <li>PDF, spreadsheets and, with LibreOffice installed, documents and presentations</li>
       <li>Markdown, source code with syntax colors, CSV tables and archive contents</li>
     </ul>
     <p>
-      Every file is treated as untrusted: each loader has size, memory and
-      time limits, and STEP files are converted in a separate process that is
-      stopped when you move on.
+      It is made for COSMIC™ and the viewer also runs on other Linux desktops,
+      on Wayland or X11.
     </p>
     <p>
-      The viewer runs on GNOME, KDE Plasma, Xfce, COSMIC™ and other desktops,
-      Wayland or X11, and appears under Open With in any file manager.
-    </p>
-    <p>
-      This build is a viewer only and reads your files read-only.
-      File-manager thumbnails and the COSMIC™ Files Alt+Space quick preview
-      need the .deb package from the project page.
+      File-manager thumbnails and Alt+Space preview from COSMIC™ Files come
+      with the .deb package from the project page. The Flatpak and AppImage
+      are viewers only, and the Flatpak cannot run LibreOffice.
     </p>
   </description>
 
@@ -58,8 +52,16 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>3D models, a web font and a video</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-previewer/v0.2.0/docs/images/viewers.png</image>
+      <caption>A 3D model, a song, Markdown, a document, source code and a spreadsheet</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-previewer/main/docs/images/viewers.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Thumbnails in COSMIC Files</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-previewer/main/docs/images/cosmic-files.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A 3D model shown as a wireframe</caption>
+      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-previewer/main/docs/images/wireframe.png</image>
     </screenshot>
   </screenshots>
 

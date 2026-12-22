@@ -51,7 +51,7 @@ install -m0755 "$MULTIARCH/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner" \
 install -m0644 "$MULTIARCH/libheif/plugins/libheif-libde265.so" \
   "$MULTIARCH/libheif/plugins/libheif-aomdec.so" "$APPDIR/usr/lib/libheif/plugins/"
 install -Dm0644 "$REPO/res/$APPID.xml" "$APPDIR/usr/share/mime/packages/$APPID.xml"
-install -Dm0644 "$REPO/flatpak/$APPID.metainfo.xml" "$APPDIR/usr/share/metainfo/$APPID.appdata.xml"
+install -Dm0644 "$REPO/res/$APPID.metainfo.xml" "$APPDIR/usr/share/metainfo/$APPID.appdata.xml"
 install -Dm0644 -t "$APPDIR/usr/share/licenses/$NAME" "$REPO/LICENSE" "$REPO/THIRD-PARTY.md"
 
 "$LINUXDEPLOY" --appdir "$APPDIR" \

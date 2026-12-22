@@ -1,6 +1,6 @@
 # Developing cosmic-ext-previewer
 
-Build options, packaging, the thumbnailer and the D-Bus interface. For what the app does and how to install it, see the [README](../README.md).
+Build options, packaging, the thumbnailer and the D-Bus interface. To install it, see the [README](../README.md); to use it, the [manual](MANUAL.md).
 
 ## Build
 
@@ -270,7 +270,7 @@ A Debian-native packaging lives in `debian/`; build and install a `.deb` locally
 
 ```
 just package
-sudo apt install ../cosmic-ext-previewer_0.1.0_amd64.deb
+sudo apt install ../cosmic-ext-previewer_<version>_amd64.deb
 ```
 
 - The package is self-contained for PDFs: the pdfium library is embedded in
@@ -298,7 +298,7 @@ flatpak install --user flathub org.flatpak.Builder
 flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean \
   --repo=flatpak/repo flatpak/build-dir flatpak/io.github.prestonbrown.cosmic-ext-previewer.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak/repo cosmic-ext-previewer-0.1.0-x86_64.flatpak io.github.prestonbrown.cosmic-ext-previewer
+  flatpak/repo cosmic-ext-previewer-<version>-x86_64.flatpak io.github.prestonbrown.cosmic-ext-previewer
 ```
 
 - After changing `Cargo.lock`, regenerate `flatpak/cargo-sources.json` with
@@ -336,7 +336,7 @@ LINUXDEPLOY=/path/to/linuxdeploy-x86_64.AppImage appimage/build-appimage.sh dist
 The `.deb` ships a D-Bus session-service activation file
 (`/usr/share/dbus-1/services/io.github.prestonbrown.cosmic-ext-previewer.service`), so
 the session bus starts the previewer on demand — no process runs until the
-first call.
+first call. Sextant calls it. The released COSMIC Files does not.
 
 | What | Name |
 |------|------|
@@ -375,11 +375,11 @@ gdbus call --session --dest io.github.prestonbrown.cosmic-ext-previewer \
 
 ### Contract harness
 
-`scripts/dbus-contract.sh` exercises the service side of exactly what
-COSMIC Files sends over this interface — `ShowFile` for a new file, a
+`scripts/dbus-contract.sh` exercises the service side of the calls a file
+manager sends over this interface — `ShowFile` for a new file, a
 different file (replace), and the same file (toggle-close), a no-preview
 `Close`, and the `Closed` signal captured through the same
-path-constrained match rule the file manager installs — entirely
+path-constrained match rule a file manager installs — entirely
 headless, on a private `dbus-run-session` bus and a private Xvfb display
 (no GUI session is required or touched). It finishes with a single
 summary line: `PASS`, or `SKIP-NEEDS-GUI` on hosts where the preview

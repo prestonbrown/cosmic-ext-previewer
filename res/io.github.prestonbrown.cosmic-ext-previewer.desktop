@@ -2,7 +2,7 @@
 Type=Application
 Name=Previewer
 GenericName=File Previewer
-Comment=Quick preview for images, PDFs, 3D models, fonts, documents and text
+Comment=Preview images, documents, 3D models, video, audio and text files
 Exec=cosmic-ext-previewer %f
 Icon=io.github.prestonbrown.cosmic-ext-previewer
 Terminal=false

@@ -44,7 +44,7 @@ modules:
         install -Dm0644 res/$FLATPAK_ID.svg /app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg
         install -Dm0644 res/$FLATPAK_ID-symbolic.svg /app/share/icons/hicolor/symbolic/apps/$FLATPAK_ID-symbolic.svg
         install -Dm0644 res/$FLATPAK_ID.xml /app/share/mime/packages/$FLATPAK_ID.xml
-        install -Dm0644 flatpak/$FLATPAK_ID.metainfo.xml /app/share/metainfo/$FLATPAK_ID.metainfo.xml
+        install -Dm0644 res/$FLATPAK_ID.metainfo.xml /app/share/metainfo/$FLATPAK_ID.metainfo.xml
         install -Dm0644 res/$NAME.1 /app/share/man/man1/$NAME.1
         # flatpak rewrites the exported service's Exec into a `flatpak run` of this command.
         sed "s|^Exec=.*|Exec=/app/bin/$NAME --dbus-service|" res/$FLATPAK_ID.service > service

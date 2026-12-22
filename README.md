@@ -1,225 +1,90 @@
-# cosmic-ext-previewer
+# Previewer
 
-A file previewer for the COSMIC™ desktop. It opens 3D models, G-code, video, audio, fonts, PDFs, photos, SVG, camera RAW, Markdown, code, tables, office documents and archive listings. It is a native app built with libcosmic.
+Previewer (`cosmic-ext-previewer`) shows you what a file is without opening the program that made it. It is made for the COSMIC™ desktop and the viewer also runs on other Linux desktops, on Wayland or X11.
 
-![STEP, STL and 3MF models, a WOFF2 font, a video and a 3MF plate in cosmic-ext-previewer](docs/images/viewers.png)
+![Six preview windows: a 3D model, a song with its cover, Markdown, a Word document, Python source and a spreadsheet](docs/images/viewers.png)
 
-The `.deb` also adds thumbnails to COSMIC™ Files for 3D models, G-code, web fonts, HEIC, AVIF, JPEG XL and camera RAW photos.
+The [manual](docs/MANUAL.md) lists every file type and explains each task.
 
-![COSMIC Files showing an STL thumbnail in the file list and a large preview in the details pane](docs/images/cosmic-files.png)
+## What it does
 
-## Other desktops
+- Opens 3D models (STL, 3MF, STEP, glTF, OBJ, PLY), G-code, images and camera RAW, PDF, office documents, Markdown, source code, tables, archive listings, video, audio and fonts.
+- Sizes its window to the file, and steps through the other files in the folder with Up and Down.
+- Adds file-manager thumbnails for 3D models, G-code, WOFF2 fonts, HEIC, AVIF, JPEG XL, camera RAW and office files (`.deb` only).
+- Previews the file selected in COSMIC Files with Alt+Space, if you turn that on (`.deb` only, experimental).
 
-- The previewer runs on any Linux desktop, Wayland or X11: GNOME, KDE Plasma, Xfce, Sway and others.
-- Open With lists it in any file manager that reads standard desktop files.
-- Thumbnails (`.deb` only) also appear in GNOME Files, Nemo, Caja, and Thunar with Tumbler, but not in KDE Dolphin, which has its own thumbnail system.
-- Alt+Space quick preview needs COSMIC™ Files.
-
-## What it shows
-
-Every format below opens in the previewer. **Thumbnail** means the package also draws file-manager thumbnails for it; formats marked "system" get thumbnails from your desktop's own thumbnailers.
-
-### 3D models and 3D printing
-
-| Format | Extensions | Preview | Thumbnail |
-|--------|------------|---------|-----------|
-| STL | `.stl` (binary and ASCII) | Shaded model you can rotate and zoom; `w` for wireframe | ✓ |
-| 3MF | `.3mf`, `.gcode.3mf` | The model; sliced files without a mesh show their plate picture | ✓ |
-| STEP | `.step`, `.stp` | Tessellated by OpenCASCADE, upright and smooth-shaded | ✓ |
-| glTF | `.gltf`, `.glb` | Geometry (no textures or animation) | ✓ |
-| OBJ | `.obj` | Geometry (no materials or textures) | ✓ |
-| PLY | `.ply` (ASCII and binary) | Geometry | ✓ |
-| G-code | `.gcode`, `.gco`, `.bgcode` | The picture your slicer embedded, plus slicer, print time, filament and layer height. No picture: the first lines as text | ✓ |
-
-### Images
-
-| Format | Extensions | Preview | Thumbnail |
-|--------|------------|---------|-----------|
-| Common images | `.png`, `.jpg` / `.jpeg`, `.webp`, `.gif`, `.bmp`, `.tif` / `.tiff`, `.ico`, `.tga` | Zoom and fit | system |
-| Animated images | `.gif`, animated `.webp`, APNG `.png` | Plays with the file's own timing | system |
-| HEIC / HEIF, AVIF | `.heic`, `.heif`, `.avif` | Zoom and fit | ✓ |
-| JPEG XL | `.jxl` | Zoom and fit | ✓ |
-| SVG | `.svg`, `.svgz` | Redrawn sharp at every zoom; nothing outside the file is loaded | system |
-| Camera RAW | `.cr2`, `.cr3`, `.nef`, `.nrw`, `.arw`, `.sr2`, `.srf`, `.orf`, `.rw2`, `.raf`, `.dng`, `.pef`, `.srw` | The full-size JPEG the camera embedded, turned upright; the sensor data isn't developed | ✓ |
-| HDR and Netpbm | `.hdr`, `.pbm` / `.pgm` / `.ppm` | Zoom and fit | system |
-
-### Documents and text
-
-| Format | Extensions | Preview | Thumbnail |
-|--------|------------|---------|-----------|
-| PDF | `.pdf` | Page turning (`,` / `.`) and zoom | system |
-| Markdown | `.md`, `.markdown` | Rendered headings, lists, quotes, code and tables; links shown, never followed; `m` shows the source | — |
-| Source code and config | Rust, C/C++, Python, JavaScript, Go, Java, shell, TOML, YAML, JSON and 200+ more | Syntax colors that follow the light or dark theme | — |
-| Tables | `.csv`, `.tsv` (comma, tab, semicolon or pipe) | Aligned columns, bold header; first 200 rows and 40 columns | — |
-| Plain text | logs, notes, any other text | Scrollable text | — |
-
-### Office documents
-
-| Format | Extensions | Preview | Thumbnail |
-|--------|------------|---------|-----------|
-| Spreadsheets | `.xlsx`, `.xlsm`, `.xls`, `.ods` | Each sheet as a table with tabs (`,` / `.`); formulas show their last computed values; first 200 rows and 40 columns | ✓ (not `.xls`) |
-| Word processing | `.docx`, `.odt`, `.rtf`, `.doc` | With LibreOffice: the real pages, each shown whole (`f` fits the width). Without: the text with its headings, lists and tables | ✓ (`.docx`, `.odt` carrying a picture of themselves) |
-| Presentations | `.pptx`, `.odp`, `.ppt` | With LibreOffice: the real slides, turned with `,` / `.`. Without: each slide's text, or the picture the file carries | ✓ (`.pptx`, `.odp` carrying a picture of themselves) |
-
-LibreOffice is optional and only used for word-processing files and presentations. The first preview of a file takes a few seconds; later ones come from a cache. Without LibreOffice, `.doc`, `.ppt` and `.rtf` files show an info card. Thumbnails never start LibreOffice.
-
-### Video, audio and fonts
-
-| Format | Extensions | Preview | Thumbnail |
-|--------|------------|---------|-----------|
-| Video | Whatever your GStreamer plugins play: `.mp4`, `.webm`, `.mkv`, `.mov`, `.avi`… | Playback with seeking (`p`, `Left` / `Right`) | system |
-| Audio | `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`… | Playback, album art and tags | system |
-| Fonts | `.ttf`, `.otf`, `.ttc`, `.woff`, `.woff2` | A specimen set in the font itself | ✓ (WOFF2; others: system) |
-
-### Archives
-
-| Format | Extensions | Preview | Thumbnail |
-|--------|------------|---------|-----------|
-| ZIP | `.zip` | Name, size and date of each entry plus a total, first 1000 entries. Nothing is extracted | — |
-| 7-Zip | `.7z` | Same | — |
-| Tar | `.tar`, `.tar.gz` / `.tgz`, `.tar.bz2` / `.tbz2`, `.tar.xz` / `.txz`, `.tar.zst` / `.tzst` | Same | — |
-
-### Everything else
-
-Any other file shows a card with its name, type, size and modified date.
-
-### Not supported yet
-
-- **More archives:** RAR, password-protected archives, and a bare `.gz` / `.xz` / `.bz2` file that isn't a tar.
-- **More 3D:** textures and materials, Blender `.blend`, FBX, DXF / DWG drawings, and a drawn G-code toolpath.
-- **Books:** EPUB, MOBI and comics (CBZ / CBR).
-- **More images:** OpenEXR and DDS.
-- **Developing RAW photos:** only the embedded preview is shown.
-
-Missing something you use? [Open an issue](https://github.com/prestonbrown/cosmic-ext-previewer/issues) with a sample file.
-
-![Thumbnails of STL and STEP parts drawn by cosmic-ext-previewer](docs/images/thumbnails.png)
+It does not edit files.
 
 ## Install
 
-### Debian, Ubuntu, Pop!_OS (24.04 or newer)
+Download a package from the [latest release](https://github.com/prestonbrown/cosmic-ext-previewer/releases/latest). The release also has `SHA256SUMS`.
 
-Download the `.deb` from the [latest release](https://github.com/prestonbrown/cosmic-ext-previewer/releases/latest), then:
+On Ubuntu or Pop!_OS 24.04 or newer, or another distribution with libheif 1.17 or newer:
 
-```
+```sh
 sudo apt install ./cosmic-ext-previewer_*_amd64.deb
 ```
 
-Close and reopen COSMIC Files to pick up the new thumbnails. If a folder still shows placeholders for files it tried before, clear `~/.cache/thumbnails/fail` and reopen it.
+On any distribution, as a Flatpak:
 
-### Flatpak (any distribution)
-
-Download `cosmic-ext-previewer-*-x86_64.flatpak` from the [latest release](https://github.com/prestonbrown/cosmic-ext-previewer/releases/latest), then:
-
-```
+```sh
 flatpak install --user ./cosmic-ext-previewer-*-x86_64.flatpak
-flatpak run io.github.prestonbrown.cosmic-ext-previewer <file>
 ```
 
-The Flatpak is a viewer only: no thumbnails in the file manager, which only the `.deb` can install. It reads your files read-only.
+Or as an AppImage, which needs glibc 2.39 or newer:
 
-### AppImage (any distribution with glibc 2.39 or newer)
-
-Download `cosmic-ext-previewer-*-x86_64.AppImage` from the [latest release](https://github.com/prestonbrown/cosmic-ext-previewer/releases/latest), then:
-
-```
+```sh
 chmod +x cosmic-ext-previewer-*-x86_64.AppImage
-./cosmic-ext-previewer-*-x86_64.AppImage <file>
+./cosmic-ext-previewer-*-x86_64.AppImage file.stl
 ```
 
-The AppImage is a viewer only: no thumbnails in the file manager and no Open With entry unless you add one yourself.
+The Flatpak and the AppImage are viewers only: no thumbnails and no Alt+Space. [What differs](docs/MANUAL.md#the-deb-flatpak-and-appimage).
 
-### From source
+## Start
 
-```
+- In a file manager, right-click a file, choose Open With, then Previewer.
+- In a terminal, run `cosmic-ext-previewer <file>`.
+- For Alt+Space in COSMIC Files, run `cosmic-ext-previewer --install-shortcut` once.
+
+Space or Escape closes the preview. Ctrl+? lists the keys.
+
+## Where data is stored
+
+| Where | What |
+|---|---|
+| `~/.cache/cosmic-ext-previewer/` | The screen size last seen, the unpacked PDF library, converted office documents (up to 256 MiB) and LibreOffice's own profile |
+| `~/.cache/thumbnails/` | Thumbnails, written by your file manager |
+| `~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom` | The quick preview shortcut, only if you install it |
+
+There is no settings file.
+
+## What it connects to
+
+Nothing on the network. It uses the session D-Bus, so that other programs can ask it to show a file. Links in a previewed document are not followed. The Repository and Support links in About open in your browser when you click them.
+
+## Known limits
+
+- Models are gray: no textures, materials or animation, and no panning.
+- RAW photos show the JPEG the camera stored; the sensor data is not developed.
+- No RAR or password-protected archives, no EPUB or comics, no OpenEXR or DDS.
+- Word-processor files and presentations need LibreOffice to look as they print.
+- Quick preview works only from COSMIC Files (and from [Sextant](https://github.com/prestonbrown/cosmic-ext-sextant)), and it copies the selection through the clipboard.
+- There are no Arm packages.
+
+Missing a format? [Open an issue](https://github.com/prestonbrown/cosmic-ext-previewer/issues) with a sample file.
+
+## Building
+
+```sh
 cargo build --release
-./target/release/cosmic-ext-previewer <file>
 ```
 
-A plain cargo build leaves out STEP, which needs OpenCASCADE. Add `--features step-occt` to include it (the first build compiles OpenCASCADE, about 15 minutes). The `.deb` includes it. Build options and dependencies are in [docs/DEVELOPING.md](docs/DEVELOPING.md).
+This leaves out STEP, which needs `--features step-occt`. The packages needed, the build options and how to make the `.deb`, Flatpak and AppImage are in [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
-## Use
-
-- **From COSMIC Files:** right-click a file → Open With → Previewer.
-- **From a terminal:** `cosmic-ext-previewer <file>`.
-- **Window size:** the window sizes itself to each file you show: a picture at its own size, a page page-shaped, text about 100 columns wide. It never covers more than 90% of the screen. Make it bigger or smaller (drag an edge, or `Ctrl+=` / `Ctrl+-`) and the next files open bigger or smaller by the same amount, each in its own shape.
-- **On COSMIC** the preview from COSMIC Files floats in the middle of the screen, above other windows, and stays centered as it resizes. It has no taskbar or Alt+Tab entry and cannot be moved.
-
-| Key | Action |
-|-----|--------|
-| `Space` / `Esc` | Close |
-| `Ctrl+=` / `Ctrl+-` | Make the window bigger / smaller |
-| `Ctrl+0` | Back to the file's own size |
-| `Ctrl+?` | Show the keyboard shortcuts |
-| `F11` | Fill the screen (the COSMIC Files preview); `Esc` leaves it |
-| `Up` / `Down` | Previous / next file in the folder |
-| `PgUp` / `PgDn` | Jump five files back / ahead |
-| `+` / `-` | Zoom in / out |
-| `f` | Fit image to window; on a page, switch between whole page and full width |
-| Drag | Rotate a model |
-| Scroll | Zoom a model |
-| `w` | Wireframe on / off |
-| `m` | Markdown: rendered / source |
-| `r` | Reset the view |
-| `,` / `.` | Previous / next page, slide or sheet |
-| `p` | Play / pause |
-| `Left` / `Right` | Seek back / forward 5 s |
-
-In a regular window, the menu button in the header bar opens this list and "About Previewer…". The floating preview has neither.
-
-## Quick preview with Alt+Space in COSMIC™ Files (experimental)
-
-Select a file in COSMIC™ Files and press **Alt+Space**: the preview opens. Press Alt+Space again, or Space or Esc in the preview, to close it. `Up` / `Down` step through the folder as usual.
-
-Turn it on once, as your own user (the package does not change your settings):
-
-```
-cosmic-ext-previewer --install-shortcut
-```
-
-`cosmic-ext-previewer --remove-shortcut` turns it off again, whatever key it uses.
-
-Alt+Space is the default, but it is a common launcher key:
-- KRunner, Albert, Ulauncher and Raycast-style launchers all use it.
-- Pick another key: `cosmic-ext-previewer --install-shortcut Super+Shift+Space`.
-- Use Super, Ctrl, Alt and Shift plus a key, such as `Ctrl+Alt+Space`.
-- A key already bound is refused, and the message names what holds it.
-- A key with no Super, Ctrl or Alt is refused: it would be taken from typing.
-- Any key you pick is global while installed, in every app.
-
-Or add it by hand: **Settings → Input Devices → Keyboard → Keyboard shortcuts → Custom shortcuts → Add shortcut**, command `cosmic-ext-previewer --quick-preview`, key Alt+Space. Any other key works too.
-
-Good to know:
-- COSMIC™ Files has no way to tell other apps what is selected, so quick preview copies the selection (Ctrl+C) and reads it from the clipboard.
-- Your clipboard is put back right after. A password-manager secret, or more than 32 MB of copied data, is cleared instead.
-- After a quick preview, Num Lock, Caps Lock and the active keyboard layout may reset (a side effect of how the COSMIC™ desktop handles the simulated key press).
-- If you use the Sextant launcher, the shortcut first runs `cosmic-ext-sextant preview`. While Sextant is open, the key previews the file selected there and nothing is copied. Without Sextant, nothing changes.
-- In other apps, the shortcut key does nothing while it is installed.
-- The COSMIC™ desktop only. On other desktops `--quick-preview` does nothing; use your file manager's own preview key.
-
-## Untrusted files
-
-Files can come from anywhere, so every loader has limits:
-- Size, triangle, memory and time limits on every loader.
-- STEP files are converted in a separate helper process that is killed when you move on or it runs too long.
-- Archives inside 3MF, WOFF2 and office files are checked against zip bombs and decompression bombs.
-- Archive listings read only headers, stop after 5 seconds or 512 MB of unpacked stream, and never write to disk. Deeply nested Markdown is shown as text instead of being rendered.
-- LibreOffice runs headless with its own profile and macros off, and is killed when you move on or after 30 s.
-- A file it can't show gets a card with the reason.
-
-## Status
-
-Alt+Space quick preview is experimental. For a bug report, please attach a sample file if you can.
-
-Not yet:
-- Panning a model, and zooming toward the pointer.
-- A COSMIC Store / Flathub listing (a Flatpak bundle is on the releases page).
-- Arm64 packages.
-
-## How it's built
-
-This project was written with substantial help from AI coding tools, reviewed and tested by a human. It's an independent project, not affiliated with System76 or the COSMIC project.
+This project was written with substantial help from AI coding tools, and reviewed and tested by a human.
 
 ## License
 
-GPL-3.0-only. See [LICENSE](LICENSE). Bundled third-party components and their licenses are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+GPL-3.0-only, see [LICENSE](LICENSE). Bundled third-party components and their licenses are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+COSMIC is a trademark of System76, Inc. Previewer is an independent project and is not affiliated with or endorsed by System76.

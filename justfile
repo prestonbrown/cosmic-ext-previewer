@@ -26,6 +26,10 @@ mime-xml := APPID + '.xml'
 mime-xml-src := 'res' / mime-xml
 mime-xml-dst := base-dir / 'share' / 'mime' / 'packages' / mime-xml
 
+metainfo := APPID + '.metainfo.xml'
+metainfo-src := 'res' / metainfo
+metainfo-dst := base-dir / 'share' / 'metainfo' / metainfo
+
 icon-svg := APPID + '.svg'
 icon-src := 'res' / icon-svg
 icon-dst := base-dir / 'share' / 'icons' / 'hicolor' / 'scalable' / 'apps' / icon-svg
@@ -87,12 +91,13 @@ install:
     install -Dm0644 {{dbus-service-src}} {{dbus-service-dst}}
     install -Dm0644 {{thumbnailer-src}} {{thumbnailer-dst}}
     install -Dm0644 {{mime-xml-src}} {{mime-xml-dst}}
+    install -Dm0644 {{metainfo-src}} {{metainfo-dst}}
     install -Dm0644 {{icon-src}} {{icon-dst}}
     install -Dm0644 {{icon-symbolic-src}} {{icon-symbolic-dst}}
 
 # Uninstalls installed files
 uninstall:
-    rm -f {{bin-dst}} {{desktop-dst}} {{lintian-overrides-dst}} {{man-dst}} {{man-dst}}.gz {{dbus-service-dst}} {{thumbnailer-dst}} {{mime-xml-dst}} {{icon-dst}} {{icon-symbolic-dst}}
+    rm -f {{bin-dst}} {{desktop-dst}} {{lintian-overrides-dst}} {{man-dst}} {{man-dst}}.gz {{dbus-service-dst}} {{thumbnailer-dst}} {{mime-xml-dst}} {{metainfo-dst}} {{icon-dst}} {{icon-symbolic-dst}}
 
 # Vendor dependencies locally
 vendor:
