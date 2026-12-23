@@ -6,6 +6,7 @@ Previewer shows a file in a window sized to fit it, and closes with one key. It 
 
 - [Opening a preview](#opening-a-preview)
 - [Quick preview with Alt+Space](#quick-preview-with-altspace)
+- [A preview key on other desktops](#a-preview-key-on-other-desktops)
 - [The window](#the-window)
 - [Moving through a folder](#moving-through-a-folder)
 - [3D models and G-code](#3d-models-and-g-code)
@@ -27,6 +28,8 @@ Previewer shows a file in a window sized to fit it, and closes with one key. It 
 **A terminal.** Run `cosmic-ext-previewer <file>`.
 
 **Alt+Space in COSMIC Files**, once you have [turned it on](#quick-preview-with-altspace).
+
+**A key on GNOME, KDE Plasma, Cinnamon or Xfce**, once you have [set it up](#a-preview-key-on-other-desktops).
 
 **From Sextant.** With the [Sextant](https://github.com/prestonbrown/cosmic-ext-sextant) launcher, select a file in its results and press the same key.
 
@@ -63,6 +66,90 @@ Things to know:
 - A clipboard history will record the copied file.
 - Num Lock, Caps Lock and the keyboard layout may reset after the key.
 - The key works everywhere while installed, but does nothing in apps other than COSMIC Files and Sextant.
+
+## A preview key on other desktops
+
+Outside COSMIC, your file manager can run Previewer on the selected file. These steps use Ctrl+Alt+Space.
+
+- With several files selected, one of them is shown.
+- Space or Escape closes the preview.
+- With the Flatpak, write `flatpak run io.github.prestonbrown.cosmic-ext-previewer` where a step has `cosmic-ext-previewer`.
+
+### GNOME (Files)
+
+1. Run this in a terminal. It closes any open Files windows.
+
+```sh
+mkdir -p ~/.local/share/nautilus/scripts ~/.config/nautilus
+cat > ~/.local/share/nautilus/scripts/"Preview with Previewer" <<'EOF'
+#!/bin/sh
+file=$(printf '%s\n' "$NAUTILUS_SCRIPT_SELECTED_FILE_PATHS" | head -n 1)
+[ -n "$file" ] && exec cosmic-ext-previewer "$file"
+EOF
+chmod +x ~/.local/share/nautilus/scripts/"Preview with Previewer"
+echo '<Control><Alt>space Preview with Previewer' >> ~/.config/nautilus/scripts-accels
+nautilus -q
+```
+
+2. Open Files, select a file and press Ctrl+Alt+Space.
+
+### KDE Plasma (Dolphin)
+
+A key needs Dolphin 26.04 or newer. With an older one, right-click a file and choose Preview with Previewer.
+
+1. Run this in a terminal, then close and reopen Dolphin.
+
+```sh
+mkdir -p ~/.local/share/kio/servicemenus
+cat > ~/.local/share/kio/servicemenus/previewer.desktop <<'EOF'
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+Actions=preview
+X-KDE-Priority=TopLevel
+
+[Desktop Action preview]
+Name=Preview with Previewer
+Exec=cosmic-ext-previewer %F
+EOF
+chmod +x ~/.local/share/kio/servicemenus/previewer.desktop
+```
+
+2. In Dolphin, press Ctrl+Alt+, to open the keyboard shortcuts, and search for "Preview with Previewer".
+3. Click it, click the button beside Custom, press Ctrl+Alt+Space, then click OK.
+
+### Cinnamon (Nemo)
+
+A key needs Nemo 6.4 or newer. With an older one, right-click a file and choose Preview with Previewer. With nothing selected, the key shows the folder.
+
+1. Run this in a terminal.
+
+```sh
+mkdir -p ~/.local/share/nemo/actions ~/.config/nemo
+cat > ~/.local/share/nemo/actions/previewer.nemo_action <<'EOF'
+[Nemo Action]
+Name=Preview with Previewer
+Exec=cosmic-ext-previewer %F
+Selection=notnone
+Extensions=any;
+EOF
+```
+
+2. Run `nemo-action-layout-editor`.
+3. Select Preview with Previewer, click "Click to add a shortcut", press Ctrl+Alt+Space, then click Save.
+4. Run `nemo -q`, then open Nemo again.
+
+### Xfce (Thunar)
+
+1. In Thunar, choose Edit, Configure custom actions, then click **+**.
+2. Enter the name "Preview with Previewer" and this command:
+
+```sh
+cosmic-ext-previewer %F
+```
+
+3. Click the Keyboard Shortcut field and press Ctrl+Alt+Space.
+4. On the Appearance Conditions tab, check Text, Audio, Video, Image and Other Files, then click OK.
 
 ## The window
 
@@ -271,7 +358,7 @@ Programs that want to show previews can use the [D-Bus interface](DEVELOPING.md#
 flatpak run io.github.prestonbrown.cosmic-ext-previewer <file>
 ```
 
-It can read your files but not change them. It cannot see the computer's `/tmp`. It cannot run LibreOffice, so word-processor files and presentations show what is listed above under "Without LibreOffice".
+The [preview key for other desktops](#a-preview-key-on-other-desktops) works with it. It can read your files but not change them. It cannot see the computer's `/tmp`. It cannot run LibreOffice, so word-processor files and presentations show what is listed above under "Without LibreOffice".
 
 **AppImage.** It carries its own GStreamer and HEIC plugins. Do not use `--install-shortcut` from it: the shortcut would point to a temporary folder that goes away when the AppImage closes.
 
@@ -296,6 +383,8 @@ It can read your files but not change them. It cannot see the computer's `/tmp`.
 ```sh
 sleep 5; COSMIC_EXT_PREVIEWER_TRACE=1 cosmic-ext-previewer --quick-preview
 ```
+
+**The key does nothing on GNOME, KDE Plasma, Cinnamon or Xfce.** Alt+Space and `--install-shortcut` are for COSMIC. See [A preview key on other desktops](#a-preview-key-on-other-desktops).
 
 **"… is already bound to …".** Pick another key, such as one the message suggests.
 
