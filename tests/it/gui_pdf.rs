@@ -105,15 +105,19 @@ fn a_small_page_fills_the_window_too() {
     // A receipt-sized page: a quarter of the window at one pixel per point.
     write_pdf(&file, &[(216, 288)]);
     let mut gui = Gui::open(&file);
-    gui.wait_for("the page to fill the window's height", |img| {
+    let before = gui.wait_for("the page to fill the window's height", |img| {
         let (_, h) = page_extent(img);
         h * 4 > img.height() * 3
     });
+    let (before, _) = page_extent(&before);
     gui.resize_window(600, 560);
-    gui.wait_for("the page to follow the window", |img| {
-        let (_, h) = page_extent(img);
-        img.height() > 540 && h > 470
+    // By its width: `page_extent` leaves out the page's last rows. The page
+    // is 368 wide under a standard header bar, more under a compact one.
+    let after = gui.wait_for("the page to follow the window", |img| {
+        img.height() > 540 && page_extent(img).0 > 355
     });
+    let (after, _) = page_extent(&after);
+    assert!(after > before + 20, "the page grew: {before} to {after}");
 }
 
 #[test]
