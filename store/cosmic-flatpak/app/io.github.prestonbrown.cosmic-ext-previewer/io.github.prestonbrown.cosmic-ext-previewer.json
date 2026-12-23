@@ -49,7 +49,7 @@
         "install -Dm0644 res/cosmic-ext-previewer.1 /app/share/man/man1/cosmic-ext-previewer.1",
         "sed 's|^Exec=.*|Exec=/app/bin/cosmic-ext-previewer --dbus-service|' res/${FLATPAK_ID}.service > service",
         "install -Dm0644 service /app/share/dbus-1/services/${FLATPAK_ID}.service",
-        "install -Dm0644 -t /app/share/licenses/${FLATPAK_ID} LICENSE THIRD-PARTY.md",
+        "install -Dm0644 -t /app/share/licenses/${FLATPAK_ID} LICENSE THIRD-PARTY.md THIRD-PARTY-LICENSES.md",
         "install -Dm0644 pdfium/LICENSE /app/share/licenses/${FLATPAK_ID}/pdfium-LICENSE"
       ],
       "sources": [

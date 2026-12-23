@@ -52,7 +52,7 @@ install -m0644 "$MULTIARCH/libheif/plugins/libheif-libde265.so" \
   "$MULTIARCH/libheif/plugins/libheif-aomdec.so" "$APPDIR/usr/lib/libheif/plugins/"
 install -Dm0644 "$REPO/res/$APPID.xml" "$APPDIR/usr/share/mime/packages/$APPID.xml"
 install -Dm0644 "$REPO/res/$APPID.metainfo.xml" "$APPDIR/usr/share/metainfo/$APPID.appdata.xml"
-install -Dm0644 -t "$APPDIR/usr/share/licenses/$NAME" "$REPO/LICENSE" "$REPO/THIRD-PARTY.md"
+install -Dm0644 -t "$APPDIR/usr/share/licenses/$NAME" "$REPO/LICENSE" "$REPO/THIRD-PARTY.md" "$REPO/THIRD-PARTY-LICENSES.md"
 
 "$LINUXDEPLOY" --appdir "$APPDIR" \
   --executable "$APPDIR/usr/bin/$NAME" \
