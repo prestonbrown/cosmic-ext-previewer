@@ -15,7 +15,7 @@ in `THIRD-PARTY-LICENSES.md` (regenerate with `scripts/gen-third-party.py`).
 | iced_winit 0.14.0 (`vendor/iced_winit`) | MIT | Vendored from libcosmic's iced fork with one changed function (see its `README.md`) | Windowing runtime |
 | winit-wayland 0.31.0-beta.2 (`vendor/winit-wayland`) | Apache-2.0 | Vendored from pop-os/winit `cosmic-0.14` with its window sizing changed (see its `README.md`) | Wayland windowing backend |
 | woff2 (Google) | MIT | Vendored inside the `woofwoof` crate | WOFF2 font decoding, with Rust `brotli` |
-| syntect grammars and themes (`two-face`) | MIT or Apache-2.0 for the crates; the bundled Sublime Text syntax definitions and color schemes carry their own permissive licenses (see the crate's `README.md`) | crates.io | Syntax highlighting of source and config files |
+| syntect grammars and themes (`two-face`) | MIT or Apache-2.0 for the crates; the bundled Sublime Text syntax definitions and color schemes carry their own permissive licenses (see `THIRD-PARTY-LICENSES.md`) | crates.io | Syntax highlighting of source and config files |
 | libcosmic, iced, cosmic-text, ab_glyph and the other Rust crates | Per crate, mostly MIT or Apache-2.0 | crates.io and git | Linked statically; see `THIRD-PARTY-LICENSES.md` |
 
 Crates with a weak-copyleft license: `libcosmic` and its `cosmic-*` crates, and `option-ext`

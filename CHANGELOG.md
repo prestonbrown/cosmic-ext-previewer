@@ -1,5 +1,9 @@
 # Previewer changelog
 
+## 0.2.5 (not released yet)
+
+- The package now includes the licenses of the fonts built into it.
+
 ## 0.2.4 (2026-12-22)
 
 - Up, Down, Page Up and Page Down step through the folder in the floating preview too.
