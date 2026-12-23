@@ -115,7 +115,7 @@ EOF
 chmod +x ~/.local/share/kio/servicemenus/previewer.desktop
 ```
 
-2. In Dolphin, press Ctrl+Alt+, to open the keyboard shortcuts, and search for "Preview with Previewer".
+2. In Dolphin, open Configure Keyboard Shortcuts from the menu, and search for "Preview with Previewer".
 3. Click it, click the button beside Custom, press Ctrl+Alt+Space, then click OK.
 
 ### Cinnamon (Nemo)
