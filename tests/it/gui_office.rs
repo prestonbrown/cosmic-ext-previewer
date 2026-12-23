@@ -61,8 +61,10 @@ fn docx(pages: usize) -> Vec<u8> {
     let body: Vec<String> = (1..=pages)
         .map(|p| format!(r#"<w:p><w:r><w:t>Page {p} {}</w:t></w:r></w:p>"#, "text ".repeat(p * 40)))
         .collect();
+    // A4 with one-inch margins, whatever paper the locale would pick.
+    let section = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>"#;
     let doc = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}</w:body></w:document>"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}{section}</w:body></w:document>"#,
         body.join(r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#)
     );
     zip_of(&[
@@ -110,9 +112,11 @@ fn wait_until(what: &str, limit: Duration, mut done: impl FnMut() -> bool) {
     }
 }
 
+const WHITE: [u8; 4] = [255, 255, 255, 255];
+
 /// Share of the window that is pure white: a rendered page.
 fn white_share(img: &image::RgbaImage) -> f64 {
-    let white = img.pixels().filter(|p| p.0 == [255, 255, 255, 255]).count();
+    let white = img.pixels().filter(|p| p.0 == WHITE).count();
     white as f64 / (img.width() * img.height()) as f64
 }
 
@@ -140,23 +144,34 @@ fn a_converted_document_turns_pages() {
 fn page_left_edge(img: &image::RgbaImage) -> u32 {
     let y = img.height() / 2;
     (0..img.width())
-        .find(|&x| img.get_pixel(x, y).0 == [255, 255, 255, 255])
+        .find(|&x| img.get_pixel(x, y).0 == WHITE)
         .expect("a page on the middle row")
 }
 
-/// The leftmost dark pixel on a white page, below the header bar and above
-/// the page footer: where the text starts.
+/// The leftmost pixel on the page that is not paper white: where the text
+/// starts. Small text is drawn pale, so any tint counts.
 fn ink_left_edge(img: &image::RgbaImage) -> u32 {
-    let (w, h) = img.dimensions();
-    let on_page = |x: u32, y: u32| y > 0 && img.get_pixel(x, y - 1).0 == [255, 255, 255, 255];
-    (0..w)
-        .find(|&x| {
-            (60..h - 40).any(|y| {
-                let p = img.get_pixel(x, y).0;
-                p[0] < 192 && p[1] < 192 && p[2] < 192 && on_page(x, y)
-            })
-        })
+    let (left, width) = page_span(img);
+    let (top, height) = page_column(img);
+    // Inset past the page's own edges; the right side holds the scrollbar.
+    (left + 2..left + width / 2)
+        .find(|&x| (top + 2..top + height - 2).any(|y| img.get_pixel(x, y).0 != WHITE))
         .expect("text on the page")
+}
+
+/// The page's left margin as a share of the page's width.
+fn left_margin(img: &image::RgbaImage) -> f64 {
+    let (left, width) = page_span(img);
+    (ink_left_edge(img) - left) as f64 / width as f64
+}
+
+/// The page's white span just inside its left edge: its top and height.
+fn page_column(img: &image::RgbaImage) -> (u32, u32) {
+    let x = page_left_edge(img) + 2;
+    let white = |y: &u32| img.get_pixel(x, *y).0 == WHITE;
+    let top = (0..img.height()).find(white).expect("a page");
+    let bottom = (0..img.height()).rev().find(white).unwrap();
+    (top, bottom - top + 1)
 }
 
 #[test]
@@ -171,6 +186,21 @@ fn a_converted_document_opens_as_the_whole_page_and_f_fits_its_width() {
     wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
     gui.settle();
     let whole = gui.capture();
+    let (_, width) = page_span(&whole);
+    let (_, height) = page_column(&whole);
+    // A4 is 210 x 297: a page cut off by the window has another shape.
+    let shape = width as f64 / height as f64;
+    assert!(
+        (shape - 210.0 / 297.0).abs() < 0.01,
+        "the whole page is in the window, not a {width} x {height} part of it"
+    );
+    // The document's margin is one inch of 8.27.
+    let margin = left_margin(&whole);
+    assert!(
+        (margin - 0.121).abs() < 0.015,
+        "the page shows with its own margins, not a left margin of {margin:.3}"
+    );
+
     gui.key("f");
     let wide = gui.capture();
     let wide_edge = page_left_edge(&wide);
@@ -178,11 +208,12 @@ fn a_converted_document_opens_as_the_whole_page_and_f_fits_its_width() {
         wide_edge < 16,
         "f, fit to width: the page starts at the window's edge, not at x {wide_edge}"
     );
-    // The width fit trims the side margins, so the text moves out.
-    let (ink_wide, ink_whole) = (ink_left_edge(&wide), ink_left_edge(&whole));
+    // The width fit trims the side margins, so the text grows toward the
+    // window's edges.
+    let margin = left_margin(&wide);
     assert!(
-        ink_whole > ink_wide + 20,
-        "whole-page fit: the text starts at x {ink_whole}, width fit at x {ink_wide}"
+        margin < 0.06,
+        "width fit: the side margins are trimmed, not {margin:.3} of the page"
     );
     gui.key("f");
     assert_eq!(
@@ -195,7 +226,7 @@ fn a_converted_document_opens_as_the_whole_page_and_f_fits_its_width() {
 /// The page's white span on the window's middle row: its left edge and width.
 fn page_span(img: &image::RgbaImage) -> (u32, u32) {
     let y = img.height() / 2;
-    let white = |x: u32| img.get_pixel(x, y).0 == [255, 255, 255, 255];
+    let white = |x: u32| img.get_pixel(x, y).0 == WHITE;
     let left = page_left_edge(img);
     let right = (left..img.width()).rev().find(|&x| white(x)).unwrap();
     (left, right - left + 1)
@@ -212,13 +243,12 @@ fn a_one_page_document_shows_the_whole_page_with_its_margins_and_no_scrolling() 
     wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
     gui.settle();
     let page = gui.capture();
-    let (left, width) = page_span(&page);
-    let margin = ink_left_edge(&page) - left;
     // This page's own margin is about 9% of its width; the width fit's
     // trimmed page keeps about 3%.
+    let margin = left_margin(&page);
     assert!(
-        margin as f64 > 0.06 * width as f64,
-        "the page's own left margin shows: {margin} px of a {width} px page"
+        margin > 0.06,
+        "the page's own left margin shows, not {margin:.3} of the page"
     );
     // Nothing to scroll: the whole page is in the window.
     let (w, h) = page.dimensions();
