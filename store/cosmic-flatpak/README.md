@@ -11,4 +11,3 @@ AI-generated or AI-assisted content in manifests, so don't submit this one there
 - Delete the `x-note` key before submitting.
 - `cargo-sources.json` must match `Cargo.lock` at the tagged commit. Copy `flatpak/cargo-sources.json`
   from the tag.
-- Steps, checklist and likely reviewer questions: [docs/STORE.md](../../docs/STORE.md).
