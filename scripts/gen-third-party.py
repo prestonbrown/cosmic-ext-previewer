@@ -45,6 +45,7 @@ def license_files(manifest):
     # Bundled C/C++ sources carry their own license (woofwoof vendors Google's woff2, occt-sys carries OpenCASCADE).
     for sub in ("vendor", "third_party", "thirdparty", "deps", "OCCT", "res"):
         for dirpath, dirs, names in os.walk(os.path.join(d, sub)):
+            dirs.sort()
             if dirpath[len(d):].count(os.sep) > 4:
                 dirs[:] = []
             nested += [os.path.join(dirpath, n) for n in sorted(names) if LICENSE_FILE.match(n)]
