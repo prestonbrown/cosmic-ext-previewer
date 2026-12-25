@@ -27,7 +27,7 @@ pub struct InfoData {
 }
 
 pub const NOT_FOUND: &str = "File not found";
-pub const DAMAGED: &str = "This file is damaged";
+pub const NOT_OPENED: &str = "This file could not be opened";
 const NO_PERMISSION: &str = "No permission to open this file";
 const PASSWORD: &str = "This file needs a password";
 const TOO_LARGE: &str = "This file is too large to preview";
@@ -38,7 +38,7 @@ const NO_PDF: &str = "Cannot open PDF files";
 pub const NOT_CONVERTED: &str = "LibreOffice could not convert this file";
 
 /// The card's line for a viewer's failure `reason`, which is a library's or
-/// this program's technical text. An unrecognized one means a damaged file.
+/// this program's technical text. An unrecognized one does not say whose fault it is.
 fn failure_line(reason: &str) -> &'static str {
     for note in [
         crate::viewers::office::INSTALL_NOTE,
@@ -73,7 +73,7 @@ fn failure_line(reason: &str) -> &'static str {
     } else if has(&["loadlibraryerror", "libpdfium"]) {
         NO_PDF
     } else {
-        DAMAGED
+        NOT_OPENED
     }
 }
 
@@ -176,12 +176,12 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_file_keeps_its_details_under_one_plain_line() {
+    fn a_file_that_fails_keeps_its_details_under_one_plain_line() {
         let tmp = tempfile::tempdir().unwrap();
         let f = tmp.path().join("bad.woff2");
         std::fs::write(&f, "xyz").unwrap();
         let data = load_failed(&f, "PdfiumLibraryInternalError( FormatError, )".to_string());
-        assert_eq!(data.problem, Some("This file is damaged"));
+        assert_eq!(data.problem, Some("This file could not be opened"));
         assert_eq!(data.size, Some(3));
         assert_eq!(gather(&f).problem, None);
     }
@@ -209,7 +209,7 @@ mod tests {
             ("GStreamer unavailable: init failed", "Cannot play audio or video"),
             ("Install LibreOffice for a full preview", "Install LibreOffice for a full preview"),
             ("LibreOffice could not convert this file", "LibreOffice could not convert this file"),
-            ("invalid Zip archive: no central directory", "This file is damaged"),
+            ("invalid Zip archive: no central directory", "This file could not be opened"),
         ] {
             assert_eq!(failure_line(reason), line, "{reason}");
         }

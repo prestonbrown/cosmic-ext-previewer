@@ -3685,27 +3685,27 @@ mod tests {
     }
 
     #[test]
-    fn broken_images_and_pdfs_say_the_file_is_damaged() {
-        let damaged = Some("This file is damaged");
+    fn broken_images_and_pdfs_say_they_could_not_be_opened() {
+        let line = Some("This file could not be opened");
         let dir = tempfile::tempdir().unwrap();
         let registry = build_registry();
         let png = dir.path().join("broken.png");
         std::fs::write(&png, b"\x89PNG\r\n\x1a\nnot really").unwrap();
-        assert_eq!(card_line(&choose(&png, &registry)), damaged, "png");
+        assert_eq!(card_line(&choose(&png, &registry)), line, "png");
         let decoded = image_viewer(&png, Err("bad data".to_string()));
-        assert_eq!(card_line(&decoded), damaged);
+        assert_eq!(card_line(&decoded), line);
         #[cfg(feature = "heic")]
         {
             let heic = dir.path().join("broken.heic");
             std::fs::write(&heic, b"not a heic file").unwrap();
-            assert_eq!(card_line(&choose(&heic, &registry)), damaged, "heic");
+            assert_eq!(card_line(&choose(&heic, &registry)), line, "heic");
         }
         #[cfg(feature = "pdf")]
         {
             let pdf = dir.path().join("broken.pdf");
             std::fs::write(&pdf, b"%PDF-1.7 and nothing else").unwrap();
             let shown = pdf_viewer(pdf, Err("no pages".to_string()));
-            assert_eq!(card_line(&shown), damaged);
+            assert_eq!(card_line(&shown), line);
         }
     }
 
