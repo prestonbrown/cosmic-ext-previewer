@@ -372,7 +372,7 @@ fn the_view_gives_up_only_when_neither_job_has_anything() {
     s.loaded(Err("bad".into()));
     assert_eq!(s.give_up(), None);
     s.conversion_failed("crashed".into());
-    assert_eq!(s.give_up().as_deref(), Some("LibreOffice could not convert this file: crashed"));
+    assert_eq!(s.give_up().as_deref(), Some("LibreOffice could not convert this file"));
     // No LibreOffice: a binary document says how to get a preview.
     let mut s = state(Kind::Doc, false);
     s.loaded(Ok(Preview::Nothing));
@@ -383,7 +383,10 @@ fn the_view_gives_up_only_when_neither_job_has_anything() {
     assert_eq!(s.note().as_deref(), Some("Converting with LibreOffice…"));
     s.conversion_failed("crashed".into());
     assert_eq!(s.give_up(), None);
-    assert!(s.note().unwrap().contains("crashed"));
+    assert_eq!(
+        s.note().as_deref(),
+        Some("LibreOffice could not convert this file")
+    );
     // Spreadsheets never convert and carry no note.
     let s = state(XLSX, true);
     assert_eq!(s.conversion, Conversion::Off);

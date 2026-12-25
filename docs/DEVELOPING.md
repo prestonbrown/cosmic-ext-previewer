@@ -254,7 +254,7 @@ Notes:
   carry. The Debian package adds the build dependencies and depends on
   the base and good plugin sets. Codecs are never linked: whichever GStreamer
   plugins the host has decide what plays. A file the host cannot decode (or
-  a missing plugin) shows the info card with the reason in a "No preview" row.
+  a missing plugin) shows the info card with a line saying so; the error itself goes to the log.
   Slim builds (`--no-default-features`) show video and audio as an info card.
 - On a host with no audio server, set `COSMIC_EXT_PREVIEWER_AUDIO_SINK=fakesink`
   (any GStreamer sink element name works) so playback still runs, silently.

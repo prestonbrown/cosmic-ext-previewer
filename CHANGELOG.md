@@ -3,6 +3,10 @@
 ## 0.2.5 (not released yet)
 
 - The package now includes the licenses of the fonts built into it.
+- A file that cannot be previewed says why in plain words, such as "This file is damaged".
+- A file that is not there shows "File not found" under its own name.
+- Keyboard shortcuts writes keys as "Ctrl+N", "Esc" and "F", with a comma between two keys.
+- About links to "Source code".
 
 ## 0.2.4 (2026-12-22)
 

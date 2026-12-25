@@ -61,7 +61,7 @@ There is no settings file.
 
 ## What it connects to
 
-Nothing on the network. It uses the session D-Bus, so that other programs can ask it to show a file. Links in a previewed document are not followed. The Repository and Support links in About open in your browser when you click them.
+Nothing on the network. It uses the session D-Bus, so that other programs can ask it to show a file. Links in a previewed document are not followed. The Source code and Support links in About open in your browser when you click them.
 
 ## Known limits
 

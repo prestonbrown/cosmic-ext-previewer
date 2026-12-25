@@ -252,11 +252,18 @@ fn key_name(b: &Binding) -> String {
         Some(Named::PageDown) => "PgDn",
         _ => match b.chars.first() {
             Some(&" ") => "Space",
-            Some(c) => c,
+            Some(&",") => "Comma",
+            Some(&".") => "Period",
+            // A letter reads as the key cap does.
+            Some(c) => return with_modifier(b.ctrl, &c.to_uppercase()),
             None => "",
         },
     };
-    if b.ctrl {
+    with_modifier(b.ctrl, name)
+}
+
+fn with_modifier(ctrl: bool, name: &str) -> String {
+    if ctrl {
         format!("Ctrl+{name}")
     } else {
         name.to_string()
@@ -276,7 +283,7 @@ pub fn groups() -> Vec<Group> {
         let rows = &mut groups.last_mut().expect("just pushed").1;
         match rows.iter_mut().find(|(label, _)| *label == b.label) {
             Some((_, keys)) => {
-                keys.push_str(" / ");
+                keys.push_str(", ");
                 keys.push_str(&key_name(b));
             }
             None => rows.push((b.label, key_name(b))),
@@ -299,8 +306,8 @@ mod tests {
             (
                 "Window",
                 rows(&[
-                    ("Close", "Space / Esc"),
-                    ("Make the window bigger or smaller", "Ctrl+= / Ctrl+-"),
+                    ("Close", "Space, Esc"),
+                    ("Make the window bigger or smaller", "Ctrl+=, Ctrl+-"),
                     ("Back to the file's own size", "Ctrl+0"),
                     ("Fill the screen (floating preview)", "F11"),
                     ("Keyboard shortcuts", "Ctrl+?"),
@@ -309,19 +316,19 @@ mod tests {
             (
                 "Folder",
                 rows(&[
-                    ("Previous or next file", "Up / Down"),
-                    ("Five files back or ahead", "PgUp / PgDn"),
+                    ("Previous or next file", "Up, Down"),
+                    ("Five files back or ahead", "PgUp, PgDn"),
                 ]),
             ),
             (
                 "View",
                 rows(&[
-                    ("Zoom in or out", "+ / -"),
-                    ("Fit to window, or page to width", "f"),
-                    ("Reset the view", "r"),
-                    ("Model: wireframe on or off", "w"),
-                    ("Markdown: rendered or source", "m"),
-                    ("Previous or next page, slide or sheet", ", / ."),
+                    ("Zoom in or out", "+, -"),
+                    ("Fit to window, or page to width", "F"),
+                    ("Reset the view", "R"),
+                    ("Model: wireframe on or off", "W"),
+                    ("Markdown: rendered or source", "M"),
+                    ("Previous or next page, slide or sheet", "Comma, Period"),
                 ]),
             ),
         ];
@@ -329,8 +336,8 @@ mod tests {
             expected.push((
                 "Audio and video",
                 rows(&[
-                    ("Play or pause", "p"),
-                    ("Seek back or forward 5 s", "Left / Right"),
+                    ("Play or pause", "P"),
+                    ("Seek back or forward 5 s", "Left, Right"),
                 ]),
             ));
         }

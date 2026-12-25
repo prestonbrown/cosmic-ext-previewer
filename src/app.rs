@@ -48,12 +48,17 @@ impl Opening {
     /// Chooses the viewer for `path` (a missing file shows an info card)
     /// and sizes a window for it on the display the previewer last saw.
     pub fn new(path: Option<PathBuf>) -> Self {
-        let path = path.and_then(|p| std::fs::canonicalize(p).ok());
+        // A file that is not there keeps its name, for the title and the card.
+        let path = path.map(|p| {
+            std::fs::canonicalize(&p)
+                .or_else(|_| std::path::absolute(&p))
+                .unwrap_or(p)
+        });
         let registry = build_registry();
         let active = match &path {
             Some(p) => choose(p, &registry),
             None => ActiveViewer::Info(info::InfoData {
-                name: "file not found".to_string(),
+                problem: Some(info::NOT_FOUND),
                 ..info::InfoData::default()
             }),
         };
@@ -639,6 +644,9 @@ fn image_loading(path: &Path, kind: &str) -> ActiveViewer {
 }
 
 fn choose(path: &Path, registry: &Registry) -> ActiveViewer {
+    if matches!(path.try_exists(), Ok(false)) {
+        return ActiveViewer::Info(info::gather(path));
+    }
     let mime = crate::filetype::detect(path);
     match registry.select(&mime, path).map(|(id, _)| id) {
         Some("image") => {
@@ -3191,11 +3199,15 @@ impl App {
     fn view_info(&self, data: &info::InfoData) -> Element<'_, Message> {
         let unset = || "—".to_string();
         let mut section = widget::settings::section();
-        if let Some(reason) = &data.reason {
-            section = section.add(widget::settings::item(
-                "No preview",
-                widget::text(reason.clone()),
-            ));
+        if let Some(problem) = data.problem {
+            section = section.add(widget::settings::item_row(vec![
+                widget::text(problem).into(),
+            ]));
+        }
+        // A missing file has nothing more to say.
+        if data.problem == Some(info::NOT_FOUND) {
+            let column = widget::settings::view_column(vec![section.into()]);
+            return widget::container(column).center(Length::Fill).into();
         }
         let section = section
             .add(widget::settings::item(
@@ -3517,7 +3529,7 @@ mod tests {
 
     fn describe(v: &ActiveViewer) -> String {
         match v {
-            ActiveViewer::Info(data) => format!("info card: {:?}", data.reason),
+            ActiveViewer::Info(data) => format!("info card: {:?}", data.problem),
             _ => "another viewer".to_string(),
         }
     }
@@ -3643,7 +3655,7 @@ mod tests {
         let state = awaiting_office(&mut active, Some(p), p, &fresh).expect("awaited");
         state.loaded(Err("bad zip".to_string()));
         settle_office(&mut active);
-        assert_eq!(failure_reason(&active), Some("bad zip"));
+        assert_eq!(card_line(&active), Some("File not found"));
     }
 
     #[test]
@@ -3664,35 +3676,48 @@ mod tests {
         assert!(matches!(&active, ActiveViewer::Info(_)));
     }
 
-    /// The reason on the info card `active` shows; panics on any other view.
-    fn failure_reason(active: &ActiveViewer) -> Option<&str> {
+    /// The line on the info card `active` shows; panics on any other view.
+    fn card_line(active: &ActiveViewer) -> Option<&str> {
         match active {
-            ActiveViewer::Info(data) => data.reason.as_deref(),
+            ActiveViewer::Info(data) => data.problem,
             _ => panic!("expected the info card"),
         }
     }
 
     #[test]
-    fn broken_images_and_pdfs_say_why() {
+    fn broken_images_and_pdfs_say_the_file_is_damaged() {
+        let damaged = Some("This file is damaged");
         let dir = tempfile::tempdir().unwrap();
         let registry = build_registry();
         let png = dir.path().join("broken.png");
         std::fs::write(&png, b"\x89PNG\r\n\x1a\nnot really").unwrap();
-        assert!(failure_reason(&choose(&png, &registry)).is_some(), "png");
+        assert_eq!(card_line(&choose(&png, &registry)), damaged, "png");
         let decoded = image_viewer(&png, Err("bad data".to_string()));
-        assert_eq!(failure_reason(&decoded), Some("bad data"));
+        assert_eq!(card_line(&decoded), damaged);
         #[cfg(feature = "heic")]
         {
             let heic = dir.path().join("broken.heic");
             std::fs::write(&heic, b"not a heic file").unwrap();
-            assert!(failure_reason(&choose(&heic, &registry)).is_some(), "heic");
+            assert_eq!(card_line(&choose(&heic, &registry)), damaged, "heic");
         }
         #[cfg(feature = "pdf")]
         {
             let pdf = dir.path().join("broken.pdf");
+            std::fs::write(&pdf, b"%PDF-1.7 and nothing else").unwrap();
             let shown = pdf_viewer(pdf, Err("no pages".to_string()));
-            assert_eq!(failure_reason(&shown), Some("no pages"));
+            assert_eq!(card_line(&shown), damaged);
         }
+    }
+
+    #[test]
+    fn a_missing_file_is_opened_under_its_own_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let opening = Opening::new(Some(tmp.path().join("gone.pdf")));
+        assert_eq!(window_title(opening.path.as_deref()), "gone.pdf");
+        let ActiveViewer::Info(data) = opening.active else {
+            panic!("a missing file must show the info card");
+        };
+        assert_eq!(data.problem, Some("File not found"));
     }
 
     #[test]
@@ -3881,7 +3906,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         match active {
-            ActiveViewer::Info(data) => assert!(data.reason.is_some_and(|n| !n.is_empty())),
+            ActiveViewer::Info(data) => assert!(data.problem.is_some()),
             other => panic!("expected info, got {}", active_name(&other)),
         }
     }

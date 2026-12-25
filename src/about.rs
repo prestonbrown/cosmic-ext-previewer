@@ -39,7 +39,7 @@ pub fn about() -> About {
         .license("GPL-3.0-only")
         .license_url("https://spdx.org/licenses/GPL-3.0-only")
         .links([
-            ("Repository", REPOSITORY.to_owned()),
+            ("Source code", REPOSITORY.to_owned()),
             ("Support", format!("{REPOSITORY}/issues")),
         ])
 }

@@ -364,9 +364,9 @@ The [preview key for other desktops](#a-preview-key-on-other-desktops) works wit
 
 ## Troubleshooting
 
-**A window shows only name, type, size and path.** Previewer has no viewer for that type. If a "No preview" row is there, it gives the reason.
+**A window shows only name, type, size and path.** Previewer has no viewer for that type. A line at the top says what is wrong, when something is.
 
-**"file not found".** The path does not exist, or the Flatpak cannot see it.
+**"File not found".** The path does not exist, or the Flatpak cannot see it.
 
 **"Install LibreOffice for a full preview".** Install `libreoffice-writer` and `libreoffice-impress`.
 

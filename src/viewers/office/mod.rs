@@ -253,6 +253,7 @@ impl State {
 
     /// Takes a failed conversion's reason.
     pub fn conversion_failed(&mut self, reason: String) {
+        crate::viewers::info::log_failure(&self.path, &reason);
         self.conversion = Conversion::Failed(reason);
     }
 
@@ -264,7 +265,7 @@ impl State {
         };
         match &self.conversion {
             Conversion::Running => None,
-            Conversion::Failed(why) => Some(format!("LibreOffice could not convert this file: {why}")),
+            Conversion::Failed(_) => Some(crate::viewers::info::NOT_CONVERTED.to_string()),
             Conversion::Off => Some(reason.clone()),
         }
     }
@@ -273,7 +274,7 @@ impl State {
     pub fn note(&self) -> Option<String> {
         match &self.conversion {
             Conversion::Running => Some("Converting with LibreOffice…".to_string()),
-            Conversion::Failed(why) => Some(format!("LibreOffice could not convert this file: {why}")),
+            Conversion::Failed(_) => Some(crate::viewers::info::NOT_CONVERTED.to_string()),
             Conversion::Off if self.kind.wants_conversion() => {
                 Some(missing_libreoffice_note(in_flatpak()).to_string())
             }
