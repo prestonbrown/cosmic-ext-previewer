@@ -148,6 +148,17 @@
   </provides>
 
   <releases>
+    <release version="0.2.5" date="2026-12-26">
+      <description>
+        <ul>
+          <li>A file that cannot be previewed says why in plain words, such as "This file could not be opened"</li>
+          <li>A file that is not there shows "File not found" under its own name</li>
+          <li>Keyboard shortcuts writes keys as "Ctrl+N", "Esc" and "F", with a comma between two keys</li>
+          <li>About links to "Source code"</li>
+          <li>The package includes the licenses of the fonts built into it</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-12-22">
       <description>
         <ul>

@@ -1,6 +1,6 @@
 # Previewer changelog
 
-## 0.2.5 (not released yet)
+## 0.2.5 (2026-12-26)
 
 - The package now includes the licenses of the fonts built into it.
 - A file that cannot be previewed says why in plain words, such as "This file could not be opened".
