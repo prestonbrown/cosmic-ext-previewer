@@ -78,11 +78,14 @@ async fn call_close(
     }
 }
 
-/// Serve `Close` on `conn` and take the name; every call arrives on `tx`.
-/// Ok(false) when another quick preview window already holds the name.
-pub async fn serve(conn: &zbus::Connection, tx: mpsc::Sender<()>) -> zbus::Result<bool> {
-    conn.object_server()
-        .at(OBJECT_PATH, QuickPreviewInterface { tx })
+/// Serve `Close` and take the name; every call arrives on `tx`. The name goes when the connection is dropped.
+/// Ok(None) when another quick preview window already holds the name.
+pub async fn serve(tx: mpsc::Sender<()>) -> zbus::Result<Option<zbus::Connection>> {
+    // Served by the builder: `object_server().at()` returns before zbus reads calls, and one that comes in
+    // between, right after the name is taken, is never answered.
+    let conn = zbus::connection::Builder::session()?
+        .serve_at(OBJECT_PATH, QuickPreviewInterface { tx })?
+        .build()
         .await?;
     match conn
         .request_name_with_flags(BUS_NAME, zbus::fdo::RequestNameFlags::DoNotQueue.into())
@@ -90,8 +93,8 @@ pub async fn serve(conn: &zbus::Connection, tx: mpsc::Sender<()>) -> zbus::Resul
     {
         Ok(
             zbus::fdo::RequestNameReply::PrimaryOwner | zbus::fdo::RequestNameReply::AlreadyOwner,
-        ) => Ok(true),
-        Ok(_) | Err(zbus::Error::NameTaken) => Ok(false),
+        ) => Ok(Some(conn)),
+        Ok(_) | Err(zbus::Error::NameTaken) => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -107,26 +110,26 @@ pub fn subscription() -> cosmic::iced::Subscription<crate::app::Message> {
             4,
             |mut output: cosmic::iced::futures::channel::mpsc::Sender<Message>| async move {
                 let (tx, mut rx) = mpsc::channel::<()>(4);
-                let conn = zbus::Connection::session().await;
-                match &conn {
-                    Ok(conn) => match serve(conn, tx).await {
-                        Ok(true) => {
-                            super::trace("serving the quick preview close call");
-                            while rx.recv().await.is_some() {
-                                if output.send(Message::Close).await.is_err() {
-                                    break;
-                                }
+                // Holding the connection, and with it the name, until the app exits.
+                let _conn = match serve(tx).await {
+                    Ok(Some(conn)) => {
+                        super::trace("serving the quick preview close call");
+                        while rx.recv().await.is_some() {
+                            if output.send(Message::Close).await.is_err() {
+                                break;
                             }
                         }
-                        Ok(false) => {
-                            let _ = output.send(Message::Close).await;
-                        }
-                        Err(e) => say!("cosmic-ext-previewer: quick preview toggle: {e}"),
-                    },
-                    Err(e) => say!("cosmic-ext-previewer: quick preview toggle: {e}"),
-                }
-                // Keep the connection, and with it the name, until the app exits.
-                let _conn = conn;
+                        Some(conn)
+                    }
+                    Ok(None) => {
+                        let _ = output.send(Message::Close).await;
+                        None
+                    }
+                    Err(e) => {
+                        say!("cosmic-ext-previewer: quick preview toggle: {e}");
+                        None
+                    }
+                };
                 loop {
                     cosmic::iced::futures::pending!();
                 }
@@ -157,9 +160,8 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn toggle_closes_the_open_window_and_reports_it() {
-        let owner = bus().await;
         let (tx, mut rx) = mpsc::channel(4);
-        assert!(serve(&owner, tx).await.unwrap());
+        let owner = serve(tx).await.unwrap().expect("the name is free");
 
         let caller = bus().await;
         assert!(close_existing(&caller).await.unwrap());
@@ -168,7 +170,7 @@ mod tests {
 
         // A second window loses the name race.
         let (tx2, _rx2) = mpsc::channel(4);
-        assert!(!serve(&caller, tx2).await.unwrap());
+        assert!(serve(tx2).await.unwrap().is_none());
 
         drop(owner);
         // Once the owner is gone, nothing answers.

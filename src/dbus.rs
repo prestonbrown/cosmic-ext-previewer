@@ -216,17 +216,12 @@ impl PreviewerInterface {
 /// Own `BUS_NAME` and serve the interface; returns the connection's emitter
 /// for signal emission from `app::update`.
 async fn connect(tx: mpsc::Sender<Message>) -> zbus::Result<SignalEmitter<'static>> {
-    // Object server first, then name request: the builder's combined
-    // serve_at+name path is less reliable (see libcosmic dbus_activation).
-    let conn = connection::Builder::session()?.build().await?;
-    if conn
-        .object_server()
-        .at(OBJECT_PATH, PreviewerInterface { tx })
-        .await
-        != Ok(true)
-    {
-        return Err(zbus::Error::NameTaken);
-    }
+    // Served by the builder, and the name only after it: `object_server().at()` returns before zbus reads
+    // calls, and the `Show` that started the app would then never be answered.
+    let conn = connection::Builder::session()?
+        .serve_at(OBJECT_PATH, PreviewerInterface { tx })?
+        .build()
+        .await?;
     conn.request_name(BUS_NAME).await?;
     // OBJECT_PATH is &'static str, so the emitter borrows nothing.
     SignalEmitter::new(&conn, OBJECT_PATH)
