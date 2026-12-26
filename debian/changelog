@@ -1,3 +1,13 @@
+cosmic-ext-previewer (0.2.6) unstable; urgency=medium
+
+  * Opening Previewer from the app library shows a window: open a file, or
+    drop one on it.
+  * Quick preview (Alt+Space in COSMIC Files) has a switch in that window and
+    in the menu.
+  * Ctrl+O, or Open... in the menu, opens another file.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sat, 26 Dec 2026 00:30:00 -0500
+
 cosmic-ext-previewer (0.2.5) unstable; urgency=medium
 
   * A file that cannot be previewed says why in plain words, such as "This

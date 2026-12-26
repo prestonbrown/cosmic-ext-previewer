@@ -148,6 +148,15 @@
   </provides>
 
   <releases>
+    <release version="0.2.6" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Opening Previewer from the app library shows a window: open a file, or drop one on it</li>
+          <li>Quick preview (Alt+Space in COSMIC Files) has a switch in that window and in the menu</li>
+          <li>Ctrl+O, or Open… in the menu, opens another file</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.5" date="2026-12-25">
       <description>
         <ul>

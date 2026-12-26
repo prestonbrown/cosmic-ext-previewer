@@ -1,6 +1,6 @@
 # Previewer changelog
 
-## 0.2.6 (not released yet)
+## 0.2.6 (2026-12-26)
 
 - Opening Previewer from the app library shows a window: open a file, or drop one on it.
 - Quick preview (Alt+Space in COSMIC Files) has a switch in that window and in the menu.
