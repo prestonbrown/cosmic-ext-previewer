@@ -407,7 +407,7 @@ pub fn run(input: &str, output: &Path, size: u32) -> i32 {
     match thumbnail(&path, output, size, time_limit(&path)) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("cosmic-ext-previewer: thumbnail of {}: {e}", path.display());
+            say!("cosmic-ext-previewer: thumbnail of {}: {e}", path.display());
             1
         }
     }

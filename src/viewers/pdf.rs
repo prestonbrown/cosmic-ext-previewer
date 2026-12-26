@@ -70,7 +70,7 @@ fn open_bindings() -> Result<Box<dyn PdfiumLibraryBindings>, String> {
             .and_then(|path| Pdfium::bind_to_library(path).map_err(|e| e.to_string()))
         {
             Ok(bindings) => return Ok(bindings),
-            Err(e) => eprintln!("bundled pdfium unavailable ({e}); trying system library"),
+            Err(e) => say!("bundled pdfium unavailable ({e}); trying system library"),
         }
     }
     Pdfium::bind_to_system_library().map_err(|e| e.to_string())

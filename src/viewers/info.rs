@@ -142,7 +142,7 @@ pub fn load_failed(path: &Path, reason: String) -> InfoData {
 }
 
 pub fn log_failure(path: &Path, reason: &str) {
-    eprintln!(
+    say!(
         "cosmic-ext-previewer: {} {}: {reason}",
         jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S%.3f"),
         path.display()

@@ -1639,7 +1639,7 @@ impl App {
                 })
                 .await;
                 if !matches!(opened, Ok(Ok(status)) if status.success()) {
-                    eprintln!("{}: could not open the link", crate::BIN_NAME);
+                    say!("{}: could not open the link", crate::BIN_NAME);
                 }
                 Message::None
             }),
@@ -2240,7 +2240,7 @@ impl App {
                 if let Cmd::ShowFile { parent_handle, .. } = &cmd {
                     // parent_handle is reserved for window parenting (v1:
                     // informational only).
-                    eprintln!("cosmic-ext-previewer: ShowFile parent={parent_handle}");
+                    say!("cosmic-ext-previewer: ShowFile parent={parent_handle}");
                 }
                 let stepped = match dbus::step(&mut self.dbus_session, cmd) {
                     Out::OpenOrReplace(uri) => self.dbus_open(&uri),
@@ -2763,7 +2763,7 @@ impl App {
     /// run the normal open flow.
     fn dbus_open(&mut self, uri: &str) -> Task<Message> {
         let Some(path) = dbus::uri_to_path(uri) else {
-            eprintln!("cosmic-ext-previewer: ignoring non-file uri {uri:?}");
+            say!("cosmic-ext-previewer: ignoring non-file uri {uri:?}");
             return Task::none();
         };
         // Headless-safe: window creation failures surface as events, not

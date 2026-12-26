@@ -1,3 +1,8 @@
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
+#[macro_use]
+mod say;
+
 /// The app ID (also the D-Bus name prefix). A macro so `concat!` can build
 /// other names from it; use [`APP_ID`] everywhere else.
 #[macro_export]
@@ -51,7 +56,7 @@ pub fn trace(area: &str, msg: &str) {
     let start = *START.get_or_init(std::time::Instant::now);
     if std::env::var_os("COSMIC_EXT_PREVIEWER_TRACE").is_some() {
         let now = jiff::Zoned::now().strftime("%H:%M:%S%.3f");
-        eprintln!(
+        say!(
             "[{now} +{:.1}ms] {area}: {msg}",
             start.elapsed().as_secs_f64() * 1000.0
         );
@@ -193,7 +198,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = match parse_args(std::env::args()) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("cosmic-ext-previewer: {e}");
+            say!("cosmic-ext-previewer: {e}");
             std::process::exit(1);
         }
     };
@@ -207,7 +212,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let quick_preview_path = match &args {
         Args::Help => {
-            print!("{USAGE}");
+            answer!("{}", USAGE.trim_end());
             std::process::exit(0)
         }
         Args::InstallShortcut(key) => std::process::exit(edit_shortcut(Some(key.as_deref()))),
@@ -215,7 +220,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         Args::HoldClipboard => match quick_preview::hold_clipboard() {
             Ok(()) => std::process::exit(0),
             Err(e) => {
-                eprintln!("cosmic-ext-previewer: {e}");
+                say!("cosmic-ext-previewer: {e}");
                 std::process::exit(1);
             }
         },
@@ -265,13 +270,13 @@ fn edit_shortcut(install: Option<Option<&str>>) -> i32 {
     let key = match install.flatten().map(shortcut::Binding::parse).transpose() {
         Ok(k) => k,
         Err(e) => {
-            eprintln!("cosmic-ext-previewer: {e}");
+            say!("cosmic-ext-previewer: {e}");
             return 1;
         }
     };
     let installing = install.is_some();
     let Some(path) = shortcut::custom_path() else {
-        eprintln!("cosmic-ext-previewer: no home directory");
+        say!("cosmic-ext-previewer: no home directory");
         return 1;
     };
     let result = if installing {
@@ -279,7 +284,7 @@ fn edit_shortcut(install: Option<Option<&str>>) -> i32 {
         let command = match exe {
             Ok(exe) => shortcut::quick_preview_command(&exe),
             Err(e) => {
-                eprintln!("cosmic-ext-previewer: cannot find this executable: {e}");
+                say!("cosmic-ext-previewer: cannot find this executable: {e}");
                 return 1;
             }
         };
@@ -292,18 +297,18 @@ fn edit_shortcut(install: Option<Option<&str>>) -> i32 {
     };
     match (installing, result) {
         (_, Err(e)) => {
-            eprintln!("cosmic-ext-previewer: {e}");
+            say!("cosmic-ext-previewer: {e}");
             return 1;
         }
         (true, Ok(true)) => {
             let name = key.as_ref().map_or("Alt+Space".into(), |k| k.display());
-            println!("{name} now previews the selected file in COSMIC™ Files.")
+            answer!("{name} now previews the selected file in COSMIC™ Files.")
         }
-        (true, Ok(false)) => println!("The quick preview shortcut is already installed."),
-        (false, Ok(true)) => println!("Removed the quick preview shortcut."),
-        (false, Ok(false)) => println!("No quick preview shortcut to remove."),
+        (true, Ok(false)) => answer!("The quick preview shortcut is already installed."),
+        (false, Ok(true)) => answer!("Removed the quick preview shortcut."),
+        (false, Ok(false)) => answer!("No quick preview shortcut to remove."),
     }
-    println!("Shortcuts file: {}", path.display());
+    answer!("Shortcuts file: {}", path.display());
     0
 }
 

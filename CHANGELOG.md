@@ -2,6 +2,7 @@
 
 ## 0.2.5 (2026-12-26)
 
+- Keeps running when its log cannot be written.
 - The package now includes the licenses of the fonts built into it.
 - A file that cannot be previewed says why in plain words, such as "This file could not be opened".
 - A file that is not there shows "File not found" under its own name.

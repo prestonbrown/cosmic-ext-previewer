@@ -121,9 +121,9 @@ pub fn subscription() -> cosmic::iced::Subscription<crate::app::Message> {
                         Ok(false) => {
                             let _ = output.send(Message::Close).await;
                         }
-                        Err(e) => eprintln!("cosmic-ext-previewer: quick preview toggle: {e}"),
+                        Err(e) => say!("cosmic-ext-previewer: quick preview toggle: {e}"),
                     },
-                    Err(e) => eprintln!("cosmic-ext-previewer: quick preview toggle: {e}"),
+                    Err(e) => say!("cosmic-ext-previewer: quick preview toggle: {e}"),
                 }
                 // Keep the connection, and with it the name, until the app exits.
                 let _conn = conn;

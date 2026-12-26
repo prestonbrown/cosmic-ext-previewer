@@ -129,7 +129,7 @@ fn run_with<D: Desktop>(
     let mut desktop = match connect() {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("cosmic-ext-previewer: {e}");
+            say!("cosmic-ext-previewer: {e}");
             return None;
         }
     };

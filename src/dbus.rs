@@ -253,7 +253,7 @@ pub fn subscription() -> cosmic::iced::Subscription<Message> {
                         }
                     }
                     Err(e) => {
-                        eprintln!("cosmic-ext-previewer: dbus service failed to start: {e}");
+                        say!("cosmic-ext-previewer: dbus service failed to start: {e}");
                         std::process::exit(1);
                     }
                 }
