@@ -148,7 +148,7 @@
   </provides>
 
   <releases>
-    <release version="0.2.5" date="2026-12-26">
+    <release version="0.2.5" date="2026-12-25">
       <description>
         <ul>
           <li>A file that cannot be previewed says why in plain words, such as "This file could not be opened"</li>

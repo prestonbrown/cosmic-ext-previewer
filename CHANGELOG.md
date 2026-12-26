@@ -1,6 +1,6 @@
 # Previewer changelog
 
-## 0.2.5 (2026-12-26)
+## 0.2.5 (2026-12-25)
 
 - Keeps running when its log cannot be written.
 - A preview asked for just as the app starts always opens.
