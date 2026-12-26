@@ -42,8 +42,10 @@ pub mod keys;
 pub mod mouse_area;
 pub mod overlay;
 pub mod quick_preview;
+mod quick_switch;
 pub mod registry;
 mod shortcuts;
+mod start;
 pub mod thumbnail;
 pub mod viewers;
 pub mod window_fit;
@@ -66,9 +68,11 @@ pub fn trace(area: &str, msg: &str) {
 use cosmic::app::Settings;
 use std::path::PathBuf;
 
-/// Parsed command line: a file to preview, or `--dbus-service` mode.
+/// Parsed command line: a file to preview, no file, or another mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Args {
+    /// No arguments: the window that offers to open a file.
+    Start,
     Standalone(PathBuf),
     Service,
     /// `--thumbnail <input> <output.png> <size>`: draw one image, no window.
@@ -95,7 +99,7 @@ pub enum Args {
 pub const USAGE: &str = concat!(
     "Usage: ",
     bin_name!(),
-    " FILE\n",
+    " [FILE]\n",
     "       ",
     bin_name!(),
     " --install-shortcut [KEY]\n",
@@ -103,7 +107,7 @@ pub const USAGE: &str = concat!(
     bin_name!(),
     " --remove-shortcut\n",
     "\n",
-    "  FILE                      preview a file\n",
+    "  FILE                      preview a file; without one, open the start window\n",
     "  --install-shortcut [KEY]  bind KEY to quick preview in COSMIC Files (default Alt+Space)\n",
     "                            KEY is modifiers plus a key: Super+Shift+Space, Ctrl+Alt+Space\n",
     "                            Refuses a key already bound, or one with no Super, Ctrl or Alt\n",
@@ -147,10 +151,9 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String
             return Ok(mode);
         }
     }
-    let arg = args
-        .into_iter()
-        .nth(1)
-        .ok_or_else(|| "no file given".to_string())?;
+    let Some(arg) = args.into_iter().nth(1) else {
+        return Ok(Args::Start);
+    };
     if arg.starts_with('-') {
         return Err(format!("unknown flag {arg}"));
     }
@@ -233,6 +236,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The file is opened before the window, so the window is created at
     // the file's size.
     let (opening, dbus_service, quick_preview) = match args {
+        Args::Start => (app::Opening::new(None), false, false),
         Args::Standalone(path) => (app::Opening::new(Some(path)), false, false),
         Args::QuickPreview => (app::Opening::new(quick_preview_path), false, true),
         // Service mode: no window until the first ShowFile method call.
@@ -280,20 +284,17 @@ fn edit_shortcut(install: Option<Option<&str>>) -> i32 {
         return 1;
     };
     let result = if installing {
-        let exe = std::env::current_exe().and_then(std::fs::canonicalize);
-        let command = match exe {
-            Ok(exe) => shortcut::quick_preview_command(&exe),
+        let exe = match std::env::current_exe().and_then(std::fs::canonicalize) {
+            Ok(exe) => exe,
             Err(e) => {
                 say!("cosmic-ext-previewer: cannot find this executable: {e}");
                 return 1;
             }
         };
-        let defaults = shortcut::defaults_path().and_then(|p| std::fs::read_to_string(p).ok());
-        shortcut::edit_file(&path, |custom| {
-            shortcut::install(custom, defaults.as_deref(), &command, key.as_ref())
-        })
+        let defaults = shortcut::defaults_path();
+        shortcut::turn_on(&path, defaults.as_deref(), &exe, key.as_ref())
     } else {
-        shortcut::edit_file(&path, shortcut::remove)
+        shortcut::turn_off(&path)
     };
     match (installing, result) {
         (_, Err(e)) => {
@@ -332,9 +333,9 @@ mod tests {
     }
 
     #[test]
-    fn parse_args_no_file() {
+    fn parse_args_without_a_file_starts_the_empty_window() {
         let args = ["cosmic-ext-previewer".into()];
-        assert_eq!(parse_args(args).unwrap_err(), "no file given");
+        assert_eq!(parse_args(args).unwrap(), Args::Start);
     }
 
     #[test]

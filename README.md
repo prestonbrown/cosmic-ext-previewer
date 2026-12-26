@@ -42,12 +42,13 @@ The Flatpak and the AppImage are viewers only: no thumbnails and no Alt+Space. [
 
 ## Start
 
+- Open Previewer from the app library, then choose a file or drop one on the window.
 - In a file manager, right-click a file, choose Open With, then Previewer.
 - In a terminal, run `cosmic-ext-previewer <file>`.
-- For Alt+Space in COSMIC Files, run `cosmic-ext-previewer --install-shortcut` once.
+- For Alt+Space in COSMIC Files, switch on Quick preview in that window (or run `cosmic-ext-previewer --install-shortcut`).
 - On GNOME, KDE Plasma, Cinnamon or Xfce, you can [set up a preview key](docs/MANUAL.md#a-preview-key-on-other-desktops) in the file manager.
 
-Space or Escape closes the preview. Ctrl+? lists the keys.
+Space or Escape closes the preview. Ctrl+O opens a file. Ctrl+? lists the keys.
 
 ## Where data is stored
 
@@ -55,7 +56,7 @@ Space or Escape closes the preview. Ctrl+? lists the keys.
 |---|---|
 | `~/.cache/cosmic-ext-previewer/` | The screen size last seen, the unpacked PDF library, converted office documents (up to 256 MiB) and LibreOffice's own profile |
 | `~/.cache/thumbnails/` | Thumbnails, written by your file manager |
-| `~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom` | The quick preview shortcut, only if you install it |
+| `~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom` | The quick preview shortcut, only if you turn it on |
 
 There is no settings file.
 

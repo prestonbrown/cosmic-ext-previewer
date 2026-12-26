@@ -17,7 +17,7 @@ pdf = ["dep:pdfium-render"]
 step-occt = ["dep:tridi-step"]
 
 [dependencies]
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["about", "winit", "wayland", "tokio", "multi-window", "markdown", "highlighter"] }
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["about", "winit", "wayland", "tokio", "multi-window", "markdown", "highlighter", "xdg-portal"] }
 image = "0.25"
 mime_guess = "2"
 mime = "0.3"

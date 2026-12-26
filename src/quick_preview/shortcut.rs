@@ -269,8 +269,72 @@ fn entries(text: Option<&str>) -> Result<Vec<Entry>, ShortcutError> {
     Ok(list)
 }
 
+/// The key quick preview is bound to in the `custom` file text, if any.
+pub fn installed_key(custom: Option<&str>) -> Result<Option<String>, ShortcutError> {
+    Ok(entries(custom)?
+        .iter()
+        .find(|e| is_ours(e))
+        .map(|e| Binding::from_ron(&e.key).map_or_else(|| e.key.clone(), |b| b.display())))
+}
+
+/// Why the shortcuts file was not changed.
+#[derive(Clone, Debug)]
+pub enum Failure {
+    Refused(ShortcutError),
+    File(String),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refused(e) => e.fmt(f),
+            Self::File(e) => f.write_str(e),
+        }
+    }
+}
+
+/// Applies `edit` to the file at `path`, keeping a refusal as itself.
+fn change(
+    path: &Path,
+    edit: impl FnOnce(Option<&str>) -> Result<Edit, ShortcutError>,
+) -> Result<bool, Failure> {
+    let mut refused = None;
+    let result = edit_file(path, |text| {
+        edit(text).inspect_err(|e| refused = Some(e.clone()))
+    });
+    result.map_err(|e| refused.map_or(Failure::File(e), Failure::Refused))
+}
+
+/// [`install`] on the files: binds `exe` in `custom`, checking the system
+/// `defaults`. Returns whether it wrote.
+pub fn turn_on(
+    custom: &Path,
+    defaults: Option<&Path>,
+    exe: &Path,
+    key: Option<&Binding>,
+) -> Result<bool, Failure> {
+    let defaults = defaults.and_then(|p| std::fs::read_to_string(p).ok());
+    let command = quick_preview_command(exe);
+    change(custom, |text| {
+        install(text, defaults.as_deref(), &command, key)
+    })
+}
+
+/// [`remove`] on the file. Returns whether it wrote.
+pub fn turn_off(custom: &Path) -> Result<bool, Failure> {
+    change(custom, remove)
+}
+
+/// The name of the program a `Spawn` command runs.
+pub fn program_name(command: &str) -> String {
+    let (program, _) = first_word(command);
+    Path::new(&program)
+        .file_name()
+        .map_or(program.clone(), |n| n.to_string_lossy().into_owned())
+}
+
 /// The command of a raw `Spawn("…")` action.
-fn spawn_command(value: &str) -> Option<String> {
+pub fn spawn_command(value: &str) -> Option<String> {
     #[derive(serde::Deserialize)]
     enum Action {
         Spawn(String),

@@ -23,6 +23,8 @@ Previewer shows a file in a window sized to fit it, and closes with one key. It 
 
 ## Opening a preview
 
+**The app library.** Click Previewer, then Open a file…, or drop a file onto the window. Ctrl+O, or Open… in the menu, opens another one.
+
 **Open With.** In COSMIC Files or another file manager, right-click a file, choose Open With, then Previewer. If you make Previewer the default app for a type, opening such a file shows it here.
 
 **A terminal.** Run `cosmic-ext-previewer <file>`.
@@ -33,21 +35,17 @@ Previewer shows a file in a window sized to fit it, and closes with one key. It 
 
 **From Sextant.** With the [Sextant](https://github.com/prestonbrown/cosmic-ext-sextant) launcher, select a file in its results and press the same key.
 
-Previewer has no start page and no file chooser: it always needs a file.
-
 ## Quick preview with Alt+Space
 
 This needs the `.deb` and the COSMIC desktop. It is experimental.
 
-Turn it on once, as your own user:
-
-```sh
-cosmic-ext-previewer --install-shortcut
-```
+Open Previewer from the app library and switch on Quick preview. The same switch is in the menu at the top of the window.
 
 Then select a file in COSMIC Files and press Alt+Space. Press it again, or Space or Escape, to close the preview. With several files selected, the first one is shown.
 
-To use another key, name it:
+If Alt+Space already does something, the window says what, and offers Super+Shift+Space or Ctrl+Alt+Space instead.
+
+From a terminal, `cosmic-ext-previewer --install-shortcut` turns it on. To choose the key yourself, name it:
 
 ```sh
 cosmic-ext-previewer --install-shortcut Super+Shift+Space
@@ -55,7 +53,7 @@ cosmic-ext-previewer --install-shortcut Super+Shift+Space
 
 A key is one or more of Super, Ctrl, Alt and Shift, plus a letter, a digit, F1 to F24 or a name such as Space or Tab. A key that is already bound is refused, and the message says what holds it. So is a key without Super, Ctrl or Alt. Launchers often use Alt+Space, so you may want another.
 
-`cosmic-ext-previewer --remove-shortcut` turns it off.
+The switch, or `cosmic-ext-previewer --remove-shortcut`, turns it off.
 
 You can also add the shortcut in COSMIC Settings, under Input Devices, Keyboard, Keyboard shortcuts, Custom shortcuts, with the command `cosmic-ext-previewer --quick-preview`.
 
@@ -157,7 +155,7 @@ The window takes the file's shape: a picture at its own size, a page in a window
 
 Drag an edge, or press Ctrl+= or Ctrl+-, to make it bigger or smaller. The files you step to next open bigger or smaller by the same amount. Ctrl+0 goes back to the file's own size. The size is forgotten when you close the window.
 
-The menu in the header bar holds **Keyboard shortcuts…** and **About Previewer…**.
+The menu in the header bar holds **Open…**, the **Quick preview** switch (COSMIC only), **Keyboard shortcuts…** and **About Previewer…**.
 
 ![A Markdown file with the Keyboard shortcuts page open beside it](images/shortcuts.png)
 
@@ -314,6 +312,7 @@ Previewer has no settings. It follows the desktop's theme, and the only choice i
 | Space, Escape | Close. Escape first closes an open menu or side page, or leaves full screen |
 | Ctrl+=, Ctrl+- | Make the window bigger or smaller |
 | Ctrl+0 | Back to the file's own size |
+| Ctrl+O | Open a file |
 | Ctrl+? | Keyboard shortcuts (not in the floating preview) |
 | F11 | Fill the screen (floating preview only) |
 | Up, Down | Previous or next file |
@@ -331,6 +330,7 @@ Previewer has no settings. It follows the desktop's theme, and the only choice i
 
 | Command | Does |
 |---|---|
+| `cosmic-ext-previewer` | The window that offers to open a file |
 | `cosmic-ext-previewer FILE` | Preview a file |
 | `cosmic-ext-previewer --install-shortcut [KEY]` | Bind KEY, or Alt+Space, to quick preview |
 | `cosmic-ext-previewer --remove-shortcut` | Remove that shortcut |
@@ -386,7 +386,7 @@ sleep 5; COSMIC_EXT_PREVIEWER_TRACE=1 cosmic-ext-previewer --quick-preview
 
 **The key does nothing on GNOME, KDE Plasma, Cinnamon or Xfce.** Alt+Space and `--install-shortcut` are for COSMIC. See [A preview key on other desktops](#a-preview-key-on-other-desktops).
 
-**"… is already bound to …".** Pick another key, such as one the message suggests.
+**"… is used by …" or "… is already bound to …".** Pick another key, such as one the message suggests.
 
 **No thumbnails.** Close every COSMIC Files window, clear `~/.cache/thumbnails/fail`, and open the folder again. Only the `.deb` adds thumbnails.
 

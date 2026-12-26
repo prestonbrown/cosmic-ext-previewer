@@ -2,6 +2,7 @@
 //! the keyboard shortcuts and About.
 
 use crate::app::Message;
+use crate::quick_switch::Switch;
 use crate::shortcuts;
 use cosmic::Element;
 use cosmic::iced::Length;
@@ -49,29 +50,53 @@ pub fn drawer_width(window: f32) -> f32 {
     window.min(DRAWER_MAX_WIDTH)
 }
 
-/// The header bar's button and, while open, the menu under it.
-pub fn menu_button(open: bool) -> Element<'static, Message> {
+/// The header bar's button and, while open, the menu under it. `open_file`
+/// lists Open…; `switch` is the quick preview switch, where there is one.
+pub fn menu_button(
+    open: bool,
+    open_file: bool,
+    switch: Option<&Switch>,
+) -> Element<'static, Message> {
     let button = widget::button::icon(widget::icon::from_name("view-more-symbolic"))
         .on_press(Message::ToggleMenu);
     let popover = widget::popover(button);
     if !open {
         return popover.into();
     }
-    let item = |label: String, page: Drawer| {
+    let item = |label: String, message: Message| {
         widget::button::custom(widget::text::body(label))
             .class(cosmic::theme::Button::MenuItem)
             .width(Length::Fill)
             .padding([8, 16])
-            .on_press(Message::ToggleDrawer(page))
+            .on_press(message)
     };
-    let menu = widget::column::with_children(vec![
-        item("Keyboard shortcuts…".to_owned(), Drawer::Shortcuts).into(),
+    let mut items: Vec<Element<'static, Message>> = Vec::new();
+    if open_file {
+        items.push(item("Open…".to_owned(), Message::OpenDialog).into());
+    }
+    if let Some(switch) = switch {
+        items.push(crate::start::menu_switch(switch));
+    }
+    if !items.is_empty() {
+        items.push(widget::divider::horizontal::light().into());
+    }
+    items.extend([
+        item(
+            "Keyboard shortcuts…".to_owned(),
+            Message::ToggleDrawer(Drawer::Shortcuts),
+        )
+        .into(),
         widget::divider::horizontal::light().into(),
-        item(format!("About {NAME}…"), Drawer::About).into(),
-    ])
-    .padding([8, 0])
-    .spacing(4)
-    .width(Length::Fixed(MENU_WIDTH));
+        item(
+            format!("About {NAME}…"),
+            Message::ToggleDrawer(Drawer::About),
+        )
+        .into(),
+    ]);
+    let menu = widget::column::with_children(items)
+        .padding([8, 0])
+        .spacing(4)
+        .width(Length::Fixed(MENU_WIDTH));
     popover
         .popup(widget::container(menu).class(cosmic::theme::Container::Dropdown))
         .position(widget::popover::Position::Bottom)

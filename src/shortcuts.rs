@@ -31,6 +31,8 @@ pub enum Action {
     #[cfg(feature = "media")]
     MediaSeek(i64),
     Shortcuts,
+    /// The file chooser.
+    Open,
 }
 
 struct Binding {
@@ -139,6 +141,7 @@ const BINDINGS: &[Binding] = &[
         Named::F11,
         Action::FullScreen,
     ),
+    with_ctrl(WINDOW, "Open a file", &["o"], &[Code::KeyO], Action::Open),
     with_ctrl(
         WINDOW,
         "Keyboard shortcuts",
@@ -310,6 +313,7 @@ mod tests {
                     ("Make the window bigger or smaller", "Ctrl+=, Ctrl+-"),
                     ("Back to the file's own size", "Ctrl+0"),
                     ("Fill the screen (floating preview)", "F11"),
+                    ("Open a file", "Ctrl+O"),
                     ("Keyboard shortcuts", "Ctrl+?"),
                 ]),
             ),

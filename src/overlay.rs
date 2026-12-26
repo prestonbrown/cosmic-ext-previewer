@@ -47,7 +47,7 @@ pub fn available() -> bool {
 }
 
 /// Whether `XDG_CURRENT_DESKTOP` (a colon-separated list) names COSMIC.
-fn on_cosmic(desktop: Option<&str>) -> bool {
+pub(crate) fn on_cosmic(desktop: Option<&str>) -> bool {
     desktop.is_some_and(|list| list.split(':').any(|d| d.eq_ignore_ascii_case("COSMIC")))
 }
 

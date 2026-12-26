@@ -3,7 +3,7 @@
 cosmic-ext-previewer \- preview a file
 .SH SYNOPSIS
 .B cosmic-ext-previewer
-.I FILE
+.RI [ FILE ]
 .br
 .B cosmic-ext-previewer \-\-install\-shortcut
 .RI [ KEY ]
@@ -16,6 +16,8 @@ cosmic-ext-previewer \- preview a file
 .SH DESCRIPTION
 Previewer, for the COSMIC(TM) desktop, shows one file in a window sized to
 fit it and does not change the file.
+Without a FILE it opens a window that offers to open one and, on COSMIC, has
+the switch for quick preview.
 It shows 3D models (STL, 3MF, STEP, glTF, OBJ, PLY), G\-code, images, camera
 RAW, SVG, PDF, office documents, Markdown, source code, CSV tables, archive
 listings, video, audio and fonts.
@@ -55,6 +57,9 @@ Print the usage.
 .TP
 .BR Space ", " Esc
 Close.
+.TP
+.B Ctrl+O
+Open a file.
 .TP
 .BR Ctrl+= ", " Ctrl+\-
 Make the window bigger or smaller.

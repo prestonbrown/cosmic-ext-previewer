@@ -3,8 +3,10 @@ use crate::dbus::{self, Cmd, Out};
 use crate::drag_tracker::DragTracker;
 use crate::keys;
 use crate::overlay;
+use crate::quick_switch::{self, Switch};
 use crate::registry::{self, Registry};
 use crate::shortcuts::{self, Action, SizeKey};
+use crate::start;
 #[cfg(feature = "media")]
 use crate::viewers::media;
 #[cfg(feature = "pdf")]
@@ -57,10 +59,7 @@ impl Opening {
         let registry = build_registry();
         let active = match &path {
             Some(p) => choose(p, &registry),
-            None => ActiveViewer::Info(info::InfoData {
-                problem: Some(info::NOT_FOUND),
-                ..info::InfoData::default()
-            }),
+            None => ActiveViewer::Start,
         };
         let size = opening_size(&active, remembered_display());
         Self {
@@ -206,6 +205,16 @@ pub enum Message {
     ToggleMenu,
     CloseMenu,
     OpenUrl(String),
+    /// Ctrl+O, Open… or the start window's button: the file chooser.
+    OpenDialog,
+    /// Files chosen in the chooser or dropped on the start window.
+    OpenPaths(Vec<PathBuf>),
+    /// The quick preview switch.
+    QuickSwitch(bool),
+    /// Quick preview on another key than the default.
+    QuickKey(String),
+    /// The window came to the front.
+    Focused,
     /// A method call or window event stepped through the dbus session
     /// state machine.
     DbusCmd(Cmd),
@@ -218,6 +227,8 @@ pub enum Message {
 }
 
 pub enum ActiveViewer {
+    /// No file yet: the button that opens one, and the quick preview switch.
+    Start,
     Anim {
         timeline: anim::FrameTimeline,
         idx: usize,
@@ -418,6 +429,7 @@ fn content_size(active: &ActiveViewer) -> Option<(ContentSize, Chrome, bool)> {
     };
     let page_footer = below(text_line);
     let (content, chrome, known) = match active {
+        ActiveViewer::Start => return None,
         ActiveViewer::Image(state) => (
             ContentSize::Pixels {
                 width: state.dims.width,
@@ -1021,6 +1033,7 @@ fn key_message(event: Event, status: Status, _window: window::Id) -> Option<Mess
         #[cfg(feature = "media")]
         Action::MediaSeek(secs) => Message::MediaSeek(secs),
         Action::Shortcuts => Message::ToggleDrawer(Drawer::Shortcuts),
+        Action::Open => Message::OpenDialog,
     })
 }
 
@@ -1117,6 +1130,10 @@ fn window_message(event: Event, _status: Status, id: window::Id) -> Option<Messa
         Event::Window(window::Event::Opened { size, .. }) => Some(Message::WindowOpened(id, size)),
         Event::Window(window::Event::Rescaled(scale)) => Some(Message::WindowScale(scale)),
         Event::Window(window::Event::Resized(size)) => Some(Message::WindowResized(id, size)),
+        Event::Window(window::Event::Focused) => Some(Message::Focused),
+        // X11 reports a drop here; Wayland through the start window's own
+        // drop target.
+        Event::Window(window::Event::FileDropped(paths)) => Some(Message::OpenPaths(paths)),
         _ => None,
     }
 }
@@ -1195,6 +1212,8 @@ pub struct App {
     /// The header bar's menu is open.
     menu_open: bool,
     about: cosmic::widget::about::About,
+    /// The quick preview switch, on COSMIC with an install that can have one.
+    quick_switch: Option<Switch>,
 }
 
 /// An overlay edge drag. The overlay is spread over the free area for the
@@ -1343,6 +1362,7 @@ impl Application for App {
             drawer: None,
             menu_open: false,
             about: about::about(),
+            quick_switch: quick_switch::from_env(),
         };
         app.fit.file_shown();
         // Service mode starts windowless: the preview window is created on
@@ -1369,7 +1389,11 @@ impl Application for App {
     }
 
     fn header_end(&self) -> Vec<Element<'_, Message>> {
-        vec![about::menu_button(self.menu_open)]
+        vec![about::menu_button(
+            self.menu_open,
+            !self.dbus_service,
+            self.quick_switch.as_ref(),
+        )]
     }
 
     fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
@@ -1473,6 +1497,7 @@ impl Application for App {
 
     fn view(&self) -> Element<'_, Message> {
         match &self.active {
+            ActiveViewer::Start => start::view(self.quick_switch.as_ref()),
             ActiveViewer::Anim { timeline, idx } => self.view_anim(timeline, *idx),
             ActiveViewer::Image(state) => self.view_image(state),
             ActiveViewer::Gcode(state) => self.view_gcode(state),
@@ -1546,7 +1571,11 @@ impl Application for App {
         } else {
             header
                 .on_drag(Message::WindowDrag(id))
-                .end(about::menu_button(self.menu_open))
+                .end(about::menu_button(
+                    self.menu_open,
+                    false,
+                    self.quick_switch.as_ref(),
+                ))
         };
         // This window has no template to hang the drawer on.
         let content = match self.context_drawer() {
@@ -1626,6 +1655,11 @@ impl App {
             }
             Message::ToggleMenu => {
                 self.menu_open = !self.menu_open;
+                if self.menu_open
+                    && let Some(switch) = &mut self.quick_switch
+                {
+                    switch.refresh();
+                }
                 Task::none()
             }
             Message::CloseMenu => {
@@ -1643,6 +1677,40 @@ impl App {
                 }
                 Message::None
             }),
+            Message::OpenDialog => {
+                self.menu_open = false;
+                // The service shows what its caller asks for.
+                if self.dbus_service {
+                    Task::none()
+                } else {
+                    start::choose_file()
+                }
+            }
+            Message::OpenPaths(paths) => match paths.first() {
+                Some(path) if !self.dbus_service => {
+                    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+                    self.activate_path(&path)
+                }
+                _ => Task::none(),
+            },
+            Message::QuickSwitch(on) => {
+                if let Some(switch) = &mut self.quick_switch {
+                    switch.set(on);
+                }
+                Task::none()
+            }
+            Message::QuickKey(key) => {
+                if let Some(switch) = &mut self.quick_switch {
+                    switch.use_key(&key);
+                }
+                Task::none()
+            }
+            Message::Focused => {
+                if let Some(switch) = &mut self.quick_switch {
+                    switch.refresh();
+                }
+                Task::none()
+            }
             Message::Escape => {
                 if self.menu_open {
                     self.menu_open = false;
@@ -3951,6 +4019,32 @@ mod tests {
             quick_preview: false,
         };
         App::init(cosmic::app::Core::default(), flags).0
+    }
+
+    #[test]
+    fn a_file_chosen_on_the_start_window_is_shown_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("note.txt");
+        std::fs::write(&file, "hello").unwrap();
+        let flags = Flags {
+            opening: Opening::new(None),
+            dbus_service: false,
+            quick_preview: false,
+        };
+        let mut app = App::init(cosmic::app::Core::default(), flags).0;
+        assert!(matches!(app.active, ActiveViewer::Start));
+        let _ = app.update(Message::OpenPaths(Vec::new()));
+        assert!(matches!(app.active, ActiveViewer::Start));
+        let _ = app.update(Message::OpenPaths(vec![file.clone()]));
+        assert!(matches!(app.active, ActiveViewer::Text(_)));
+        assert_eq!(app.path, Some(file.canonicalize().unwrap()));
+    }
+
+    #[test]
+    fn the_service_ignores_opening_from_the_window() {
+        let mut app = windowless_app();
+        let _ = app.update(Message::OpenPaths(vec![PathBuf::from("/nonexistent")]));
+        assert_eq!(app.path, None);
     }
 
     #[test]
