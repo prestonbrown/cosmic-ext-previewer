@@ -271,17 +271,28 @@ fn down_to_a_document_takes_its_page_shape_at_once_while_it_converts() {
         dir.path().join("b.docx"),
     )
     .unwrap();
-    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_EXT_PREVIEWER_SOFFICE", &soffice)];
+    // LibreOffice starts only once `go` exists, so the window is measured
+    // before there is a converted page, however busy the machine is.
+    let go = dir.path().join("go");
+    let held = dir.path().join("held-soffice");
+    std::fs::write(
+        &held,
+        format!(
+            "#!/bin/sh\nwhile [ ! -e '{}' ]; do sleep 0.05; done\nexec '{}' \"$@\"\n",
+            go.display(),
+            soffice.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&held, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let env: [(&str, &Path); 2] = [("XDG_CACHE_HOME", cache.path()), ("COSMIC_EXT_PREVIEWER_SOFFICE", &held)];
     let mut gui = Gui::open_on_screen(&dir.path().join("a.csv"), "1920x1080", &env);
     gui.settle();
     let table = gui.geometry();
     gui.key_no_settle("Down");
-    std::thread::sleep(Duration::from_millis(300));
+    wait_until("the page's shape", Duration::from_secs(10), || gui.geometry() != table);
     let converting = gui.geometry();
-    assert!(
-        libreoffice_running(cache.path()) > 0,
-        "LibreOffice is still converting at 300 ms"
-    );
+    std::fs::write(&go, "").unwrap();
     wait_until("the converted page", Duration::from_secs(30), || white_share(&gui.capture()) > 0.3);
     gui.settle();
     let converted = gui.geometry();
@@ -294,7 +305,7 @@ fn down_to_a_document_takes_its_page_shape_at_once_while_it_converts() {
     // so the converted page needs no second resize.
     assert_eq!(
         converting, converted,
-        "the window at 300 ms already has the converted page's size"
+        "the window has the converted page's size before the conversion"
     );
 }
 
